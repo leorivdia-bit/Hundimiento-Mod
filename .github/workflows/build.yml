@@ -2,7 +2,11 @@ name: Compilar mod
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -86,3 +90,23 @@ jobs:
             run/cliente/screenshots/
             run/cliente/logs/latest.log
             run/cliente/crash-reports/
+
+  # Deja las capturas en la rama "pruebas" para poder revisarlas.
+  guardar-capturas:
+    needs: prueba-cliente
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: capturas-*
+          path: capturas
+      - run: |
+          cd capturas
+          git init -q -b pruebas
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          find . -name '*.log' -size +5M -delete
+          git add -A
+          git commit -q -m "Capturas de ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pruebas

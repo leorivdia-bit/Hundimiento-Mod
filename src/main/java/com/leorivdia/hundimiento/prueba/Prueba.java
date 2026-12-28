@@ -199,16 +199,21 @@ public final class Prueba {
                 BlockPos o = big.inPlot(0, 0, 0);
                 toggleLock(level, big);
                 int count = 0;
-                for (int j = 0; j < ly; j++) for (int k = 0; k < lz; k++) for (int i = 0; i < lx; i++) {
+                // Desde el centro hacia fuera: la parcela del barco solo crece junto a bloques ya puestos.
+                int missed = 0;
+                for (int j = 0; j < ly; j++) for (int q = 0; q < lz; q++) for (int i = 0; i < lx; i++) {
+                    int k = 140 + ((q & 1) == 0 ? -(q / 2) : q / 2 + 1);
+                    if (k < 0 || k >= lz) continue;
                     boolean shell = i == 0 || i == lx - 1 || k == 0 || k == lz - 1 || j == 0;
                     boolean deck = j % 6 == 5 && !(k % 28 > 12 && k % 28 < 16 && Math.abs(i - lx / 2) < 2);
                     boolean bulk = k % 28 == 0 && j < 20;
                     if (!shell && !deck && !bulk) continue;
                     // El barco va tumbado a lo largo de x.
-                    level.setBlock(o.offset(k - 140, j, i), planks, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                    if (!level.setBlock(o.offset(k - 140, j, i), planks, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE) && count > 0) missed++;
                     count++;
                 }
                 log("bloques puestos uno a uno: " + count + " en " + (System.nanoTime() - t0) / 1_000_000 + " ms");
+                check(missed == 0, "todos los bloques se han puesto, faltan " + missed);
                 next(server, 400);
             }
             case 6 -> {
