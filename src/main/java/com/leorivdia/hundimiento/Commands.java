@@ -35,6 +35,7 @@ final class Commands {
         root.then(literal("huecos").executes(Commands::holes));
         root.then(literal("panel").executes(Commands::panel));
         root.then(literal("pronostico").executes(Commands::forecast));
+        root.then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split));
         root.then(literal("reparar").requires(s -> s.hasPermission(2)).executes(Commands::repair));
         root.then(literal("achicar").requires(s -> s.hasPermission(2)).executes(Commands::drain));
         root.then(literal("velocidad").requires(s -> s.hasPermission(2))
@@ -169,6 +170,18 @@ final class Commands {
     private static String time(double seconds) {
         long s = Math.round(seconds);
         return s < 60 ? s + " segundos" : s < 3600 ? s / 60 + " min " + s % 60 + " s" : s / 3600 + " h " + s % 3600 / 60 + " min";
+    }
+
+    private static int split(CommandContext<CommandSourceStack> c) {
+        Ship ship = nearest(c);
+        if (ship == null) return 0;
+        if (ship.backbone().breaking() || ship.isLocked()) {
+            say(c, ship.isLocked() ? "Primero activa las fisicas con el baston." : "Ya se esta partiendo.");
+            return 0;
+        }
+        ship.backbone().force();
+        say(c, "El casco cede por el centro.");
+        return 1;
     }
 
     private static int repair(CommandContext<CommandSourceStack> c) {

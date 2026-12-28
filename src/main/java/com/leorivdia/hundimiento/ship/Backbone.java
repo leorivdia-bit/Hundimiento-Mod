@@ -31,6 +31,9 @@ public final class Backbone {
     private boolean cut, alongX, fromTop;
     private int slice, low, high;
     private double front, pace;
+    /** Trozos que ha soltado esta rotura: en un barco enorme no hace falta que salgan cientos. */
+    private int pieces;
+    private static final int MAX_PIECES = 70;
     private long seed;
     private int nextGroan;
     private final Girder.Load load = new Girder.Load();
@@ -89,7 +92,7 @@ public final class Backbone {
 
     // ---------------------------------------------------------------- rotura
 
-    /** Parte el barco por el centro, para las pruebas. */
+    /** Parte el barco por el centro sin esperar a que ceda. */
     public void force() {
         SolidBricks s = ship.sim().layout.solids;
         boolean x = ship.sim().alongX;
@@ -106,6 +109,7 @@ public final class Backbone {
         low = l.oy + s.minY;
         high = l.oy + s.maxY;
         front = 0;
+        pieces = 0;
         seed = ship.level().random.nextLong();
         double length = alongX ? s.maxX - s.minX : s.maxZ - s.minZ;
         pace = (high - low + 1) / (20 * Math.max(1, Math.min(4, length / 60)));
@@ -157,8 +161,9 @@ public final class Backbone {
             BlockState state = level.getBlockState(at);
             if (state.isAir()) continue;
             ship.setWound(at, 0.95f);
-            if (random.nextInt(5) == 0 && loose < 6 && !state.hasBlockEntity()) {
+            if (random.nextInt(5) == 0 && loose < 6 && pieces < MAX_PIECES && !state.hasBlockEntity()) {
                 loose++;
+                pieces++;
                 Vector3d kick = new Vector3d((random.nextDouble() - 0.5) * 5, random.nextDouble() * 3, (random.nextDouble() - 0.5) * 5);
                 emptied.addAll(Breaker.tear(ship, at.immutable(), 1 + random.nextInt(4), kick, random));
             }

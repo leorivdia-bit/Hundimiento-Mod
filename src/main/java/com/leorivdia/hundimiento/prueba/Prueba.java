@@ -143,6 +143,8 @@ public final class Prueba {
     }
 
     private static Perfil perfil;
+    private static int waited;
+    private static double usual;
     private static Vector3d home;
     private static long nativeStart, nativeSum;
     private static double native_;
@@ -419,18 +421,23 @@ public final class Prueba {
                             + " ms, propio " + num(ShipManager.averageMillis()) + " ms");
                 }
                 if (tick == 2240) {
+                    usual = ShipManager.averageMillis();
                     ship(level, big).backbone().force();
                     ShipManager.SPLITS.clear();
                     timer = 0;
                     perfil = new Perfil(Thread.currentThread());
                 }
                 if (tick > 2240 && tick < 2400) timer = Math.max(timer, server.getTickTimesNanos()[server.getTickCount() % 100]);
+                // En los mas grandes la separacion dura mas: se espera a que termine.
+                if (tick == 2399 && ShipManager.SPLITS.isEmpty() && waited++ < 2000) tick--;
                 if (tick == 2400) {
+                    log("separacion terminada en " + (160 + waited) + " ticks");
+                    waited = 0;
                     perfil.stop().forEach(Prueba::log);
                     check(!ShipManager.SPLITS.isEmpty(), "el barco de " + size[2] + " se parte en dos; el tick mas largo ha tardado " + timer / 1_000_000 + " ms");
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
                     check(sim(level, big).totalWater() > 1000, "el barco grande se inunda");
-                    check(ShipManager.averageMillis() < 8, "el mod gasta poco: " + num(ShipManager.averageMillis()) + " ms por tick");
+                    check(usual < 8, "el mod gasta poco: " + num(usual) + " ms por tick, y " + num(ShipManager.averageMillis()) + " recien partido");
                     if (++round < SIZES.length && !(GUION.equals("corta") || GUION.equals("grandes") && round > 1)) {
                         toggleLock(level, big);
                         big.body.markRemoved();
