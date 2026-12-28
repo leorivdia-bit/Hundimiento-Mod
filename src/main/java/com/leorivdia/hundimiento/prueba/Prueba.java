@@ -1,5 +1,6 @@
 package com.leorivdia.hundimiento.prueba;
 
+import com.leorivdia.hundimiento.DrySpaces;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.ship.Ship;
@@ -10,9 +11,12 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.joml.Vector3d;
@@ -111,8 +115,12 @@ public final class Prueba {
 
     // ---------------------------------------------------------------- guion del servidor
 
+    private static final int[][] SIZES = {{36, 26, 280}, {60, 44, 500}};
+    private static int[] size = SIZES[0];
+    private static int round;
     private static Hull a, b, c, d, big;
-    private static double before, trimMax, start;
+    private static double before, trimMax, start, saved;
+    private static Pig pig;
     private static long timer;
 
     private static void run(MinecraftServer server) {
@@ -139,6 +147,15 @@ public final class Prueba {
                 check(a.world(4.5, 7, 8.5).y > WATER_TOP + 2.5, "el casco vacio flota alto: cubierta a " + num(a.world(4.5, 7, 8.5).y - WATER_TOP - 1) + " m del agua");
                 check(Math.abs(a.trim()) < 1.5 && Math.abs(a.list()) < 1.5, "y esta derecho");
                 before = a.world(4.5, 0, 8.5).y;
+                Vector3d in = b.world(4.5, 1.3, 5.5), out = b.world(-2, 1.3, 5.5);
+                check(in.y < WATER_TOP + 0.5 && DrySpaces.isDry(level, new Vec3(in.x, in.y, in.z)) && !DrySpaces.isDry(level, new Vec3(out.x, out.y, out.z)),
+                        "dentro del casco se esta en seco y fuera no, a " + num(in.y - WATER_TOP - 1) + " m del nivel del mar");
+                pig = EntityType.PIG.create(level);
+                pig.setNoAi(true);
+                pig.moveTo(in.x, in.y, in.z);
+                level.addFreshEntity(pig);
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento");
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento salas");
                 // Vuelve a flote si se empuja; despues, hueco bajo el agua en la proa.
                 level.setBlock(a.inPlot(4, 1, 16), Blocks.AIR.defaultBlockState(), 3);
                 level.setBlock(b.inPlot(4, 1, 30), Blocks.AIR.defaultBlockState(), 3);
@@ -146,14 +163,15 @@ public final class Prueba {
                 step = 2;
                 tick = 40;
                 trimMax = 0;
-                server.tickRateManager().requestGameToSprint(6000);
+                server.tickRateManager().requestGameToSprint(13100);
             }
             case 2 -> {
                 trimMax = Math.max(trimMax, Math.max(Math.abs(a.trim()), Math.abs(a.list())));
                 int t = tick - 40;
                 if (t == 20) check(sim(level, a).totalWater() > 0, "un segundo despues ya entra agua: " + num(sim(level, a).totalWater()) + " m3");
-                if (t % 200 == 0) describe(level, a, t / 20 + " s");
-                if (t == 5600) {
+                if (t == 40) check(!pig.isInWater(), "un cerdo en la bodega seca no nada");
+                if (t % 600 == 0) describe(level, a, t / 20 + " s");
+                if (t == 13000) {
                     describe(level, a, "final");
                     describe(level, b, "final");
                     describe(level, d, "final");
@@ -166,15 +184,22 @@ public final class Prueba {
                     check(b.world(4.5, 7, 0).y > WATER_TOP + 1 && b.trim() > 1, "con una sala inundada sigue a flote, hundido de proa " + num(b.trim()) + " grados");
                     check(d.list() > 3, "con una banda inundada escora hacia ella " + num(d.list()) + " grados");
                     check(dry(level, c), "el casco abierto sigue seco");
+                    saved = sb.totalWater();
+                    ShipManager.reload(level, b.body);
                     // Se tapa el hueco y se achica: vuelve a flotar.
-                    level.setBlock(b.inPlot(4, 1, 30), planks, 3);
                     step = 3;
                     tick = 40;
                     server.tickRateManager().requestGameToSprint(1200);
                 }
             }
             case 3 -> {
-                if (tick == 60) ship(level, b).drain();
+                if (tick == 70) {
+                    FloodSim s = sim(level, b);
+                    check(Math.abs(s.totalWater() - saved) < 0.1 * saved && s.layout.openingCount == 1,
+                            "al guardar y cargar se conservan el agua y el hueco: " + num(saved) + " -> " + num(s.totalWater()) + " m3");
+                    level.setBlock(b.inPlot(4, 1, 30), planks, 3);
+                }
+                if (tick == 90) ship(level, b).drain();
                 if (tick == 700) {
                     describe(level, b, "reparado");
                     check(dry(level, b) && Math.abs(b.trim()) < 1.5, "reparado y achicado, vuelve a flotar derecho");
@@ -190,11 +215,11 @@ public final class Prueba {
             }
             case 5 -> {
                 // Barco grande: 280 de eslora, con cubiertas y mamparos.
-                log("--- barco grande ---");
-                pool(level, 0, 80, 300, 140);
-                int lx = 36, ly = 26, lz = 280;
+                log("--- barco de " + size[2] + " de eslora, " + size[0] + " de manga y " + size[1] + " de puntal ---");
+                int lx = size[0], ly = size[1], lz = size[2], mid = lz / 2, z0 = round == 0 ? 80 : 160;
+                pool(level, 0, z0, lz + 20, z0 + lx + 24);
                 long t0 = System.nanoTime();
-                big = build(level, new BlockPos(150, WATER_TOP - 8, 90), 1, 1, 1, (i, j, k) -> planks);
+                big = build(level, new BlockPos(10 + mid, WATER_TOP - 8, z0 + 10), 1, 1, 1, (i, j, k) -> planks);
                 // Se construye bloque a bloque a partir del primero, como en el juego.
                 BlockPos o = big.inPlot(0, 0, 0);
                 toggleLock(level, big);
@@ -202,14 +227,14 @@ public final class Prueba {
                 // Desde el centro hacia fuera: la parcela del barco solo crece junto a bloques ya puestos.
                 int missed = 0;
                 for (int j = 0; j < ly; j++) for (int q = 0; q < lz; q++) for (int i = 0; i < lx; i++) {
-                    int k = 140 + ((q & 1) == 0 ? -(q / 2) : q / 2 + 1);
+                    int k = mid + ((q & 1) == 0 ? -(q / 2) : q / 2 + 1);
                     if (k < 0 || k >= lz) continue;
                     boolean shell = i == 0 || i == lx - 1 || k == 0 || k == lz - 1 || j == 0;
                     boolean deck = j % 6 == 5 && !(k % 28 > 12 && k % 28 < 16 && Math.abs(i - lx / 2) < 2);
-                    boolean bulk = k % 28 == 0 && j < 20;
+                    boolean bulk = k % 28 == 0 && j < ly - 6;
                     if (!shell && !deck && !bulk) continue;
                     // El barco va tumbado a lo largo de x.
-                    if (!level.setBlock(o.offset(k - 140, j, i), planks, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE) && count > 0) missed++;
+                    if (!level.setBlock(o.offset(k - mid, j, i), planks, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE) && count > 0) missed++;
                     count++;
                 }
                 log("bloques puestos uno a uno: " + count + " en " + (System.nanoTime() - t0) / 1_000_000 + " ms");
@@ -218,6 +243,8 @@ public final class Prueba {
             }
             case 6 -> {
                 FloodSim s = sim(level, big);
+                log("tick medio con las fisicas paradas: " + num(server.getAverageTickTimeNanos() / 1e6) + " ms; memoria en uso "
+                        + (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory() >> 20) + " MB");
                 log("salas " + s.layout.roomCount + ", m3 " + s.layout.totalRoomCells() + ", analisis " + ship(level, big).analysisMillis() + " ms");
                 check(s.layout.roomCount > 10, "salas del barco grande");
                 toggleLock(level, big);
@@ -226,22 +253,14 @@ public final class Prueba {
                 tick = 40;
             }
             case 7 -> {
-                if (tick > 40 && tick < 240 && tick % 10 == 0) {
-                    FloodSim s = sim(level, big);
-                    int worst = 0;
-                    for (int o = 0; o < s.layout.openingCount; o++) if (Math.abs(s.flow[o]) > Math.abs(s.flow[worst])) worst = o;
-                    log("soltado hace " + (tick - 40) + ": agua " + num(s.totalWater()) + ", altura " + num(big.world(0, 0, 18).y) + " fondo, proa "
-                            + num(big.world(139, 0, 18).y) + ", popa " + num(big.world(-140, 0, 18).y) + ", banda " + num(big.world(0, 0, 36).y) + ", hueco " + s.layout.oa[worst] + "-" + s.layout.ob[worst]
-                            + " en " + num(s.layout.px[worst]) + " " + num(s.layout.py[worst]) + " " + num(s.layout.pz[worst]) + " eje " + s.layout.axis[worst]
-                            + " mar " + num(s.openingSea[worst]) + " caudal " + num(s.flow[worst]) + ", salas " + s.layout.roomCount);
-                }
                 if (tick == 240) {
+                    int mid = size[2] / 2;
                     log("tick medio a flote: " + num(server.getAverageTickTimeNanos() / 1e6) + " ms; propio: " + num(ShipManager.averageMillis()) + " ms");
                     log("altura del casco " + num(big.body.logicalPose().position().y) + ", agua " + num(sim(level, big).totalWater()));
                     start = big.body.logicalPose().position().y;
                     BlockPos o = big.inPlot(0, 0, 0);
                     // Tajo largo bajo el agua que toca tres compartimentos de proa.
-                    for (int k = 200; k < 270; k += 3) for (int j = 2; j < 4; j++) level.setBlock(o.offset(k - 140, j, 0), Blocks.AIR.defaultBlockState(), 3);
+                    for (int k = mid + 60; k < mid + 130; k += 3) for (int j = 2; j < 4; j++) level.setBlock(o.offset(k - mid, j, 0), Blocks.AIR.defaultBlockState(), 3);
                 }
                 if (tick > 240 && tick % 200 == 0) {
                     FloodSim s = sim(level, big);
@@ -253,7 +272,15 @@ public final class Prueba {
                 if (tick == 2240) {
                     check(sim(level, big).totalWater() > 1000, "el barco grande se inunda");
                     check(ShipManager.averageMillis() < 8, "el mod gasta poco: " + num(ShipManager.averageMillis()) + " ms por tick");
-                    finish(server, !failed);
+                    if (++round < SIZES.length && !Boolean.getBoolean("hundimiento.corta")) {
+                        toggleLock(level, big);
+                        big.body.markRemoved();
+                        size = SIZES[round];
+                        step = 5;
+                        tick = 40;
+                    } else {
+                        finish(server, !failed);
+                    }
                 }
             }
             default -> {

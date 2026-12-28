@@ -464,7 +464,8 @@ public final class Ship {
     // ---------------------------------------------------------------- guardado
 
     /** Las posiciones se guardan respecto al centro de la parcela, que puede cambiar al recargar. */
-    private void save() {
+    void save() {
+        if (sim == null) return;
         CompoundTag data = new CompoundTag();
         BlockPos center = body.getPlot().getCenterBlock();
         long[] breaches = grid.breaches.stream().mapToLong(i -> {

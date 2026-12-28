@@ -52,6 +52,13 @@ public final class ShipManager {
         return map == null ? null : map.get(body);
     }
 
+    /** Guarda un barco y lo olvida, como si se descargara la zona; se vuelve a leer en el siguiente tick. */
+    public static void reload(ServerLevel level, SubLevel body) {
+        Map<SubLevel, Ship> map = SHIPS.get(level);
+        Ship ship = map == null ? null : map.remove(body);
+        if (ship != null) ship.save();
+    }
+
     public static @Nullable Ship nearest(ServerLevel level, Vec3 point) {
         Ship best = null;
         double distance = Double.MAX_VALUE;

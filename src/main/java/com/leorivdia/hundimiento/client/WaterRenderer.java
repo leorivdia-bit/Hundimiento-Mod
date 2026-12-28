@@ -258,8 +258,9 @@ public final class WaterRenderer {
             float[] prev = null;
             for (int k = 0; k < path.points; k++) {
                 float t = (float) k / Math.max(1, path.points - 1);
-                float w = width * (0.92f + 0.35f * t), h = height * (0.92f - 0.35f * t);
+                float w = width * (0.94f + 0.3f * t), h = height * (0.94f - 0.45f * t);
                 Vector3d p = path.at[k], v = path.velocity[k];
+                // Con el agua cayendo a plomo, el grosor del chorro queda perpendicular a la caida.
                 TMP2.set(v).cross(path.side).normalize();
                 float[] ring = new float[14];
                 for (int c = 0; c < 4; c++) {
@@ -270,15 +271,15 @@ public final class WaterRenderer {
                 }
                 if (k > 0) along += p.distance(path.at[k - 1]);
                 ring[12] = (float) along;
-                ring[13] = (0.95f - 0.35f * t) * path.strength;
+                ring[13] = (0.95f - 0.4f * t) * path.strength;
                 if (prev != null) {
                     for (int c = 0; c < 4; c++) {
                         int n = (c + 1) & 3;
                         float across = (c & 1) == 0 ? w * 2 : h * 2;
-                        jetVertex(out, prev, c, 0, path.speed, light);
-                        jetVertex(out, prev, n, across, path.speed, light);
-                        jetVertex(out, ring, n, across, path.speed, light);
-                        jetVertex(out, ring, c, 0, path.speed, light);
+                        jetVertex(out, prev, c, 0, across, path.speed, light);
+                        jetVertex(out, prev, n, across, across, path.speed, light);
+                        jetVertex(out, ring, n, across, across, path.speed, light);
+                        jetVertex(out, ring, c, 0, across, path.speed, light);
                     }
                 }
                 prev = ring;
@@ -286,11 +287,11 @@ public final class WaterRenderer {
         }
     }
 
-    private static void jetVertex(BufferBuilder out, float[] ring, int corner, float across, float speed, int light) {
+    private static void jetVertex(BufferBuilder out, float[] ring, int corner, float across, float size, float speed, int light) {
         int alpha = (int) (Math.min(1, ring[13]) * 255);
-        // El canal rojo lleva la velocidad, para que las vetas corran con el agua.
+        // El canal rojo lleva la velocidad, para que las vetas corran con el agua; el verde, el ancho de la cara.
         out.addVertex(ring[corner * 3], ring[corner * 3 + 1], ring[corner * 3 + 2])
-                .setColor(alpha << 24 | (int) (Math.min(1, speed / 20) * 255) << 16 | 0xFFFF)
+                .setColor(alpha << 24 | (int) (Math.min(1, speed / 20) * 255) << 16 | (int) (Math.min(1, size / 10) * 255) << 8 | 0xFF)
                 .setUv(across, ring[12]).setLight(light);
     }
 }

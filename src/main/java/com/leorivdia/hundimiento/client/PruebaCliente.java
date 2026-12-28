@@ -122,7 +122,7 @@ final class PruebaCliente {
             case 285 -> look(3.5, 5, 15, 9.5, 2.5, 19.5);
             case 325 -> shot(mc, "04-chorro");
             case 380 -> shot(mc, "05-chorro-y-agua");
-            case 385 -> look(4, 6.3, 23.5, 8, 1.5, 15);
+            case 385 -> look(5, 4.6, 23.5, 10.5, 2, 18.5);
             case 440 -> shot(mc, "06-sala-inundandose");
             case 445 -> look(27, 8, 40, 6, 2, 18);
             case 560 -> shot(mc, "07-escorado");
