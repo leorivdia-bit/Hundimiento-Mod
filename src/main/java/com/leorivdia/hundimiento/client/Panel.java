@@ -31,7 +31,7 @@ public final class Panel {
     private static long received;
     private static @Nullable DynamicTexture texture;
     private static @Nullable Profile drawn;
-    private static float shownWater, shownStrain;
+    private static float shownWater, shownStrain, flow;
 
     /** El barco de perfil: que sala se ve en cada punto. Se calcula una vez por cada forma del casco. */
     static final class Profile {
@@ -83,6 +83,8 @@ public final class Panel {
     }
 
     static void receive(PanelPayload p) {
+        // En un casco abierto el agua entra y sale con cada balanceo: se ensena la media de los ultimos segundos.
+        flow = last == null || !last.ship().equals(p.ship()) ? p.inflow() : flow + (p.inflow() - flow) * 0.25f;
         last = p;
         received = System.currentTimeMillis();
     }
@@ -124,9 +126,9 @@ public final class Panel {
         double along = ship.profile.alongX ? ship.up.x : ship.up.z, across = ship.profile.alongX ? ship.up.z : ship.up.x;
         double trim = Math.abs(Math.toDegrees(Math.asin(Mth.clamp(along, -1, 1)))), list = Math.abs(Math.toDegrees(Math.atan2(across, ship.up.y)));
         g.drawString(font, Component.translatable("hundimiento.panel.angulos", one(list), one(trim)), x + 8, line + 23, 0xFFB9CBD8, false);
-        Component flow = wreck ? Component.translatable("hundimiento.panel.cae", one(last.speed())) : Math.abs(last.inflow()) < 0.01f ? Component.translatable("hundimiento.panel.estanco")
-                : Component.translatable(last.inflow() > 0 ? "hundimiento.panel.entra" : "hundimiento.panel.sale", String.format(Locale.ROOT, "%.2f", Math.abs(last.inflow())));
-        g.drawString(font, flow, x + 8, line + 33, last.inflow() > 0.01f && !wreck ? 0xFF8CC4F0 : 0xFFB9CBD8, false);
+        Component leak = wreck ? Component.translatable("hundimiento.panel.cae", one(last.speed())) : Math.abs(flow) < 0.01f ? Component.translatable("hundimiento.panel.estanco")
+                : Component.translatable(flow > 0 ? "hundimiento.panel.entra" : "hundimiento.panel.sale", String.format(Locale.ROOT, "%.2f", Math.abs(flow)));
+        g.drawString(font, leak, x + 8, line + 33, flow > 0.01f && !wreck ? 0xFF8CC4F0 : 0xFFB9CBD8, false);
         verdict(g, font, x + 8, line + 43, wreck, water / cells);
     }
 

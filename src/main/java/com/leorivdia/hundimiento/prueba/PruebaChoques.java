@@ -55,6 +55,27 @@ final class PruebaChoques {
     private PruebaChoques() {
     }
 
+    /** Desmontado a flote, el casco vuelve a ser parte del mundo y sus salas tienen que seguir secas. */
+    private static void dismantle(ServerLevel level, Hull hull) {
+        BlockPos center = hull.body().getPlot().getCenterBlock();
+        Vector3d p = hull.body().logicalPose().transformPosition(new Vector3d(center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5));
+        List<BlockPos> blocks = new java.util.ArrayList<>();
+        for (int y = 0; y < hull.ly(); y++) for (int z = 0; z < hull.lz(); z++) for (int x = 0; x < hull.lx(); x++) {
+            BlockPos at = hull.inPlot(x, y, z);
+            if (!level.getBlockState(at).isAir()) blocks.add(at);
+        }
+        var transform = new dev.ryanhcode.sable.api.SubLevelAssemblyHelper.AssemblyTransform(center, BlockPos.containing(p.x, p.y, p.z), 0, net.minecraft.world.level.block.Rotation.NONE, level);
+        dev.ryanhcode.sable.api.SubLevelAssemblyHelper.moveBlocks(level, transform, blocks);
+        int wet = 0, under = 0;
+        for (int y = 1; y < hull.ly() - 1; y++) for (int z = 1; z < hull.lz() - 1; z++) for (int x = 1; x < hull.lx() - 1; x++) {
+            BlockPos at = transform.apply(hull.inPlot(x, y, z));
+            if (at.getY() <= WATER_TOP) under++;
+            if (!level.getFluidState(at).isEmpty()) wet++;
+        }
+        check(wet == 0 && under > 0, "al desmontarlo a flote sigue seco por dentro: " + wet + " de " + under + " celdas con agua");
+        hull.body().markRemoved();
+    }
+
     /** Devuelve true al terminar. */
     static boolean run(MinecraftServer server, ServerLevel level) {
         tick++;
@@ -88,7 +109,15 @@ final class PruebaChoques {
                 if (tick == 60) for (int i = 3; i < 6; i++) level.setBlock(doorway.inPlot(i, 0, 20), Blocks.AIR.defaultBlockState(), 3);
                 if (tick % 60 == 0) log("desigual: escora " + num(crooked.list()) + ", en " + num(crooked.body().logicalPose().position().x()) + " " + num(crooked.body().logicalPose().position().z()) + ", " + ship(level, crooked).wreckState()
                         + " | puerta en " + num(doorway.body().logicalPose().position().x()) + " " + num(doorway.body().logicalPose().position().z()) + ", cabeceo " + num(doorway.trim()));
-                if (tick == 440) check(Math.abs(crooked.list()) < 2, "un barco con mas peso a una banda flota derecho: escora " + num(crooked.list()));
+                if (tick == 2) {
+                    int gaps = 0;
+                    for (int x = 28; x <= 38; x++) for (int z = -101; z <= -75; z++) for (int y = WATER_TOP - 3; y <= WATER_TOP; y++) if (level.getBlockState(new BlockPos(x, y, z)).isAir()) gaps++;
+                    check(gaps == 0, "el mar vuelve a ocupar el sitio donde se monto el barco: " + gaps + " huecos");
+                }
+                if (tick == 440) {
+                    check(Math.abs(crooked.list()) < 2, "un barco con mas peso a una banda flota derecho: escora " + num(crooked.list()));
+                    dismantle(level, crooked);
+                }
                 if (tick == 60) {
                     for (Block b : List.of(Blocks.OAK_PLANKS, Blocks.CHERRY_PLANKS, Blocks.BIRCH_PLANKS, Blocks.SPRUCE_PLANKS)) START.put(b, tally(level, b));
                     log("--- choques ---");

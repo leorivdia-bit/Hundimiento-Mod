@@ -3,7 +3,6 @@ package com.leorivdia.hundimiento.client;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.prueba.Prueba;
-import com.leorivdia.hundimiento.ship.Damage;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -23,29 +22,28 @@ import static com.leorivdia.hundimiento.client.PruebaCliente.aim;
 import static com.leorivdia.hundimiento.client.PruebaCliente.server;
 import static com.leorivdia.hundimiento.client.PruebaCliente.shot;
 
-/** Capturas de lo mas nuevo: estela, cuadro de averias, luces, incendio, apagon, restos, pecio con vida y barco que se dobla. */
+/** Capturas de lo mas nuevo: estela, luces y apagon de noche, restos en la superficie, pecio con vida y barco que se dobla. */
 final class PruebaVista {
     private static final int TOP = -18;
     private static volatile Prueba.Hull ship, liner;
     private static volatile boolean pushing;
-    private static volatile int broke;
-    private static int since;
+    private static volatile int broke, stage;
+    private static int since, mark;
 
     private PruebaVista() {
     }
 
     static boolean tick(Minecraft mc, int tick) {
-        if (pushing || tick > 231 && tick < 290) server(level -> {
+        if (pushing || tick > 330 && tick < 380) server(level -> {
             var handle = SubLevelPhysicsSystem.require(level).getPhysicsHandle(ship.body());
             Vector3d v = handle.getLinearVelocity(new Vector3d());
-            handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, (pushing ? 7 : 0) - v.z), handle.getAngularVelocity(new Vector3d()).negate());
+            handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, (pushing ? 6.5 : 0) - v.z), handle.getAngularVelocity(new Vector3d()).negate());
         });
-        if (tick > 190 && tick < 226) server(level -> aim(level, ship.world(26, 17, -14), ship.world(6, 2, 16)));
-        if (tick > 225 && tick < 236) server(level -> aim(level, ship.world(-13, 9, 58), ship.world(5, 4, 34)));
+        if (tick > 290 && tick < 326) server(level -> aim(level, ship.world(34, 24, -34), ship.world(6, 0, 4)));
         switch (tick) {
             case 20 -> server(level -> {
                 level.setDayTime(3000);
-                Prueba.deep(level, 0, 0, 60, 150, TOP, true);
+                Prueba.deep(level, 0, 0, 60, 200, TOP, true);
                 ship = Prueba.build(level, new BlockPos(24, TOP - 3, 6), 13, 11, 45, PruebaVista::steamer);
                 aim(level, new Vector3d(56, TOP + 16, 20), new Vector3d(30, TOP, 38));
             });
@@ -53,97 +51,130 @@ final class PruebaVista {
                 pushing = true;
                 command(mc, "hundimiento panel");
             }
-            case 224 -> shot(mc, "n01-estela");
-            case 234 -> {
-                shot(mc, "n02-proa");
+            case 324 -> {
+                shot(mc, "n01-estela");
                 pushing = false;
             }
-            case 300 -> server(level -> aim(level, ship.world(6.5, 3.4, 25), ship.world(6.5, 2.6, 40)));
-            case 340 -> {
+            case 380 -> server(level -> {
+                level.setDayTime(18000);
+                aim(level, ship.world(6.5, 3.4, 25), ship.world(6.5, 2.6, 40));
+            });
+            case 440 -> {
                 mc.options.hideGui = false;
-                shot(mc, "n03-dentro-con-luz");
+                shot(mc, "n02-de-noche-con-luz");
                 server(level -> {
-                    Vector3d p = ship.world(6.5, 1.5, 36);
-                    Damage.strike(ShipManager.get(level, ship.body()), Damage.Kind.FUEGO, new net.minecraft.world.phys.Vec3(p.x, p.y, p.z));
+                    for (int z = 3; z < 9; z++) for (int x = 4; x < 9; x++) level.setBlock(ship.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 });
             }
-            case 400 -> shot(mc, "n04-fuego-dentro");
-            case 470 -> {
-                shot(mc, "n05-humo-dentro");
-                server(level -> aim(level, ship.world(32, 15, 6), ship.world(6, 7, 26)));
-            }
-            case 520 -> {
-                shot(mc, "n06-humo-fuera");
+            case 820 -> {
                 server(level -> {
-                    // Se apaga el fuego y se abre el fondo: la sala de maquinas esta a popa.
-                    for (int x = 0; x < 13; x++) for (int y = 1; y < 10; y++) for (int z = 0; z < 45; z++) if (level.getBlockState(ship.inPlot(x, y, z)).is(Blocks.FIRE)) level.setBlock(ship.inPlot(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-                    for (int z = 3; z < 9; z += 2) for (int x = 5; x < 8; x++) level.setBlock(ship.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-                    aim(level, ship.world(6.5, 3.4, 21), ship.world(6.5, 2.6, 11.5));
+                    Hundimiento.LOG.info("[prueba] energia: {}", ShipManager.get(level, ship.body()).powerState());
+                    aim(level, ship.world(6.5, 3.4, 25), ship.world(6.5, 2.6, 40));
                 });
             }
-            case 700 -> shot(mc, "n07-dentro-inundandose");
-            case 705 -> server(level -> {
-                for (int z = 12; z < 42; z += 3) for (int x = 4; x < 9; x++) level.setBlock(ship.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-                aim(level, ship.world(6.5, 4.4, 25), ship.world(6.5, 4, 40));
+            case 850 -> {
+                shot(mc, "n03-a-oscuras");
+                server(level -> {
+                    level.setDayTime(3000);
+                    Config.VELOCIDAD.set(2.5);
+                    for (int z = 12; z < 42; z += 2) for (int x = 3; x < 10; x++) level.setBlock(ship.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    aim(level, ship.world(30, 15, 0), ship.world(6, 4, 22));
+                });
+            }
+            default -> {
+            }
+        }
+        if (tick <= 860) return false;
+        // Desde aqui manda lo que le pase al barco.
+        int step = tick - mark;
+        if (stage == 0) {
+            mark = tick;
+            server(level -> {
+                Ship s = ShipManager.get(level, ship.body());
+                if (stage == 0 && s != null && s.sim() != null && s.exposed() < 0.02) stage = 1;
             });
-            case 860 -> shot(mc, "n08-a-oscuras");
-            case 865 -> server(level -> aim(level, ship.world(30, 15, 0), ship.world(6, 4, 22)));
-            case 960 -> shot(mc, "n09-hundiendose");
-            case 1180, 1240 -> server(level -> {
+            if (tick > 2600) stage = 1;
+            return false;
+        }
+        if (stage == 1) {
+            if (step == 40 || step == 90) server(level -> {
                 Vector3d p = ship.world(6, 0, 22);
-                aim(level, new Vector3d(p.x + 14, TOP + 6, p.z - 6), new Vector3d(p.x, TOP + 0.5, p.z));
+                aim(level, new Vector3d(p.x + 13, TOP + 9, p.z - 13), new Vector3d(p.x, TOP + 0.5, p.z));
             });
-            case 1300 -> {
-                shot(mc, "n10-restos");
+            if (step == 130) {
+                shot(mc, "n04-restos");
                 server(level -> {
                     Vector3d p = ship.world(6, 0, 22);
-                    Hundimiento.LOG.info("[prueba] pecio: {}", ShipManager.get(level, ship.body()).wreckState());
-                    aim(level, new Vector3d(p.x + 6, TOP + 2.2, p.z), new Vector3d(p.x, TOP + 0.8, p.z + 1));
-                    Config.VIDA.set(45.0);
+                    aim(level, new Vector3d(p.x + 5, TOP + 3, p.z - 4), new Vector3d(p.x, TOP + 0.8, p.z + 1));
                 });
             }
-            case 1330 -> shot(mc, "n11-restos-de-cerca");
-            case 1800 -> server(level -> {
+            if (step == 170) shot(mc, "n05-restos-de-cerca");
+            if (step == 175) {
+                stage = 2;
+                mark = tick;
+            }
+            return false;
+        }
+        if (stage == 2) {
+            mark = tick;
+            server(level -> {
+                Ship s = ShipManager.get(level, ship.body());
+                if (stage == 2 && s != null && s.isResting()) {
+                    Hundimiento.LOG.info("[prueba] pecio: {}", s.wreckState());
+                    Config.VIDA.set(45.0);
+                    level.players().forEach(q -> q.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 4000)));
+                    stage = 3;
+                }
+            });
+            if (tick > 5200) stage = 3;
+            return false;
+        }
+        if (stage == 3) {
+            if (step == 640) server(level -> {
                 Vector3d p = ship.world(6, 5, 22);
                 Hundimiento.LOG.info("[prueba] pecio: {}", ShipManager.get(level, ship.body()).wreckState());
-                level.players().forEach(q -> q.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 4000)));
-                aim(level, new Vector3d(p.x + 15, p.y + 8, p.z - 10), p);
+                aim(level, new Vector3d(p.x + 17, p.y + 9, p.z - 14), p);
             });
-            case 1900 -> {
-                shot(mc, "n12-pecio-con-vida");
+            if (step == 720) {
+                shot(mc, "n06-pecio-con-vida");
                 server(level -> {
                     Vector3d p = ship.world(6, 8, 30);
-                    aim(level, new Vector3d(p.x - 7, p.y + 3, p.z + 6), p);
+                    aim(level, new Vector3d(p.x - 7, p.y + 4, p.z + 7), p);
                 });
             }
-            case 1940 -> shot(mc, "n13-pecio-de-cerca");
+            if (step == 760) shot(mc, "n07-pecio-de-cerca");
             // Un transatlantico que se parte: las mitades se doblan antes de soltarse.
-            case 1945 -> server(level -> {
+            if (step == 765) server(level -> {
                 for (ServerSubLevel old : java.util.List.copyOf(dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level).getAllSubLevels())) if (!old.isRemoved()) old.markRemoved();
                 ShipManager.SPLITS.clear();
                 level.players().forEach(q -> q.removeAllEffects());
                 Prueba.deep(level, 100, 0, 150, 140, -10, true);
                 liner = Prueba.build(level, new BlockPos(118, -15, 15), 15, 22, 110, PruebaCliente::liner);
-                aim(level, new Vector3d(176, 12, 70), new Vector3d(125, -8, 70));
+                aim(level, new Vector3d(180, 14, 70), new Vector3d(125, -8, 70));
             });
-            case 2150 -> server(level -> {
-                for (int k : new int[]{100, 101, 88, 89, 76, 77, 64, 65}) for (int y = 1; y < 4; y++) for (int x : new int[]{0, 14, 1, 13}) level.setBlock(liner.inPlot(x, y, k), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            if (step == 960) server(level -> {
+                for (int k : new int[]{100, 101, 88, 89, 76, 77, 64, 65}) for (int y = 1; y < 5; y++) for (int x : new int[]{0, 14, 1, 13}) level.setBlock(liner.inPlot(x, y, k), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 Config.VELOCIDAD.set(3.0);
             });
-            default -> {
+            if (step == 970) {
+                stage = 4;
+                mark = tick;
             }
+            return false;
         }
-        if (tick <= 2150) return false;
         if (broke == 0 && tick % 5 == 0) server(level -> {
             Ship s = ShipManager.get(level, liner.body());
             if (s == null || s.sim() == null) return;
             if (!ShipManager.SPLITS.isEmpty()) broke = 1;
-            else if ((liner.trim() > 11 || tick > 3600) && !s.backbone().breaking()) s.backbone().force();
+            else if ((liner.trim() > 17 || step > 2400) && !s.backbone().breaking()) {
+                Config.VELOCIDAD.set(1.0);
+                s.backbone().force();
+            }
         });
-        if (broke == 0) return tick > 5000;
+        if (broke == 0) return step > 3500;
         since++;
-        for (int k = 0; k < 8; k++) if (since == 5 + 22 * k) {
-            shot(mc, "n14-bisagra-" + k);
+        for (int k = 0; k < 7; k++) if (since == 5 + 50 * k) {
+            shot(mc, "n08-bisagra-" + k);
             server(level -> {
                 for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) {
                     Ship s = ShipManager.get(level, liner.body());
@@ -152,7 +183,7 @@ final class PruebaVista {
                 }
             });
         }
-        return since > 190;
+        return since > 330;
     }
 
     private static void command(Minecraft mc, String line) {
@@ -173,6 +204,7 @@ final class PruebaVista {
             }
             if (y == 5 && off == 3 && z % 6 == 2) return lamp;
             if (y == 1 && z == 5 && off == 2) return Blocks.FURNACE.defaultBlockState();
+            if (y == 1 && z > 11 && z < 38 && z != 22 && off < 3 && z % 2 == 0) return Blocks.IRON_BLOCK.defaultBlockState();
             if (y == 1 && z > 24 && z < 40 && off == 3 && z % 3 == 0) return Blocks.BARREL.defaultBlockState();
             return null;
         }

@@ -98,7 +98,7 @@ final class PruebaNovedades {
                 check(level.getBlockState(furnace).getValue(AbstractFurnaceBlock.LIT), "el horno de a bordo funciona en seco");
                 check(l.powerState() == Power.LIT, "con las maquinas en marcha hay luz");
                 check(Doors.weight(level, door) < 1, "sin agua la puerta esta libre");
-                for (int i = 3; i < 6; i++) level.setBlock(lab.inPlot(i, 0, 20), Blocks.AIR.defaultBlockState(), 3);
+                for (int i = 2; i < 7; i++) for (int k = 19; k < 22; k += 2) level.setBlock(lab.inPlot(i, 0, k), Blocks.AIR.defaultBlockState(), 3);
             }
             if (dark == 0 && tick > 100 && l.powerState() == Power.DARK) dark = tick;
             if (tick == 690) {

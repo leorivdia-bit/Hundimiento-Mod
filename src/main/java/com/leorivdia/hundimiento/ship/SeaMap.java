@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 
 /**
  * Altura del agua del mundo alrededor de un barco, por columnas que se vuelven a mirar cada poco:
@@ -44,7 +45,26 @@ final class SeaMap {
         sample(c, level, (cx << shift) + half, (cz << shift) + half, (int) Math.floor(minY) - 2, (int) Math.ceil(maxY) + 2);
         // Desfase por columna para repartir el trabajo.
         c.due = now + REFRESH + Math.floorMod(cx * 31 + cz * 17, REFRESH);
+        wake(c, level, cx, cz, half);
         return c;
+    }
+
+    /** Un hueco en el mar que nadie ha avisado al agua de al lado, por ejemplo donde se monto otro barco: se la despierta para que lo llene. */
+    private void wake(Column c, ServerLevel level, int cx, int cz, int half) {
+        for (int d = 0; d < 4; d++) {
+            int dx = d == 0 ? 1 : d == 1 ? -1 : 0, dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+            Column n = columns.get((long) (cx + dx) << 32 | cz + dz & 0xFFFFFFFFL);
+            if (n == null || n.top < c.top + 1 || n.height == DRY) continue;
+            int x = (cx << shift) + half, z = (cz << shift) + half, y = (int) n.top - 1;
+            for (int k = 1 << shift; k > 0; k--) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(x + dx * k >> 4, z + dz * k >> 4), beside = level.getChunkSource().getChunkNow(x + dx * (k - 1) >> 4, z + dz * (k - 1) >> 4);
+                if (chunk == null || beside == null) break;
+                if (!chunk.getFluidState(x + dx * k, y, z + dz * k).isSource()) break;
+                if (!beside.getBlockState(cursor.set(x + dx * (k - 1), y, z + dz * (k - 1))).isAir()) continue;
+                level.scheduleTick(new BlockPos(x + dx * k, y, z + dz * k), Fluids.WATER, 5);
+                break;
+            }
+        }
     }
 
     private void sample(Column c, ServerLevel level, int x, int z, int minY, int maxY) {

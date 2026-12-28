@@ -135,6 +135,7 @@ public final class ShipManager {
             if (!body.isRemoved() && !Splitting.GUESTS.contains(body)) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);
         }
         Impacts.process(level);
+        SeaGap.tick(level);
         boolean gone = false;
         for (Ship ship : map.values()) {
             ship.forgetLoss();
@@ -184,6 +185,7 @@ public final class ShipManager {
         SUNK.clear();
         Power.clear();
         Stale.clear();
+        SeaGap.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {

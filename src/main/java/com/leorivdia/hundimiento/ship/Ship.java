@@ -243,6 +243,34 @@ public final class Ship {
         a.hooked = b.hooked = 0;
         a.joined = b.joined = a.body.logicalPose().position().distance(b.body.logicalPose().position());
         a.passage = Hinge.passage(a, b);
+        a.mate = b;
+        b.mate = a;
+    }
+
+    /** La otra mitad, mientras las dos bajan. */
+    private Ship mate;
+
+    /** Cada mitad planea hacia su lado al caer, y por eso en el fondo quedan separadas y no una encima de la otra. */
+    private void drift(Pose3dc pose, double mass, double dt) {
+        if (mate == null) return;
+        if (!mate.alive() || mate.sim == null || isResting() || !anySea || level.getGameTime() - splitTime > 6000) {
+            mate = null;
+            return;
+        }
+        Vector3d gap = new Vector3d(pose.position()).sub(mate.body.logicalPose().position());
+        gap.y = 0;
+        double far = gap.length();
+        if (far < 1) return;
+        gap.div(far);
+        if (far > girth(gap) + mate.girth(gap) + 5 || motion().sub(mate.motion()).dot(gap) > 1.6) return;
+        pose.orientation().transformInverse(gap);
+        impulse.fma(0.6 * mass * dt, gap);
+    }
+
+    /** Lo que ocupa el barco hacia un lado, en horizontal. */
+    private double girth(Vector3dc way) {
+        BoundingBox3dc box = body.boundingBox();
+        return 0.5 * (Math.abs(way.x()) * (box.maxX() - box.minX()) + Math.abs(way.z()) * (box.maxZ() - box.minZ()));
     }
 
     /** Mientras se sueltan no chocan entre ellas: si no, una mitad se queda montada en los dientes de la otra. La lleva solo una. */
@@ -1042,6 +1070,7 @@ public final class Ship {
         handle.getAngularVelocity(work2);
         if (!push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), work, work2, dt)) return;
         unhook(body.logicalPose(), mass.getMass(), dt);
+        if (twin == null) drift(body.logicalPose(), mass.getMass(), dt);
         // Despierta el cuerpo solo si el empuje ha cambiado; un barco en calma puede dormirse.
         boolean wake = sunk && still < 150 || Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
         if (wake) lastLift = sim.lift;

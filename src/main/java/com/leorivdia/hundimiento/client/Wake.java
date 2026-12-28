@@ -70,13 +70,15 @@ final class Wake {
         double ahead = axis.x * vx + axis.z * vz, flat = Math.hypot(axis.x, axis.z);
         if (flat < 0.7 || Math.abs(ahead) < 0.6 * speed) return;
         if (ahead < 0) axis.negate();
-        run += speed / 20;
         if (clock % EVERY != 0) return;
         Vector3d middle = pose.transformPosition(new Vector3d((b.minX() + b.maxX() + 1) / 2.0, (b.minY() + b.maxY() + 1) / 2.0, (b.minZ() + b.maxZ() + 1) / 2.0));
         double ax = axis.x / flat, az = axis.z / flat;
         float sx = (float) -az, sz = (float) ax;
+        // El dibujo de la espuma va pegado al agua: se mide por donde ha pasado de verdad, vaya el juego fluido o a tirones.
+        double tailX = middle.x - ax * length * 0.47, tailZ = middle.z - az * length * 0.47;
+        if (!stern.isEmpty()) run += (float) Math.min(40, Math.hypot(tailX - stern.getLast().x, tailZ - stern.getLast().z));
         bow.add(new Mark(middle.x + ax * length * 0.46, middle.z + az * length * 0.46, sx, sz, speed, run, clock));
-        stern.add(new Mark(middle.x - ax * length * 0.47, middle.z - az * length * 0.47, sx, sz, speed, run, clock));
+        stern.add(new Mark(tailX, tailZ, sx, sz, speed, run, clock));
         if (speed < 2.5f || ear.distanceToSqr(middle.x, sea, middle.z) > 90 * 90) return;
         // Salpicaduras del tajamar.
         RandomSource random = level.random;
@@ -139,15 +141,15 @@ final class Wake {
             float age = clock + partial - m.time, t = Math.min(1, age / LIFE), seconds = age / 20, push = Math.min(1, (m.speed - 0.8f) / 4);
             double off = side * (beam * 0.12 + KELVIN * m.speed * seconds);
             double x = m.x + m.sx * off, z = m.z + m.sz * off;
-            float w = side == 0 ? beam * 0.36f * (1 + 0.16f * seconds) : 0.35f + 0.05f * beam + 0.10f * seconds, a = push * (side == 0 ? 1 : 0.92f) * (1 - t);
+            float w = side == 0 ? beam * 0.34f * (1 + 0.07f * seconds) : 0.35f + 0.05f * beam + 0.10f * seconds, a = push * (side == 0 ? 1 : 0.92f) * (1 - t);
             if (before != null && m.time - before.time <= EVERY * 3 && a + pa > 0.02f) {
                 at.set((x + px) / 2, sea - 0.4, (z + pz) / 2);
                 if (k % 4 == 1 || light == 0) light = LevelRenderer.getLightColor(mc.level, at.above());
                 if (mc.level.getFluidState(at).is(FluidTags.WATER)) {
-                    corner(out, before, px, pz, -pw, y, camera, page, pw, pa, light);
-                    corner(out, before, px, pz, pw, y, camera, page, pw, pa, light);
-                    corner(out, m, x, z, w, y, camera, t, w, a, light);
-                    corner(out, m, x, z, -w, y, camera, t, w, a, light);
+                    corner(out, before, px, pz, -pw, y, camera, page, pw, pa, side == 0, light);
+                    corner(out, before, px, pz, pw, y, camera, page, pw, pa, side == 0, light);
+                    corner(out, m, x, z, w, y, camera, t, w, a, side == 0, light);
+                    corner(out, m, x, z, -w, y, camera, t, w, a, side == 0, light);
                 }
             }
             before = m;
@@ -159,8 +161,8 @@ final class Wake {
         }
     }
 
-    private static void corner(BufferBuilder out, Mark m, double x, double z, float across, float y, Vec3 camera, float age, float half, float alpha, int light) {
-        int color = Math.round(Math.max(0, Math.min(1, alpha)) * 255) << 24 | Math.round(Math.min(1, age) * 255) << 16 | Math.min(255, Math.round(half * 10)) << 8;
+    private static void corner(BufferBuilder out, Mark m, double x, double z, float across, float y, Vec3 camera, float age, float half, float alpha, boolean tail, int light) {
+        int color = Math.round(Math.max(0, Math.min(1, alpha)) * 255) << 24 | Math.round(Math.min(1, age) * 255) << 16 | Math.min(255, Math.round(half * 10)) << 8 | (tail ? 255 : 0);
         out.addVertex((float) (x + m.sx * across - camera.x), y, (float) (z + m.sz * across - camera.z)).setColor(color).setUv(across, m.run % 1024).setLight(light);
     }
 }
