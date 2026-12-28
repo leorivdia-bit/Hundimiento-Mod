@@ -30,6 +30,7 @@ final class PruebaCliente {
     private static int tick;
     private static boolean created;
     private static volatile Prueba.Hull hull;
+    private static Prueba.Hull crash;
 
     private PruebaCliente() {
     }
@@ -158,7 +159,7 @@ final class PruebaCliente {
                 BlockState wood = Blocks.SPRUCE_PLANKS.defaultBlockState(), deck = Blocks.OAK_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
                 crash = Prueba.build(level, new net.minecraft.core.BlockPos(97, Prueba.WATER_TOP - 3, 8), 13, 10, 50, (x, y, z) -> {
                     double half = 6.4 * Math.min(1, 0.2 + (49 - z) / 11.0) * Math.min(1, 0.55 + y / 6.0), off = Math.abs(x - 6);
-                    if (off > half) return y > 9 ? null : null;
+                    if (off > half) return null;
                     if (off > half - 1.3 || y == 0 || z == 0 || z == 49) return y == 3 ? iron : wood;
                     if (z % 12 == 0) return y < 8 ? wood : null;
                     if (y == 8 || y == 4) return off < 2 && z % 12 > 4 && z % 12 < 8 ? null : deck;

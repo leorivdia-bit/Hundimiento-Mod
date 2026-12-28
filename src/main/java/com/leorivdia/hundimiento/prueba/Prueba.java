@@ -412,6 +412,14 @@ public final class Prueba {
                             + " ms, propio " + num(ShipManager.averageMillis()) + " ms");
                 }
                 if (tick == 2240) {
+                    ship(level, big).backbone().force();
+                    ShipManager.SPLITS.clear();
+                    timer = 0;
+                }
+                if (tick > 2240 && tick < 2400) timer = Math.max(timer, server.getTickTimesNanos()[server.getTickCount() % 100]);
+                if (tick == 2400) {
+                    check(!ShipManager.SPLITS.isEmpty(), "el barco de " + size[2] + " se parte en dos; el tick mas largo ha tardado " + timer / 1_000_000 + " ms");
+                    ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
                     check(sim(level, big).totalWater() > 1000, "el barco grande se inunda");
                     check(ShipManager.averageMillis() < 8, "el mod gasta poco: " + num(ShipManager.averageMillis()) + " ms por tick");
                     if (++round < SIZES.length && !GUION.equals("corta")) {
