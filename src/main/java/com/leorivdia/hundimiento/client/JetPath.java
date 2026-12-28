@@ -17,19 +17,23 @@ final class JetPath {
 
     final Vector3d start = new Vector3d(), side = new Vector3d();
     final Vector3d[] at = new Vector3d[MAX], velocity = new Vector3d[MAX];
+    /** Segundos que lleva el agua fuera del hueco en cada punto. */
+    final float[] time = new float[MAX];
     int points;
     double halfWidth, halfHeight, localX, localY, localZ;
     float speed, strength;
     /** Si el chorro acaba en agua (y no contra una pared). */
     boolean intoWater;
+    boolean outside;
 
     /** Devuelve null si el hueco esta sumergido. El agua que sale de un barco levantado cae hasta el mar o el suelo. */
     static @Nullable JetPath trace(ClientShip ship, Pose3dc pose, WaterPayload.Jet jet) {
-        if (jet.flow() < 0.03f) return null;
+        if (jet.flow() < (jet.crack() ? 0.004f : 0.03f)) return null;
         boolean outside = jet.room() == 0;
         ClientLevel world = Minecraft.getInstance().level;
         HullLayout l = ship.layout;
         JetPath path = new JetPath();
+        path.outside = outside;
         pose.transformPosition(path.start.set(l.ox + jet.x(), l.oy + jet.y(), l.oz + jet.z()));
         double level = !outside && ship.sim.water[jet.room()] > 1e-3 ? ship.sim.level[jet.room()] : -1e9;
         if (path.start.y < level + 0.05) return null;
@@ -50,13 +54,19 @@ final class JetPath {
         float full = (float) (4 * path.halfWidth * path.halfHeight * path.speed * 0.6);
         float ratio = Math.min(1, jet.flow() / Math.max(0.01f, full));
         path.halfHeight *= Math.sqrt(ratio);
-        path.strength = 0.45f + 0.55f * ratio;
+        path.strength = 0.55f + 0.35f * ratio;
+        if (jet.crack()) {
+            // Por una costura sale un chorro fino a presion.
+            path.halfWidth = path.halfHeight = Math.max(0.05, Math.min(0.16, 0.5 * Math.sqrt(jet.flow() / path.speed)));
+            path.strength = 0.85f;
+        }
 
         Vector3d p = new Vector3d(path.start), v = normal.mul(path.speed, new Vector3d()), local = new Vector3d();
-        double travelled = 0;
+        double travelled = 0, elapsed = 0;
         for (int k = 0; k < MAX; k++) {
             path.at[k] = new Vector3d(p);
             path.velocity[k] = new Vector3d(v);
+            path.time[k] = (float) elapsed;
             path.points = k + 1;
             if (p.y <= level) {
                 path.intoWater = true;
@@ -64,6 +74,7 @@ final class JetPath {
             }
             double dt = outside ? Math.max(STEP, 0.6 / Math.max(1, v.length())) : Math.min(STEP, 0.35 / Math.max(1, v.length()));
             v.y -= GRAVITY * dt;
+            elapsed += dt;
             // Al salir del hueco todavia atraviesa el grosor del casco; despues resbala por escalones y paredes.
             if (outside) {
                 BlockPos at = BlockPos.containing(p.x, p.y, p.z);

@@ -31,31 +31,48 @@ float noise(vec2 p) {
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
+/** Espuma en el sitio donde el chorro rompe contra el agua: anillos que se abren, tambien en pixeles. */
+vec4 splash(float radius, float strength) {
+    vec2 cell = floor(uv * 16.0) / 16.0 + 0.03125;
+    float d = length(cell) / radius;
+    if (d > 1.0) discard;
+    float angle = atan(cell.y, cell.x) * 2.0;
+    float ring = noise(vec2(angle * 2.0 + 11.0, d * radius * 2.6 - Seconds * 2.4));
+    float fine = noise(cell * 7.0 + vec2(Seconds * 0.9, -Seconds * 0.7));
+    float amount = ring * 0.6 + fine * 0.4 + 0.42 * strength - d * 0.62;
+    if (amount < 0.32) discard;
+    return vec4(max(light, vec3(0.10)) * vec3(0.88, 0.94, 1.0), amount > 0.52 ? 0.92 : 0.5);
+}
+
 void main() {
-    // uv.x va a lo ancho y uv.y a lo largo, las dos en metros; tint.r es la velocidad y tint.g el ancho de la cara.
-    float speed = tint.r * 20.0, size = max(tint.g * 10.0, 0.05);
-    vec2 flow = vec2(uv.x, uv.y - Seconds * speed);
+    if (tint.a > 0.99) {
+        fragColor = linear_fog(splash(tint.g * 10.0, tint.r), fogDistance, FogStart, FogEnd, FogColor);
+        return;
+    }
+    // uv.x va a lo ancho y uv.y a lo largo, en metros. tint.r es la velocidad, tint.g el ancho y tint.b el tiempo de caida.
+    float speed = max(tint.r * 25.0, 0.3), size = max(tint.g * 10.0, 0.05), fallen = tint.b * 5.0;
+    float cx = floor(uv.x * 16.0) / 16.0, cy = floor(uv.y * 16.0) / 16.0;
+    // El dibujo viaja con el agua: donde cae mas deprisa se estira, sin que los pixeles cambien de tamano.
+    float time = max(0.0, fallen + (cy - uv.y) / speed);
+    float phase = (time - mod(Seconds, 600.0)) * 6.0;
+    float broken = smoothstep(0.25, 1.25, time);
 
-    // Agua corriente del propio juego (o del paquete de texturas), arrastrada por el chorro. El dibujo mide medio sprite.
-    vec2 scale = SpriteRect.zw * 0.5;
-    vec4 texel = textureGrad(Sampler0, SpriteRect.xy + fract(vec2(flow.x, -flow.y)) * scale, dFdx(flow) * scale, dFdy(flow) * scale);
+    // Hebras que caen juntas al principio y se separan en goterones.
+    float strand = noise(vec2(cx * 3.0 + 7.0, phase * 0.35)) * 0.55 + noise(vec2(cx * 8.0 + 3.0, phase * 0.9)) * 0.45;
+    float drops = noise(vec2(floor(uv.x * 8.0) * 0.5 + 21.0, phase * 2.2));
+    float side = min(cx, size - cx - 0.0625);
+    float wobble = (noise(vec2(cx > size * 0.5 ? 14.0 : -4.0, phase * 1.1)) - 0.5) * min(0.35, size * 0.4) * (0.4 + broken);
+    float edge = smoothstep(0.0, min(0.30, size * 0.45) * (0.35 + broken), side + wobble);
+    float dense = strand * 0.70 + drops * (0.25 + 0.35 * broken) + edge * 0.50 - 0.36 - broken * 0.52;
+    if (dense < 0.02) discard;
+
+    float foam = step(0.70 - broken * 0.20, strand) * 0.55 + step(0.84 - broken * 0.22, noise(vec2(cx * 13.0 + 4.0, phase * 2.6))) * 0.35;
+    foam = max(foam, step(dense, 0.02 + 0.07 * (0.25 + broken)) * (0.45 + 0.4 * broken));
+    foam = floor(max(foam, uv.y < 0.10 ? 0.5 : 0.0) * 3.0 + 0.5) / 3.0;
+
+    // Agua corriente del propio juego, o del paquete de texturas que se use.
+    vec4 texel = textureLod(Sampler0, SpriteRect.xy + fract(vec2(cx + 0.03, -phase * 0.17)) * SpriteRect.zw * 0.5, 0.0);
     vec3 lit = max(light, vec3(0.10));
-    vec3 color = texel.rgb * WaterTint * lit * 1.15;
-
-    // Vetas de espuma en pixeles: pocas al salir, muchas cuando el agua rompe.
-    vec2 cell = floor(flow * 16.0) / 16.0;
-    float broken = clamp(uv.y / 5.0, 0.0, 1.0);
-    float streak = noise(vec2(cell.x * 5.0, cell.y * 0.9)) * 0.6 + noise(vec2(cell.x * 13.0 + 4.0, cell.y * 2.2)) * 0.4;
-    float foam = step(0.72 - broken * 0.22 - tint.r * 0.12, streak) * 0.55 + step(0.86 - broken * 0.24, streak) * 0.35;
-    color = mix(color, lit * vec3(0.88, 0.94, 1.0), foam);
-
-    // Bordes rotos, tambien en pixeles.
-    float side = min(uv.x, size - uv.x);
-    float ragged = noise(vec2(cell.x * 3.0 + 9.0, cell.y * 3.0));
-    if (side < 0.12 * ragged + 0.10 * broken * ragged) discard;
-    if (broken > 0.35 && ragged < (broken - 0.35) * 0.55) discard;
-
-    float alpha = tint.a * mix(max(texel.a, 0.68), 0.95, foam);
-    if (alpha < 0.03) discard;
-    fragColor = linear_fog(vec4(color, alpha), fogDistance, FogStart, FogEnd, FogColor);
+    vec3 color = mix(texel.rgb * WaterTint * lit * 1.18, lit * vec3(0.88, 0.94, 1.0), foam);
+    fragColor = linear_fog(vec4(color, min(0.97, tint.a * 1.1) * (0.78 + 0.22 * foam)), fogDistance, FogStart, FogEnd, FogColor);
 }

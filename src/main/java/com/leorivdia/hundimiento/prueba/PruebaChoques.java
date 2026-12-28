@@ -117,6 +117,8 @@ final class PruebaChoques {
                 if (tick < 60) return false;
                 if (tick == 100) {
                     START.clear();
+                    // Tambien se abre la cubierta de popa, para que no quede aire atrapado.
+                    for (int k : new int[]{4, 5, 6, 14, 15, 16, 24, 25, 26}) level.setBlock(sinker.inPlot(5, 8, k), Blocks.AIR.defaultBlockState(), 3);
                     for (int k : new int[]{54, 44, 34}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 0, k), Blocks.AIR.defaultBlockState(), 3);
                     for (int k : new int[]{54, 44, 34}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 1, k), Blocks.AIR.defaultBlockState(), 3);
                     START.put(Blocks.DARK_OAK_PLANKS, tally(level, Blocks.DARK_OAK_PLANKS));
@@ -137,7 +139,7 @@ final class PruebaChoques {
                             + ", danos " + s.woundCount() + ", esfuerzo " + num(s.backbone().ratio()));
                 }
                 fastest = Math.max(fastest, v);
-                if (fastest > 1 && v < 0.05 && landed == 0 && y < DEEP_TOP - 30) landed = tick;
+                if (s.falling() > 0.5 && fastest > 1.5 && v < 0.05 && landed == 0) landed = tick;
                 if (landed > 0 && tick == landed + 300 || tick == 8000) {
                     check(landed > 0, "llega al fondo a los " + num(landed / 20) + " s");
                     check(sunkAt > 0 && forecast > 0 && Math.abs(sunkAt - forecast) < 0.5 * Math.max(sunkAt, forecast), "el pronostico acierta: dijo " + num(forecast) + " s y ha tardado " + num(sunkAt) + " s");

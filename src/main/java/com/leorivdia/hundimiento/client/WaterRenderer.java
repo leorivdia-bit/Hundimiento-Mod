@@ -260,45 +260,80 @@ public final class WaterRenderer {
                 int here = body.scaleLightColor(LevelRenderer.getLightColor(Minecraft.getInstance().level, BlockPos.containing(TMP.x, TMP.y, TMP.z)));
                 light = Math.max(light & 0xFFFF, here & 0xFFFF) | Math.max(light >>> 16, here >>> 16) << 16;
             }
-            double along = 0;
-            float width = (float) Math.max(0.15, path.halfWidth), height = (float) Math.max(0.1, path.halfHeight);
-            float[] prev = null;
-            for (int k = 0; k < path.points; k++) {
-                float t = (float) k / Math.max(1, path.points - 1);
-                float w = width * (0.94f + 0.3f * t), h = height * (0.94f - 0.45f * t);
-                Vector3d p = path.at[k], v = path.velocity[k];
-                // Con el agua cayendo a plomo, el grosor del chorro queda perpendicular a la caida.
-                TMP2.set(v).cross(path.side).normalize();
-                float[] ring = new float[14];
-                for (int c = 0; c < 4; c++) {
-                    double s = (c == 0 || c == 3 ? -w : w), q = (c < 2 ? -h : h);
-                    ring[c * 3] = (float) (p.x + path.side.x * s + TMP2.x * q - camera.x);
-                    ring[c * 3 + 1] = (float) (p.y + path.side.y * s + TMP2.y * q - camera.y);
-                    ring[c * 3 + 2] = (float) (p.z + path.side.z * s + TMP2.z * q - camera.z);
-                }
-                if (k > 0) along += p.distance(path.at[k - 1]);
-                ring[12] = (float) along;
-                ring[13] = (0.95f - 0.4f * t) * path.strength;
-                if (prev != null) {
-                    for (int c = 0; c < 4; c++) {
-                        int n = (c + 1) & 3;
-                        float across = (c & 1) == 0 ? w * 2 : h * 2;
-                        jetVertex(out, prev, c, 0, across, path.speed, light);
-                        jetVertex(out, prev, n, across, across, path.speed, light);
-                        jetVertex(out, ring, n, across, across, path.speed, light);
-                        jetVertex(out, ring, c, 0, across, path.speed, light);
-                    }
-                }
-                prev = ring;
-            }
+            float width = (float) Math.max(0.04, path.halfWidth), height = (float) Math.max(0.04, path.halfHeight);
+            tube(out, path, camera, width, height, 0, light);
+            // Un nucleo por dentro da cuerpo a los chorros anchos.
+            if (width > 0.25f && height > 0.15f) tube(out, path, camera, width * 0.6f, height * 0.5f, 5.3f, light);
+            if (path.intoWater) splash(out, path, camera, (float) Math.min(3.2, 0.45 + 0.55 * Math.sqrt(jet.flow() * path.speed * 0.4)), light);
         }
     }
 
-    private static void jetVertex(BufferBuilder out, float[] ring, int corner, float across, float size, float speed, int light) {
-        int alpha = (int) (Math.min(1, ring[13]) * 255);
-        // El canal rojo lleva la velocidad, para que las vetas corran con el agua; el verde, el ancho de la cara.
+    private static void tube(BufferBuilder out, JetPath path, Vec3 camera, float width, float height, float shift, int light) {
+        double along = shift;
+        float[] prev = null;
+        for (int k = 0; k < path.points; k++) {
+            Vector3d p = path.at[k], v = path.velocity[k];
+            float speed = (float) Math.max(0.5, v.length());
+            // Al acelerar, el chorro adelgaza; luego se rompe y se abre en hebras.
+            float thin = (float) Math.pow(path.speed / Math.max(path.speed, speed), 0.35), open = 1 + 0.35f * Math.min(1, Math.max(0, path.time[k] - 0.4f));
+            float w = width * thin * open, h = height * thin * open;
+            TMP2.set(v).cross(path.side).normalize();
+            float[] ring = new float[17];
+            for (int c = 0; c < 4; c++) {
+                double s = (c == 0 || c == 3 ? -w : w), q = (c < 2 ? -h : h);
+                ring[c * 3] = (float) (p.x + path.side.x * s + TMP2.x * q - camera.x);
+                ring[c * 3 + 1] = (float) (p.y + path.side.y * s + TMP2.y * q - camera.y);
+                ring[c * 3 + 2] = (float) (p.z + path.side.z * s + TMP2.z * q - camera.z);
+            }
+            if (k > 0) along += p.distance(path.at[k - 1]);
+            ring[12] = (float) along;
+            ring[13] = path.strength;
+            ring[14] = path.time[k];
+            ring[15] = speed;
+            if (prev != null) {
+                for (int c = 0; c < 4; c++) {
+                    int n = (c + 1) & 3;
+                    float across = (c & 1) == 0 ? w * 2 : h * 2;
+                    jetVertex(out, prev, c, 0, across, light);
+                    jetVertex(out, prev, n, across, across, light);
+                    jetVertex(out, ring, n, across, across, light);
+                    jetVertex(out, ring, c, 0, across, light);
+                }
+            }
+            prev = ring;
+        }
+    }
+
+    private static void jetVertex(BufferBuilder out, float[] ring, int corner, float across, float size, int light) {
+        // Rojo, la velocidad; verde, el ancho de la cara; azul, el tiempo de caida. El opaco del todo se reserva para la espuma.
         out.addVertex(ring[corner * 3], ring[corner * 3 + 1], ring[corner * 3 + 2])
-                .setColor(alpha << 24 | (int) (Math.min(1, speed / 20) * 255) << 16 | (int) (Math.min(1, size / 10) * 255) << 8 | 0xFF)
-                .setUv(across, ring[12]).setLight(light);
+                .setColor(pack(ring[13] * 0.95f, ring[15] / 25, size / 10, ring[14] / 5)).setUv(across, ring[12]).setLight(light);
+    }
+
+    private static int pack(float a, float r, float g, float b) {
+        return channel(a) << 24 | channel(r) << 16 | channel(g) << 8 | channel(b);
+    }
+
+    private static int channel(float v) {
+        return Math.round(Math.max(0, Math.min(1, v)) * 255);
+    }
+
+    /** Mancha de espuma sobre la superficie donde cae el chorro. */
+    private static void splash(BufferBuilder out, JetPath path, Vec3 camera, float radius, int light) {
+        Vector3d p = path.end();
+        double top = p.y;
+        if (path.outside) {
+            // El mar queda un poco por debajo del borde del bloque.
+            BlockPos at = BlockPos.containing(p.x, p.y, p.z);
+            var world = Minecraft.getInstance().level;
+            for (int k = 0; k < 3 && !world.getFluidState(at.above()).isEmpty(); k++) at = at.above();
+            top = at.getY() + world.getFluidState(at).getHeight(world, at);
+        }
+        float y = (float) (top + 0.03 - camera.y);
+        int color = pack(1, Math.min(1, path.speed / 12), radius / 10, 0);
+        for (int c = 0; c < 4; c++) {
+            float x = (c == 0 || c == 3 ? -radius : radius), z = (c < 2 ? -radius : radius);
+            out.addVertex((float) (p.x - camera.x) + x, y, (float) (p.z - camera.z) + z).setColor(color).setUv(x, z).setLight(light);
+        }
     }
 }

@@ -31,6 +31,8 @@ final class ClientShip {
     long[] wounds = new long[0];
     byte[] woundLevels = new byte[0];
     boolean woundsFresh;
+    /** Lo empapado que esta el casco por fuera, de 0 a 1: al salir del mar chorrea un rato. */
+    float soaked;
     final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap marks = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     final Vector3d up = new Vector3d(0, 1, 0);
 
@@ -69,7 +71,7 @@ final class ClientShip {
         }
         if (p.water().length != target.length) return;
         target = p.water();
-        jets = p.jets();
+        jets = split(p.jets());
         for (WaterPayload.Jet jet : jets) if (jet.room() > layout.roomCount || jet.from() > layout.roomCount) jets = new WaterPayload.Jet[0];
         float[] flow = new float[turbulence.length];
         for (WaterPayload.Jet jet : jets) flow[jet.room()] += jet.flow() * (1 + jet.speed() * 0.2f);
@@ -81,6 +83,25 @@ final class ClientShip {
             for (int r = 1; r < target.length; r++) sim.water[r] = target[r];
             fresh = false;
         }
+    }
+
+    /** Una costura abierta de varios bloques se ve como varios chorritos. */
+    private static WaterPayload.Jet[] split(WaterPayload.Jet[] all) {
+        java.util.List<WaterPayload.Jet> list = new java.util.ArrayList<>();
+        for (WaterPayload.Jet j : all) {
+            float spread = Math.max(j.ex(), Math.max(j.ey(), j.ez()));
+            int n = !j.crack() || all.length > 40 ? 1 : Math.min(3, 1 + (int) spread);
+            if (n == 1) {
+                list.add(j);
+                continue;
+            }
+            for (int i = 0; i < n; i++) {
+                float t = (i + 0.5f) / n * 2 - 1;
+                list.add(new WaterPayload.Jet(j.x() + j.ex() * t, j.y() + j.ey() * t * 0.6f, j.z() + j.ez() * t, 0.1f, 0.1f, 0.1f, j.axis(), j.dir(),
+                        j.room(), j.from(), j.flow() / n, j.speed(), j.air(), true));
+            }
+        }
+        return list.toArray(new WaterPayload.Jet[0]);
     }
 
     /** Acerca el agua dibujada a la recibida para que suba sin saltos. */

@@ -2,6 +2,7 @@ package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
@@ -45,6 +46,7 @@ final class Effects {
                 sound(mc.level, ship, pose, ear);
             }
             creak(mc.level, ship, body, pose, ear);
+            if (Config.PARTICULAS.get()) drip(mc.level, ship, body, pose, ear);
         }
     }
 
@@ -67,6 +69,15 @@ final class Effects {
                     double x = end.x + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 1);
                     double z = end.z + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 1);
                     level.addParticle(ParticleTypes.SPLASH, x, end.y + 0.1, z, v.x * 0.03, 0.15, v.z * 0.03);
+                }
+                if (path.intoWater && random.nextFloat() < detail) {
+                    // Burbujas que el chorro mete bajo la superficie, y gotas que saltan alrededor.
+                    int plunge = Math.min(5, 1 + (int) (jet.flow() * path.speed * 0.15f));
+                    for (int i = 0; i < plunge; i++) {
+                        level.addParticle(ParticleTypes.BUBBLE, end.x + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 0.6), end.y - 0.3 - random.nextDouble() * 1.4,
+                                end.z + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 0.6), v.x * 0.02, -0.1, v.z * 0.02);
+                    }
+                    budget -= plunge;
                 }
                 // Agua pulverizada donde rompe un chorro fuerte.
                 if (jet.flow() * path.speed > 8 && random.nextFloat() < 0.5f * detail) {
@@ -94,6 +105,35 @@ final class Effects {
                 double x = p.x + (random.nextDouble() - 0.5) * 2, z = p.z + (random.nextDouble() - 0.5) * 2;
                 level.addParticle(ParticleTypes.SPLASH, x, top.getY(), z, 0, 0.1, 0);
                 level.addParticle(ParticleTypes.BUBBLE_POP, x, top.getY(), z, 0, 0.02, 0);
+            }
+        }
+    }
+
+    /** El casco recien sacado del mar chorrea: mucho al principio, despues gotas sueltas. */
+    private static void drip(ClientLevel level, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 ear) {
+        var box = body.boundingBox();
+        double cx = (box.minX() + box.maxX()) / 2, cz = (box.minZ() + box.maxZ()) / 2;
+        if (level.getFluidState(BlockPos.containing(cx, box.minY() + 0.3, cz)).is(FluidTags.WATER)) {
+            ship.soaked = 1;
+            return;
+        }
+        if (ship.soaked <= 0) return;
+        ship.soaked -= 1 / 280f;
+        double dx = Math.max(0, Math.max(box.minX() - ear.x, ear.x - box.maxX())), dz = Math.max(0, Math.max(box.minZ() - ear.z, ear.z - box.maxZ()));
+        if (dx * dx + dz * dz > 70 * 70) return;
+        RandomSource random = level.random;
+        HullLayout l = ship.layout;
+        int count = (int) Math.ceil(70 * ship.soaked * ship.soaked);
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int k = 0; k < count; k++) {
+            int x = l.ox + 1 + random.nextInt(Math.max(1, l.nx - 2)), z = l.oz + 1 + random.nextInt(Math.max(1, l.nz - 2));
+            // Primer bloque del casco visto desde abajo.
+            for (int y = l.oy; y < l.oy + l.ny; y++) {
+                if (level.getBlockState(at.set(x, y, z)).isAir()) continue;
+                pose.transformPosition(p.set(x + random.nextDouble(), y - 0.06, z + random.nextDouble()));
+                level.addParticle(ParticleTypes.FALLING_WATER, p.x, p.y, p.z, 0, 0, 0);
+                break;
             }
         }
     }

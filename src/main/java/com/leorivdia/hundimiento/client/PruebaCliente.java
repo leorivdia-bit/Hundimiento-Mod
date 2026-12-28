@@ -106,6 +106,11 @@ final class PruebaCliente {
                 aim(level, new Vector3d(50, -20, 25), new Vector3d(31, -33, 28));
             });
         }
+        if (tick >= 1701 && tick <= 1719) server(level -> {
+            var handle = dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem.require(level).getPhysicsHandle(crash.body());
+            Vector3d v = handle.getLinearVelocity(new Vector3d());
+            if (com.leorivdia.hundimiento.ship.ShipManager.get(level, crash.body()).woundCount() == 0) handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, 9 - v.z), new Vector3d());
+        });
         switch (tick) {
             case 200 -> shot(mc, "01-a-flote");
             case 205 -> look(6.5, 5.5, 14.5, 6.5, 1, 24);
@@ -144,7 +149,53 @@ final class PruebaCliente {
             case 1000 -> shot(mc, "10-cubierta");
             case 1005 -> look(27, 6, 40, 6, 2, 18);
             case 1500 -> shot(mc, "11-bajo-el-agua");
-            case 1520 -> mc.stop();
+            // Un segundo barco contra un muelle de piedra, y despues partido en dos.
+            case 1505 -> server(level -> {
+                Prueba.pool(level, 80, 0, 130, 90);
+                for (int x = 80; x <= 130; x++) for (int z = 62; z <= 66; z++) for (int y = Prueba.FLOOR; y <= Prueba.WATER_TOP + 7; y++) {
+                    level.setBlock(new net.minecraft.core.BlockPos(x, y, z), (z == 62 && (x + y) % 5 == 0 ? Blocks.MOSSY_COBBLESTONE : Blocks.STONE).defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                }
+                BlockState wood = Blocks.SPRUCE_PLANKS.defaultBlockState(), deck = Blocks.OAK_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
+                crash = Prueba.build(level, new net.minecraft.core.BlockPos(97, Prueba.WATER_TOP - 3, 8), 13, 10, 50, (x, y, z) -> {
+                    double half = 6.4 * Math.min(1, 0.2 + (49 - z) / 11.0) * Math.min(1, 0.55 + y / 6.0), off = Math.abs(x - 6);
+                    if (off > half) return y > 9 ? null : null;
+                    if (off > half - 1.3 || y == 0 || z == 0 || z == 49) return y == 3 ? iron : wood;
+                    if (z % 12 == 0) return y < 8 ? wood : null;
+                    if (y == 8 || y == 4) return off < 2 && z % 12 > 4 && z % 12 < 8 ? null : deck;
+                    return null;
+                });
+            });
+            case 1600 -> server(level -> {
+                Vector3d p = crash.world(30, 13, 44), to = crash.world(6, 4, 51);
+                aim(level, p, to);
+            });
+            case 1700 -> shot(mc, "12-antes-del-choque");
+            case 1720 -> shot(mc, "13-choque");
+            case 1732 -> shot(mc, "14-choque-despues");
+            case 1800 -> {
+                shot(mc, "15-proa-aplastada");
+                server(level -> aim(level, crash.world(-9, 12, 30), crash.world(6, 4, 46)));
+            }
+            case 1840 -> {
+                shot(mc, "16-proa-por-el-otro-lado");
+                server(level -> {
+                    com.leorivdia.hundimiento.ship.ShipManager.get(level, crash.body()).backbone().force();
+                    aim(level, crash.world(34, 14, 25), crash.world(6, 3, 25));
+                });
+            }
+            case 1860 -> shot(mc, "17-partiendose");
+            case 1900 -> shot(mc, "18-partido");
+            case 2060 -> shot(mc, "19-dos-mitades");
+            case 2400 -> {
+                shot(mc, "20-hundidas");
+                server(level -> {
+                    Vector3d p = crash.world(30, 8, 25), to = crash.world(6, 2, 20);
+                    p.y = Math.min(p.y, Prueba.WATER_TOP - 4);
+                    aim(level, p, to);
+                });
+            }
+            case 2440 -> shot(mc, "21-en-el-fondo");
+            case 2460 -> mc.stop();
             default -> {
             }
         }
