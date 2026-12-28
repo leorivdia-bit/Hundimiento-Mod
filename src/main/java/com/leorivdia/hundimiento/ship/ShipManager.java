@@ -104,9 +104,11 @@ public final class ShipManager {
         Map<SubLevel, Ship> map = SHIPS.computeIfAbsent(level, l -> new HashMap<>());
         map.values().removeIf(ship -> ship.body.isRemoved() || container.getSubLevel(ship.body.getUniqueId()) != ship.body);
         long now = level.getGameTime();
-        for (ServerSubLevel body : container.getAllSubLevels()) {
+        for (ServerSubLevel body : List.copyOf(container.getAllSubLevels())) {
             if (!body.isRemoved()) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);
         }
+        Impacts.process(level);
+        for (Ship ship : map.values()) ship.forgetLoss();
         spent += System.nanoTime() - begin;
         if (level.dimension() == Level.OVERWORLD) {
             average += (spent / 1e6 - average) * 0.05;
@@ -124,6 +126,7 @@ public final class ShipManager {
 
     public static void onServerStopped(ServerStoppedEvent event) {
         SHIPS.clear();
+        Impacts.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
@@ -143,6 +146,19 @@ public final class ShipManager {
         if (container == null || !container.inBounds(pos)) return null;
         var plot = container.getPlot(pos.getX() >> 4, pos.getZ() >> 4);
         return plot == null ? null : get(level, plot.getSubLevel());
+    }
+
+    /** Si hay casco en ese punto del mundo o pegado a el. */
+    static boolean touches(ServerLevel level, double x, double y, double z) {
+        for (Ship ship : ships(level)) if (ship.occupies(x, y, z)) return true;
+        return false;
+    }
+
+    /** Cuerpos nacidos al partirse un barco, para poder seguirles la pista en las pruebas. */
+    public static final Map<ServerSubLevel, ServerSubLevel> SPLITS = new java.util.WeakHashMap<>();
+
+    static void noteSplit(ServerSubLevel from, ServerSubLevel piece) {
+        SPLITS.put(piece, from);
     }
 
     /** Barco con una sala en ese punto del mundo. */

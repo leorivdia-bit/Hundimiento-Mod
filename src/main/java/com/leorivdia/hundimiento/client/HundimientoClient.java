@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento.client;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
+import com.leorivdia.hundimiento.wreck.Debris;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.neoforged.api.distmarker.Dist;
@@ -12,6 +13,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -26,6 +28,7 @@ public final class HundimientoClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         ShipWater.client = ClientShips.WATER;
         modBus.addListener(HundimientoClient::registerShaders);
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
         NeoForge.EVENT_BUS.addListener(WaterRenderer::onRenderStage);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             ClientShips.tick();

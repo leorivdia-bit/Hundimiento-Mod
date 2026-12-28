@@ -81,6 +81,7 @@ public final class HullAnalyzer {
         Openings openings = new Openings();
         BitSet live = resolvePortals(labels, roomCells, openings);
         directOpenings(labels, openings);
+        crackOpenings(labels, openings);
         return build(labels, roomCells, openings, live);
     }
 
@@ -331,22 +332,44 @@ public final class HullAnalyzer {
         }
     }
 
+    /** Una chapa agrietada comunica lo que tenga a sus dos lados por una rendija. Con doble casco no entra agua. */
+    private void crackOpenings(short[] labels, Openings openings) {
+        int[] offsets = {1, layer, nx};
+        for (Map.Entry<Integer, Float> e : g.cracks.entrySet()) {
+            int i = e.getKey();
+            if (mask[i] != 0) continue;
+            for (int ax = 0; ax < 3; ax++) {
+                int before = i - offsets[ax], after = i + offsets[ax];
+                if (before < 0 || after >= mask.length || mask[before] == 0 || mask[after] == 0) continue;
+                int a = labels[before] & 0xFFFF, b = labels[after] & 0xFFFF;
+                if (a == b) continue;
+                openings.add(Math.min(a, b), Math.max(a, b), i, ax * 2, a < b ? 1 : -1, 4, e.getValue());
+            }
+        }
+    }
+
     /** Junta las caras de cada hueco en grupos pequenos con su area, centro y tamano. */
     private final class Openings {
         final HashMap<OpeningKey, double[]> groups = new HashMap<>();
 
         void add(int a, int b, int cell, int d, int dir, int group) {
+            add(a, b, cell, d, dir, group, 0);
+        }
+
+        /** Con crack > 0 es una grieta de esa area en mitad del bloque; si no, una cara abierta entera. */
+        void add(int a, int b, int cell, int d, int dir, int group, float crack) {
             int y = cell / layer, rest = cell % layer;
             int z = rest / nx, x = rest % nx;
             int ax = d == 0 || d == 1 ? 0 : d == 2 || d == 3 ? 1 : 2;
             double fx = x + 0.5, fy = y + 0.5, fz = z + 0.5;
-            double half = (d & 1) == 1 ? 0.5 : -0.5;
+            double half = crack > 0 ? 0 : (d & 1) == 1 ? 0.5 : -0.5;
             if (ax == 0) fx += half;
             else if (ax == 1) fy += half;
             else fz += half;
             double[] m = groups.computeIfAbsent(
-                    new OpeningKey(a, b, ax, dir, x / group, y / group, z / group), k -> new double[7]);
+                    new OpeningKey(a, b, ax, dir, x / group, y / group, z / group, crack > 0), k -> new double[8]);
             m[0]++;
+            m[7] += crack > 0 ? crack : 1;
             m[1] += fx;
             m[2] += fy;
             m[3] += fz;
@@ -356,7 +379,7 @@ public final class HullAnalyzer {
         }
     }
 
-    private record OpeningKey(int a, int b, int axis, int dir, int x, int y, int z) implements Comparable<OpeningKey> {
+    private record OpeningKey(int a, int b, int axis, int dir, int x, int y, int z, boolean crack) implements Comparable<OpeningKey> {
         @Override
         public int compareTo(OpeningKey o) {
             int c = Integer.compare(a, o.a);
@@ -365,7 +388,8 @@ public final class HullAnalyzer {
             if (c == 0) c = Integer.compare(dir, o.dir);
             if (c == 0) c = Integer.compare(y, o.y);
             if (c == 0) c = Integer.compare(z, o.z);
-            return c != 0 ? c : Integer.compare(x, o.x);
+            if (c == 0) c = Integer.compare(x, o.x);
+            return c != 0 ? c : Boolean.compare(crack, o.crack);
         }
     }
 
@@ -376,6 +400,7 @@ public final class HullAnalyzer {
         int n = sorted.size(), k = 0;
         int[] oa = new int[n], ob = new int[n];
         byte[] axis = new byte[n], dir = new byte[n];
+        boolean[] crack = new boolean[n];
         float[][] o = new float[7][n];
         for (Map.Entry<OpeningKey, double[]> e : sorted.entrySet()) {
             OpeningKey key = e.getKey();
@@ -384,7 +409,8 @@ public final class HullAnalyzer {
             ob[k] = key.b;
             axis[k] = (byte) key.axis;
             dir[k] = (byte) key.dir;
-            o[0][k] = (float) m[0];
+            crack[k] = key.crack;
+            o[0][k] = (float) m[7];
             for (int d = 0; d < 3; d++) {
                 double mean = m[1 + d] / m[0];
                 double var = m[4 + d] / m[0] - mean * mean + (key.axis == d ? 0 : 1.0 / 12);
@@ -393,6 +419,6 @@ public final class HullAnalyzer {
             }
             k++;
         }
-        return new HullLayout(g.ox, g.oy, g.oz, nx, ny, nz, labels, roomCells.length - 1, oa, ob, o, axis, dir, live, new SolidBricks(g));
+        return new HullLayout(g.ox, g.oy, g.oz, nx, ny, nz, labels, roomCells.length - 1, oa, ob, o, axis, dir, crack, live, new SolidBricks(g));
     }
 }

@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.core;
 
 import java.util.BitSet;
+import java.util.HashMap;
 
 /**
  * Copia compacta de un barco: un byte por celda. Los bits 0-5 dicen por que caras puede pasar el agua
@@ -19,13 +20,15 @@ public final class HullGrid {
     public final byte[] solid;
     /** Celdas rotas con el barco navegando: huecos del casco, no parte del diseno. */
     public final BitSet breaches;
+    /** Chapas agrietadas: bloques que siguen en su sitio pero dejan pasar agua. Indice y area de la grieta en m2. */
+    public final HashMap<Integer, Float> cracks;
 
     public HullGrid(int ox, int oy, int oz, int nx, int ny, int nz) {
-        this(ox, oy, oz, nx, ny, nz, new byte[Math.multiplyExact(Math.multiplyExact(nx, ny), nz)], new byte[nx * ny * nz], new BitSet());
+        this(ox, oy, oz, nx, ny, nz, new byte[Math.multiplyExact(Math.multiplyExact(nx, ny), nz)], new byte[nx * ny * nz], new BitSet(), new HashMap<>());
         java.util.Arrays.fill(mask, (byte) OPEN);
     }
 
-    private HullGrid(int ox, int oy, int oz, int nx, int ny, int nz, byte[] mask, byte[] solid, BitSet breaches) {
+    private HullGrid(int ox, int oy, int oz, int nx, int ny, int nz, byte[] mask, byte[] solid, BitSet breaches, HashMap<Integer, Float> cracks) {
         this.ox = ox;
         this.oy = oy;
         this.oz = oz;
@@ -35,10 +38,11 @@ public final class HullGrid {
         this.mask = mask;
         this.solid = solid;
         this.breaches = breaches;
+        this.cracks = cracks;
     }
 
     public HullGrid copy() {
-        return new HullGrid(ox, oy, oz, nx, ny, nz, mask.clone(), solid.clone(), (BitSet) breaches.clone());
+        return new HullGrid(ox, oy, oz, nx, ny, nz, mask.clone(), solid.clone(), (BitSet) breaches.clone(), new HashMap<>(cracks));
     }
 
     public int index(int x, int y, int z) {

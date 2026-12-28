@@ -3,8 +3,11 @@ package com.leorivdia.hundimiento;
 import com.leorivdia.hundimiento.client.ClientShips;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
+import com.leorivdia.hundimiento.net.WoundsPayload;
 import com.leorivdia.hundimiento.prueba.Prueba;
 import com.leorivdia.hundimiento.ship.Buckets;
+import com.leorivdia.hundimiento.ship.Repairs;
+import com.leorivdia.hundimiento.wreck.Debris;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
@@ -26,6 +29,7 @@ public final class Hundimiento {
         container.registerConfig(ModConfig.Type.SERVER, Config.SERVER);
         ShipWater.server = ShipManager.WATER;
         modBus.addListener(Hundimiento::registerPayloads);
+        Debris.TYPES.register(modBus);
         NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStarting);
@@ -33,12 +37,14 @@ public final class Hundimiento {
         NeoForge.EVENT_BUS.addListener(Commands::register);
         NeoForge.EVENT_BUS.addListener(Commands::tickPanel);
         NeoForge.EVENT_BUS.addListener(Buckets::onUse);
+        NeoForge.EVENT_BUS.addListener(Repairs::onUse);
         if (System.getProperty("hundimiento.prueba") != null) Prueba.start();
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
         registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WaterPayload.TYPE, WaterPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
     }
 

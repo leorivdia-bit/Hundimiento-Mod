@@ -37,6 +37,13 @@ public final class FloodSim {
     /** Vertical del mundo vista desde el barco, y altura del origen de la rejilla. */
     private double ux = 0, uy = 1, uz = 0, h0 = 0;
 
+    // Movimiento del barco en sus propios ejes, y su centro de masas: el agua entra con mas fuerza por los huecos que miran a proa.
+    private double mvx, mvy, mvz, mwx, mwy, mwz, mcx, mcy, mcz;
+    private boolean moving;
+
+    /** Paso de calculo mas largo, en segundos. El pronostico lo alarga para ir mas deprisa. */
+    public double longestStep = 0.05;
+
     public double dischargeCoefficient = 0.6;
     /** Segundos que tarda en escapar el aire atrapado por rendijas; 0 para salas hermeticas. */
     public double airLeakTime = 150;
@@ -92,6 +99,44 @@ public final class FloodSim {
         double sum = 0;
         for (int r = 1; r < n; r++) sum += Math.min(water[r], capacity(r));
         return sum;
+    }
+
+    /** Copia el agua, el aire y el mar de otra simulacion del mismo barco. */
+    public void copyState(FloodSim o) {
+        if (o.layout != layout) throw new IllegalArgumentException("la copia es de otro barco");
+        System.arraycopy(o.water, 0, water, 0, n);
+        System.arraycopy(o.air, 0, air, 0, n);
+        System.arraycopy(o.level, 0, level, 0, n);
+        dischargeCoefficient = o.dischargeCoefficient;
+        airLeakTime = o.airLeakTime;
+        setPose(o.ux, o.uy, o.uz, o.h0);
+    }
+
+    public void setMotion(double vx, double vy, double vz, double wx, double wy, double wz, double cx, double cy, double cz) {
+        mvx = vx;
+        mvy = vy;
+        mvz = vz;
+        mwx = wx;
+        mwy = wy;
+        mwz = wz;
+        mcx = cx;
+        mcy = cy;
+        mcz = cz;
+        moving = vx * vx + vy * vy + vz * vz > 0.04 || wx * wx + wy * wy + wz * wz > 1e-4;
+    }
+
+    /** Presion extra, en metros de agua, por avanzar contra el mar con el hueco por delante. */
+    private double ram(int o) {
+        if (!moving) return 0;
+        HullLayout l = layout;
+        double rx = l.px[o] - mcx, ry = l.py[o] - mcy, rz = l.pz[o] - mcz;
+        // dir apunta del mar a la sala: hacia fuera es el sentido contrario.
+        double v = -l.dir[o] * switch (l.axis[o]) {
+            case 0 -> mvx + mwy * rz - mwz * ry;
+            case 1 -> mvy + mwz * rx - mwx * rz;
+            default -> mvz + mwx * ry - mwy * rx;
+        };
+        return v > 0 ? 0.8 * v * v / (2 * G) : -0.3 * v * v / (2 * G);
     }
 
     public void setAllSea(double height) {
@@ -202,7 +247,7 @@ public final class FloodSim {
 
     /** Avanza la inundacion. Los pasos largos se dividen para que el resultado siga siendo estable. */
     public void step(double dt) {
-        int parts = Math.max(1, (int) Math.ceil(dt / 0.05));
+        int parts = Math.max(1, (int) Math.ceil(dt / longestStep - 1e-6));
         for (int i = 0; i < parts; i++) subStep(dt / parts);
     }
 
@@ -280,7 +325,7 @@ public final class FloodSim {
         for (int o = from; o < to; o++) {
             double ha = a == 0 ? openingSea[o] : wet(a) ? level[a] : DRY;
             double hb = wet(b) ? level[b] : DRY;
-            double ea = a == 0 ? ha : head[a] + gauge[a];
+            double ea = a == 0 ? ha + ram(o) : head[a] + gauge[a];
             double eb = head[b] + gauge[b];
             double ga = a == 0 ? 0 : gauge[a], gb = gauge[b];
             double z = openingHeight(o), w = openingHalf(o), part = l.area[o] / QUANTILES.length;
@@ -405,6 +450,7 @@ public final class FloodSim {
     /** Permite que el agua embarcada pese mas que la desplazada, para imitar el casco que se empapa y se lastra. */
     public void computeForces(double seaWeight, double floodWeight) {
         lift = momentX = momentY = momentZ = displaced = 0;
+        if (stations != null) java.util.Arrays.fill(stations, 0);
         HullLayout l = layout;
         for (int r = 1; r < n; r++) {
             boolean wet = wet(r);
@@ -423,6 +469,46 @@ public final class FloodSim {
         }
     }
 
+    /** Fuerza vertical repartida a lo largo del casco, en tramos de STATION bloques, para saber cuanto se dobla. */
+    public static final int STATION = 8;
+    public double[] stations;
+    public boolean alongX;
+
+    private void load(double x, double z, double force) {
+        if (stations != null) stations[Math.max(0, Math.min(stations.length - 1, (int) (alongX ? x : z) / STATION))] += force;
+    }
+
+    /** De 0 a 1: cuanto manda el freno de un pecio que cae, que crece con el cuadrado de la velocidad. */
+    public double fall;
+    /** Volumen de bloques bajo el agua en el ultimo calculo. */
+    public double wetSolids;
+    private double formX, formY, formZ;
+
+    /**
+     * Freno de forma de un pecio: media densidad por coeficiente por superficie de cada cara, repartido por el volumen del casco.
+     * De punta corta el agua; de plano o de costado cae como una plancha. Es lo que limita la velocidad de caida.
+     */
+    public void setFallShape(double density) {
+        SolidBricks s = layout.solids;
+        double total = 0;
+        for (float v : s.volume) total += v;
+        double lx = s.maxX - s.minX + 1, ly = s.maxY - s.minY + 1, lz = s.maxZ - s.minZ + 1, skin = 0.004 * 2 * (s.areaX + s.areaY + s.areaZ);
+        double k = 0.5 * density / Math.max(total, 1e-6);
+        formX = k * (slender(lx, ly, lz) * s.areaX + skin);
+        formY = k * (Math.max(0.6, slender(ly, lx, lz)) * 1.2 * s.areaY + skin);
+        formZ = k * (slender(lz, ly, lx) * s.areaZ + skin);
+    }
+
+    /** Coeficiente de resistencia: 1.1 para una cara plana, cerca de 0.2 para la proa de un casco alargado. */
+    private static double slender(double length, double a, double b) {
+        return 1.1 - 0.88 * clamp((length / Math.max(a, b) - 1) / 5);
+    }
+
+    /** Coeficientes del freno de caida, para limitar el paso de calculo. */
+    public double strongestForm() {
+        return Math.max(formX, Math.max(formY, formZ));
+    }
+
     /** Resistencia del agua sobre los bloques, en ejes del barco, y su momento respecto al centro de masas. */
     public double dragX, dragY, dragZ, dragTorqueX, dragTorqueY, dragTorqueZ;
 
@@ -432,7 +518,7 @@ public final class FloodSim {
      */
     public void addSolids(double weight, double drag, double vx, double vy, double vz, double wx, double wy, double wz,
                           double cx, double cy, double cz) {
-        dragX = dragY = dragZ = dragTorqueX = dragTorqueY = dragTorqueZ = 0;
+        dragX = dragY = dragZ = dragTorqueX = dragTorqueY = dragTorqueZ = wetSolids = 0;
         SolidBricks s = layout.solids;
         for (int b = 0; b < s.count; b++) {
             if (solidTop[b] <= DRY / 2) continue;
@@ -449,12 +535,16 @@ public final class FloodSim {
             y += shift * (ux * s.cxy[b] + uy * s.cyy[b] + uz * s.cyz[b]);
             z += shift * (ux * s.cxz[b] + uy * s.cyz[b] + uz * s.czz[b]);
             double force = s.volume[b] * (f - dry) * weight;
+            wetSolids += s.volume[b] * (f - dry);
+            load(x, z, force);
             lift += force;
             momentX += force * x;
             momentY += force * y;
             momentZ += force * z;
-            double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * s.blocks[b] * (f - dry);
-            double fx = k * (vx + wy * rz - wz * ry), fy = k * (vy + wz * rx - wx * rz), fz = k * (vz + wx * ry - wy * rx);
+            double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * (1 - fall) * s.blocks[b] * (f - dry);
+            double ax = vx + wy * rz - wz * ry, ay = vy + wz * rx - wx * rz, az = vz + wx * ry - wy * rx;
+            double q = -fall * s.volume[b] * (f - dry) * Math.sqrt(ax * ax + ay * ay + az * az);
+            double fx = (k + q * formX) * ax, fy = (k + q * formY) * ay, fz = (k + q * formZ) * az;
             dragX += fx;
             dragY += fy;
             dragZ += fz;
@@ -475,6 +565,7 @@ public final class FloodSim {
             y += shift * (ux * l.cxy[b] + uy * l.cyy[b] + uz * l.cyz[b]);
             z += shift * (ux * l.cxz[b] + uy * l.cyz[b] + uz * l.czz[b]);
         }
+        load(x, z, force);
         lift += force;
         momentX += force * x;
         momentY += force * y;

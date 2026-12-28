@@ -8,7 +8,35 @@ public final class SolidBricks {
     public final int count;
     public final float[] volume, blocks, x, y, z, cxx, cyy, czz, cxy, cxz, cyz;
 
+    /** Superficie del casco vista de lado, desde arriba y de frente, en m2: decide cuanto lo frena el agua al caer. */
+    public final int areaX, areaY, areaZ;
+    /** Primera y ultima capa con bloques en cada eje. */
+    public final int minX, maxX, minY, maxY, minZ, maxZ;
+
     SolidBricks(HullGrid g) {
+        java.util.BitSet sideX = new java.util.BitSet(), sideY = new java.util.BitSet(), sideZ = new java.util.BitSet();
+        int[] lo = {g.nx, g.ny, g.nz}, hi = {0, 0, 0};
+        for (int y = 0, i = 0; y < g.ny; y++) for (int z = 0; z < g.nz; z++) for (int x = 0; x < g.nx; x++, i++) {
+            if (g.solid[i] == 0) continue;
+            sideX.set(z + g.nz * y);
+            sideY.set(x + g.nx * z);
+            sideZ.set(x + g.nx * y);
+            lo[0] = Math.min(lo[0], x);
+            hi[0] = Math.max(hi[0], x);
+            lo[1] = Math.min(lo[1], y);
+            hi[1] = Math.max(hi[1], y);
+            lo[2] = Math.min(lo[2], z);
+            hi[2] = Math.max(hi[2], z);
+        }
+        areaX = sideX.cardinality();
+        areaY = sideY.cardinality();
+        areaZ = sideZ.cardinality();
+        minX = lo[0];
+        maxX = hi[0];
+        minY = lo[1];
+        maxY = hi[1];
+        minZ = lo[2];
+        maxZ = hi[2];
         int blocksTotal = 0;
         for (byte b : g.solid) if (b != 0) blocksTotal++;
         int size = blocksTotal <= 6000 ? 1 : blocksTotal <= 50_000 ? 2 : blocksTotal <= 500_000 ? 4 : 8, n = 0;

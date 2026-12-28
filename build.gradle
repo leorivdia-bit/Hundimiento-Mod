@@ -44,7 +44,7 @@ neoForge {
             server()
             gameDirectory = file('run/servidor')
             systemProperty 'hundimiento.prueba', 'servidor'
-            systemProperty 'hundimiento.corta', System.getenv('PRUEBA_CORTA') ?: 'false'
+            systemProperty 'hundimiento.guion', System.getenv('PRUEBA_GUION') ?: 'todo'
             programArgument '--nogui'
         }
         pruebaCliente {

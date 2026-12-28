@@ -5,6 +5,7 @@ import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
+import com.leorivdia.hundimiento.net.WoundsPayload;
 import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
@@ -81,6 +82,13 @@ public final class ClientShips {
 
     public static void receive(WaterPayload p) {
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).setWater(p);
+    }
+
+    public static void receive(WoundsPayload p) {
+        ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        ship.wounds = p.at();
+        ship.woundLevels = p.how();
+        ship.woundsFresh = true;
     }
 
     static void tick() {

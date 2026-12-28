@@ -5,9 +5,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
-    public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE;
-    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN;
-    public static final ModConfigSpec.IntValue MAX_CELDAS;
+    public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA;
+    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES;
+    public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
     public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
     public static final ModConfigSpec.DoubleValue VOLUMEN;
@@ -37,6 +37,18 @@ public final class Config {
                 .define("flotacionRapida", true);
         MAX_CELDAS = b.comment("Tamano maximo de la caja que envuelve al barco, en millones de bloques.")
                 .defineInRange("maximoMillonesDeCeldas", 150, 1, 150);
+        CHOQUES = b.comment("Los choques abollan, agrietan y rompen el casco segun la energia del golpe.")
+                .define("choques", true);
+        RESISTENCIA = b.comment("Resistencia de los cascos. 2 = el doble de duros, 0.5 = la mitad.")
+                .defineInRange("resistencia", 1.0, 0.05, 100.0);
+        ROMPE_TERRENO = b.comment("Los barcos tambien rompen el terreno contra el que chocan: apartan la arena y arrancan roca y hielo.")
+                .define("rompeElTerreno", true);
+        SE_PARTE = b.comment("Un barco largo se parte en dos si el agua o un golpe lo doblan mas de lo que aguanta.")
+                .define("sePartenEnDos", true);
+        IMPLOSIONES = b.comment("Los camarotes secos ceden por la presion cuando bajan demasiado.")
+                .define("implosiones", true);
+        MAX_ESCOMBROS = b.comment("Trozos sueltos en movimiento a la vez. Los que sobran van directos al fondo, sin perderse.")
+                .defineInRange("maximoDeEscombros", 250, 0, 5000);
         SERVER = b.build();
 
         b = new ModConfigSpec.Builder();

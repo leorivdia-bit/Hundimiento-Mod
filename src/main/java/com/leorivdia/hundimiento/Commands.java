@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento;
 
 import com.leorivdia.hundimiento.core.FloodSim;
+import com.leorivdia.hundimiento.core.Forecast;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
@@ -33,6 +34,8 @@ final class Commands {
         root.then(literal("salas").executes(Commands::rooms));
         root.then(literal("huecos").executes(Commands::holes));
         root.then(literal("panel").executes(Commands::panel));
+        root.then(literal("pronostico").executes(Commands::forecast));
+        root.then(literal("reparar").requires(s -> s.hasPermission(2)).executes(Commands::repair));
         root.then(literal("achicar").requires(s -> s.hasPermission(2)).executes(Commands::drain));
         root.then(literal("velocidad").requires(s -> s.hasPermission(2))
                 .then(argument("veces", DoubleArgumentType.doubleArg(0, 100)).executes(Commands::speed)));
@@ -125,8 +128,55 @@ final class Commands {
         // El eje largo del barco es el de popa a proa.
         boolean alongX = sim.layout.nx > sim.layout.nz;
         double trim = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, alongX ? up.x : up.z)))), list = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, alongX ? up.z : up.x))));
-        player.displayClientMessage(Component.literal(String.format(Locale.ROOT, "Agua %.0f%%  |  %s %.1f m3/s  |  Escora %.1f  |  Cabeceo %.1f",
-                100 * water / capacity, in >= 0 ? "Entran" : "Salen", Math.abs(in), Math.abs(list), Math.abs(trim))), true);
+        StringBuilder text = new StringBuilder(String.format(Locale.ROOT, "Agua %.0f%%  |  %s %.1f m3/s  |  Escora %.1f  |  Cabeceo %.1f",
+                100 * water / capacity, in >= 0 ? "Entran" : "Salen", Math.abs(in), Math.abs(list), Math.abs(trim)));
+        if (ship.backbone().ratio() > 0.3) text.append(String.format(Locale.ROOT, "  |  Esfuerzo %.0f%%", 100 * ship.backbone().ratio()));
+        if (ship.falling() > 0.3) {
+            text.append(String.format(Locale.ROOT, "  |  Cae a %.1f m/s", ship.speed()));
+        } else if (water > 0.5) {
+            // El pronostico se repite cada pocos segundos mientras el panel esta abierto.
+            var forecast = ship.forecastEvery(100);
+            if (forecast != null) text.append(switch (forecast.outcome()) {
+                case SE_HUNDE -> "  |  Se hunde en " + time(forecast.seconds() / Math.max(0.01, Config.VELOCIDAD.get()));
+                case FLOTA -> "  |  Aguanta";
+                case SIN_FINAL -> "";
+            });
+        }
+        player.displayClientMessage(Component.literal(text.toString()), true);
+    }
+
+    /** Como el ingeniero del Titanic: cuanto le queda a flote. */
+    private static int forecast(CommandContext<CommandSourceStack> c) {
+        Ship ship = nearest(c);
+        if (ship == null) return 0;
+        say(c, "Calculando el pronostico...");
+        var server = c.getSource().getServer();
+        ship.forecast().thenAccept(r -> server.execute(() -> say(c, "%s", describe(r))));
+        return 1;
+    }
+
+    private static String describe(Forecast.Result r) {
+        if (r == null) return "El barco no esta en el agua.";
+        double speed = Config.VELOCIDAD.get();
+        String list = String.format(Locale.ROOT, " Escora maxima %.0f grados, cabeceo %.0f.", r.list(), r.trim());
+        return switch (r.outcome()) {
+            case FLOTA -> "Con los danos actuales se mantiene a flote." + (r.water() > 1 ? list : "");
+            case SE_HUNDE -> speed <= 0 ? "Se hundira en cuanto se reanude la inundacion." : "Se hundira en " + time(r.seconds() / speed) + "." + list;
+            case SIN_FINAL -> "Aguanta al menos " + time(r.seconds() / Math.max(0.01, speed)) + "; mas alla no puedo asegurarlo.";
+        };
+    }
+
+    private static String time(double seconds) {
+        long s = Math.round(seconds);
+        return s < 60 ? s + " segundos" : s < 3600 ? s / 60 + " min " + s % 60 + " s" : s / 3600 + " h " + s % 3600 / 60 + " min";
+    }
+
+    private static int repair(CommandContext<CommandSourceStack> c) {
+        Ship ship = nearest(c);
+        if (ship == null) return 0;
+        int healed = ship.healAll();
+        say(c, "%d bloques agrietados reparados. Los que faltan hay que volver a ponerlos.", healed);
+        return healed;
     }
 
     private static int drain(CommandContext<CommandSourceStack> c) {

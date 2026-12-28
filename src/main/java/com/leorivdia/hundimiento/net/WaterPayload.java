@@ -16,7 +16,7 @@ public record WaterPayload(UUID ship, int version, float[] water, Jet[] jets) im
      * room es la sala que la recibe (0 si va al mar) y air indica burbujas de aire saliendo.
      */
     public record Jet(float x, float y, float z, float ex, float ey, float ez, byte axis, byte dir,
-                      int room, int from, float flow, float speed, float air) {
+                      int room, int from, float flow, float speed, float air, boolean crack) {
     }
 
     public static final StreamCodec<RegistryFriendlyByteBuf, WaterPayload> CODEC = StreamCodec.of((buf, p) -> {
@@ -31,6 +31,7 @@ public record WaterPayload(UUID ship, int version, float[] water, Jet[] jets) im
             buf.writeByte(j.dir);
             buf.writeVarInt(j.room);
             buf.writeVarInt(j.from);
+            buf.writeBoolean(j.crack);
         }
     }, buf -> {
         UUID ship = buf.readUUID();
@@ -42,7 +43,7 @@ public record WaterPayload(UUID ship, int version, float[] water, Jet[] jets) im
             float[] f = new float[9];
             for (int k = 0; k < 9; k++) f[k] = buf.readFloat();
             byte axis = buf.readByte(), dir = buf.readByte();
-            jets[i] = new Jet(f[0], f[1], f[2], f[3], f[4], f[5], axis, dir, buf.readVarInt(), buf.readVarInt(), f[6], f[7], f[8]);
+            jets[i] = new Jet(f[0], f[1], f[2], f[3], f[4], f[5], axis, dir, buf.readVarInt(), buf.readVarInt(), f[6], f[7], f[8], buf.readBoolean());
         }
         return new WaterPayload(ship, version, water, jets);
     });

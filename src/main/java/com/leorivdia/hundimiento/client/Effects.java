@@ -34,9 +34,10 @@ final class Effects {
         if (mc.level == null || mc.player == null || mc.isPaused()) return;
         Vec3 ear = mc.gameRenderer.getMainCamera().getPosition();
         for (ClientShip ship : ClientShips.all()) {
-            if (ship.layout == null || ship.sim == null) continue;
             ClientSubLevel body = ClientShips.body(ship);
             if (body == null) continue;
+            Cracks.tick(mc, ship, body, ear);
+            if (ship.layout == null || ship.sim == null) continue;
             Pose3dc pose = body.logicalPose();
             if (ship.jets.length > 0) {
                 ship.updatePose(pose);

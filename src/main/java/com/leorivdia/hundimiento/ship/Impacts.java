@@ -1,0 +1,315 @@
+package com.leorivdia.hundimiento.ship;
+
+import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.wreck.Toughness;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.IntFunction;
+
+/**
+ * Choques. El motor de fisicas frena el barco en seco; aqui se mide la energia que ha perdido y se gasta en destrozar los
+ * bloques en contacto, empezando por el mas debil de cada pareja. Si sobra energia, se le devuelve al barco como velocidad y
+ * sigue penetrando en el siguiente tick, capa a capa, igual que se aplasta la proa de un barco de verdad.
+ */
+public final class Impacts {
+    /** Un punto de contacto. Las celdas estan en la parcela del barco, o en el mundo si es terreno. */
+    private record Contact(@Nullable Ship a, @Nullable Ship b, BlockPos cellA, BlockPos cellB, Vector3d inwardA, Vector3d inwardB, Vector3d point, double weight) {
+    }
+
+    private static final int MAX_CONTACTS = 1500;
+    /** Parte de su aguante que un bloque recupera sin danarse. */
+    private static final double ELASTIC = 0.15;
+
+    private static final Map<ServerLevel, List<Contact>> PENDING = new HashMap<>();
+    private static final Map<ServerLevel, Long2FloatOpenHashMap> GROUND = new HashMap<>();
+
+    private Impacts() {
+    }
+
+    static void clear() {
+        PENDING.clear();
+        GROUND.clear();
+    }
+
+    /** Recibe los contactos del motor de fisicas: 15 numeros por punto, como los usa Sable para sus particulas. */
+    public static void read(ServerLevel level, double[] c, IntFunction<ServerSubLevel> bodies) {
+        SubLevelPhysicsSystem system = SubLevelPhysicsSystem.get(level);
+        if (system == null || !Config.CHOQUES.get()) return;
+        for (Ship ship : ShipManager.ships(level)) ship.closeStep(system);
+        if (c.length == 0) return;
+        List<Contact> list = PENDING.computeIfAbsent(level, l -> new ArrayList<>());
+        int count = c.length / 15, step = Math.max(1, count / MAX_CONTACTS);
+        Vector3d rel = new Vector3d(), tmp = new Vector3d();
+        for (int i = 0; i < count; i += step) {
+            int k = i * 15;
+            ServerSubLevel bodyA = bodies.apply((int) c[k]), bodyB = bodies.apply((int) c[k + 1]);
+            Ship a = bodyA == null ? null : ShipManager.get(level, bodyA), b = bodyB == null ? null : ShipManager.get(level, bodyB);
+            if (bodyA != null && (a == null || a.isLocked()) || bodyB != null && (b == null || b.isLocked())) continue;
+            if (a == null && b == null || (a == null || a.lost <= 0) && (b == null || b.lost <= 0)) continue;
+            Vector3d normalA = new Vector3d(c[k + 3], c[k + 4], c[k + 5]), normalB = new Vector3d(c[k + 6], c[k + 7], c[k + 8]);
+            Vector3d pointA = new Vector3d(c[k + 9], c[k + 10], c[k + 11]), pointB = new Vector3d(c[k + 12], c[k + 13], c[k + 14]);
+            Vector3d world = new Vector3d(a != null ? pointA : pointB), out = new Vector3d(a != null ? normalA : normalB);
+            Pose3dc pose = (a != null ? a : b).body.logicalPose();
+            pose.orientation().transform(world).add(pose.position());
+            pose.orientation().transform(out);
+            // Velocidad con la que se acercan, justo antes del golpe.
+            rel.zero();
+            if (a != null) rel.add(a.speedBefore(world, tmp));
+            if (b != null) rel.sub(b.speedBefore(world, tmp));
+            if (a == null) rel.negate();
+            double closing = rel.dot(out), total = rel.length();
+            if (closing < 0.6 && total < 2.5) continue;
+            BlockPos cellA = cell(level, a, pointA, normalA), cellB = cell(level, b, pointB, normalB);
+            if (cellA == null || cellB == null) continue;
+            double weight = Math.max(Math.max(0, closing), 0.25 * total);
+            list.add(new Contact(a, b, cellA, cellB, normalA.negate(), normalB.negate(), world, weight * weight));
+        }
+    }
+
+    /** Bloque que recibe el golpe: el que queda justo detras de la superficie de contacto. */
+    private static @Nullable BlockPos cell(ServerLevel level, @Nullable Ship ship, Vector3d point, Vector3d normal) {
+        double x = point.x, y = point.y, z = point.z;
+        if (ship != null) {
+            Vector3dc c = ship.body.logicalPose().rotationPoint();
+            x += c.x();
+            y += c.y();
+            z += c.z();
+        }
+        for (double depth : new double[]{0.2, 0.5, 0.02, 0.9}) {
+            BlockPos at = BlockPos.containing(x - normal.x * depth, y - normal.y * depth, z - normal.z * depth);
+            if (solid(level, at)) return at;
+        }
+        BlockPos near = BlockPos.containing(x, y, z);
+        for (Direction d : Direction.values()) if (solid(level, near.relative(d))) return near.relative(d);
+        return null;
+    }
+
+    private static boolean solid(ServerLevel level, BlockPos at) {
+        return level.isLoaded(at) && !level.getBlockState(at).getCollisionShape(level, at).isEmpty();
+    }
+
+    /** Se llama una vez por tick, con las fisicas ya calculadas. */
+    static void process(ServerLevel level) {
+        List<Contact> all = PENDING.remove(level);
+        long now = level.getGameTime();
+        Long2FloatOpenHashMap ground = GROUND.computeIfAbsent(level, l -> new Long2FloatOpenHashMap());
+        if (now % 1200 == 0) ground.clear();
+        if (all == null || all.isEmpty()) return;
+        // Los barcos que se tocan entre si comparten la energia del choque.
+        Map<Ship, Ship> group = new HashMap<>();
+        for (Contact c : all) {
+            if (c.a != null) group.putIfAbsent(c.a, c.a);
+            if (c.b != null) group.putIfAbsent(c.b, c.b);
+            if (c.a != null && c.b != null) group.put(root(group, c.a), root(group, c.b));
+        }
+        Map<Ship, List<Contact>> islands = new HashMap<>();
+        for (Contact c : all) islands.computeIfAbsent(root(group, c.a != null ? c.a : c.b), s -> new ArrayList<>()).add(c);
+        for (List<Contact> island : islands.values()) resolve(level, island, ground);
+    }
+
+    private static Ship root(Map<Ship, Ship> group, Ship s) {
+        while (group.get(s) != s) s = group.get(s);
+        return s;
+    }
+
+    private static void resolve(ServerLevel level, List<Contact> contacts, Long2FloatOpenHashMap ground) {
+        RandomSource random = level.random;
+        Set<Ship> ships = new HashSet<>();
+        Map<Long, Contact> pairs = new HashMap<>();
+        for (Contact c : contacts) {
+            if (c.a != null) ships.add(c.a);
+            if (c.b != null) ships.add(c.b);
+            long key = c.cellA.asLong() * 31 + c.cellB.asLong();
+            Contact old = pairs.get(key);
+            if (old == null || old.weight < c.weight) pairs.put(key, c);
+        }
+        double energy = 0, weights = 0;
+        for (Ship s : ships) energy += s.lost;
+        if (energy < 15) return;
+        for (Contact c : pairs.values()) weights += c.weight;
+        if (weights <= 0) return;
+
+        double resist = Config.RESISTENCIA.get(), used = 0, force = 0;
+        Map<Ship, List<Failure>> failures = new HashMap<>();
+        List<Contact> soil = new ArrayList<>();
+        for (Contact c : pairs.values()) {
+            double share = energy * c.weight / weights;
+            BlockState stateA = level.getBlockState(c.cellA), stateB = level.getBlockState(c.cellB);
+            double sa = strength(c.a, stateA) * resist, sb = strength(c.b, stateB) * resist;
+            if (sa <= 0 || sb <= 0) continue;
+            force += Math.min(sa, sb);
+            // El mas debil de los dos se lleva casi todo el golpe.
+            double partA = sb * sb / (sa * sa + sb * sb);
+            double a = spend(c.a, c.cellA, share * partA, sa, ground), b = spend(c.b, c.cellB, share * (1 - partA), sb, ground);
+            used += Math.abs(a) + Math.abs(b);
+            // Un valor negativo indica que el bloque ha cedido.
+            if (a < 0) fail(c, true, failures, soil);
+            if (b < 0) fail(c, false, failures, soil);
+            if (random.nextInt(4) == 0 && share > 20) {
+                BlockState shown = c.a != null ? stateA : stateB;
+                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, shown), c.point.x, c.point.y, c.point.z, 6, 0.3, 0.3, 0.3, 0.1);
+            }
+        }
+        double left = Math.max(0, energy - used);
+        boolean broke = !failures.isEmpty() || !soil.isEmpty();
+        for (Ship s : ships) s.hit(energy, contactSlices(s, pairs.values()), Math.min(force, s.lostMomentum() / 0.05), broke);
+        if (!broke) return;
+        sound(level, contacts.getFirst(), energy, random);
+
+        for (Map.Entry<Ship, List<Failure>> e : failures.entrySet()) damage(level, e.getKey(), e.getValue(), left / pairs.size(), random);
+        dig(level, soil, random);
+        // Lo que no se ha gastado en romper sigue siendo movimiento.
+        if (left > 0.02 * energy) giveBack(ships, left);
+    }
+
+    private record Failure(BlockPos cell, Vector3d inward, Vector3d point) {
+    }
+
+    private static void fail(Contact c, boolean first, Map<Ship, List<Failure>> failures, List<Contact> soil) {
+        Ship ship = first ? c.a : c.b;
+        if (ship == null) soil.add(c);
+        else failures.computeIfAbsent(ship, s -> new ArrayList<>()).add(new Failure(first ? c.cellA : c.cellB, first ? c.inwardA : c.inwardB, c.point));
+    }
+
+    private static double strength(@Nullable Ship ship, BlockState state) {
+        double e = Toughness.energy(state);
+        if (ship != null || e >= Toughness.UNBREAKABLE) return e;
+        // El terreno esta confinado: la roca madre de debajo lo sujeta.
+        return Config.ROMPE_TERRENO.get() ? Toughness.isSoil(state) ? e : e * 2 : Toughness.UNBREAKABLE;
+    }
+
+    /** Gasta energia en un bloque. Devuelve la absorbida, en negativo si el bloque ha cedido. */
+    private static double spend(@Nullable Ship ship, BlockPos cell, double energy, double strength, Long2FloatOpenHashMap ground) {
+        if (strength >= Toughness.UNBREAKABLE) return 0;
+        long key = cell.asLong();
+        float before = ship != null ? ship.woundAt(cell) : ground.get(key);
+        if (energy < ELASTIC * strength) return energy;
+        double left = strength * (1 - before);
+        if (energy >= left) {
+            if (ship == null) ground.remove(key);
+            return -Math.max(1, left);
+        }
+        float after = (float) (before + energy / strength);
+        if (ship != null) ship.setWound(cell, after);
+        else ground.put(key, after);
+        return energy;
+    }
+
+    private static double[] contactSlices(Ship ship, Iterable<Contact> contacts) {
+        double[] slices = ship.newSlices();
+        if (slices == null) return null;
+        double n = 0;
+        for (Contact c : contacts) {
+            BlockPos cell = c.a == ship ? c.cellA : c.b == ship ? c.cellB : null;
+            if (cell == null) continue;
+            int i = ship.sliceOf(cell);
+            if (i >= 0 && i < slices.length) {
+                slices[i]++;
+                n++;
+            }
+        }
+        if (n > 0) for (int i = 0; i < slices.length; i++) slices[i] /= n;
+        return slices;
+    }
+
+    private static void damage(ServerLevel level, Ship ship, List<Failure> list, double spare, RandomSource random) {
+        List<BlockPos> emptied = new ArrayList<>();
+        Vector3d velocity = new Vector3d(), kick = new Vector3d();
+        int budget = 260;
+        for (Failure f : list) {
+            if (budget-- <= 0) break;
+            BlockState state = level.getBlockState(f.cell);
+            if (state.isAir()) continue;
+            Vector3d in = f.inward;
+            Direction inward = Direction.getNearest(in.x, in.y, in.z);
+            double strength = Toughness.energy(state);
+            // Las planchas vecinas se resienten y las costuras se abren: por ahi entrara el agua poco a poco.
+            for (Direction d : Direction.values()) {
+                if (d.getAxis() == inward.getAxis()) continue;
+                BlockPos side = f.cell.relative(d);
+                BlockState next = level.getBlockState(side);
+                if (!next.isAir()) ship.setWound(side, Math.min(0.95f, ship.woundAt(side) + 0.12f + 0.4f * random.nextFloat()));
+            }
+            if (random.nextFloat() < 0.72f && Breaker.dent(ship, f.cell, inward)) {
+                emptied.add(f.cell);
+                continue;
+            }
+            // Sale despedido hacia fuera y hacia los lados, con parte de la velocidad del barco.
+            ship.speedBefore(f.point, velocity).mul(0.5);
+            ship.body.logicalPose().orientation().transform(kick.set(in).mul(-1.5 - 2.5 * random.nextDouble()));
+            kick.add((random.nextDouble() - 0.5) * 3, random.nextDouble() * 2.5, (random.nextDouble() - 0.5) * 3);
+            int size = 1 + random.nextInt(1 + (int) Math.min(9, 1 + spare / (0.3 * strength)));
+            emptied.addAll(Breaker.tear(ship, f.cell, size, velocity.add(kick), random));
+        }
+        ship.speedBefore(list.getFirst().point, velocity).mul(0.6);
+        Breaker.dropLoose(ship, emptied, velocity, random);
+    }
+
+    private static void dig(ServerLevel level, List<Contact> soil, RandomSource random) {
+        int budget = 120;
+        Vector3d away = new Vector3d(), velocity = new Vector3d();
+        for (Contact c : soil) {
+            if (budget-- <= 0) return;
+            Ship ship = c.a != null ? c.a : c.b;
+            BlockPos cell = c.a == null ? c.cellA : c.cellB;
+            BlockState state = level.getBlockState(cell);
+            if (state.isAir() || !state.getFluidState().isEmpty() && state.getCollisionShape(level, cell).isEmpty()) continue;
+            Vector3dc center = ship.body.logicalPose().position();
+            away.set(cell.getX() + 0.5 - center.x(), 0, cell.getZ() + 0.5 - center.z());
+            if (away.lengthSquared() < 0.01) away.set(random.nextDouble() - 0.5, 0, random.nextDouble() - 0.5);
+            away.normalize();
+            ship.speedBefore(c.point, velocity);
+            Seabed.cloud(level, cell, state, velocity.length());
+            Seabed.yield(level, cell, state, away, velocity, random);
+        }
+    }
+
+    /**
+     * Devuelve parte de la velocidad perdida a todos los barcos del choque a la vez. Como a todos se les devuelve la misma
+     * fraccion, la cantidad de movimiento se conserva.
+     */
+    private static void giveBack(Set<Ship> ships, double left) {
+        double a = 0, b = 0;
+        for (Ship s : ships) {
+            double[] k = s.lossTerms();
+            a += k[0];
+            b += k[1];
+        }
+        if (a < 1e-9) return;
+        double f = (-b + Math.sqrt(Math.max(0, b * b + 4 * a * left))) / (2 * a);
+        f = Math.max(0, Math.min(0.97, f));
+        for (Ship s : ships) s.giveBack(f);
+    }
+
+    private static void sound(ServerLevel level, Contact c, double energy, RandomSource random) {
+        Ship ship = c.a != null ? c.a : c.b;
+        if (!ship.mayCrash()) return;
+        BlockState state = level.getBlockState(c.a != null ? c.cellA : c.cellB);
+        float volume = (float) Math.min(3.5, 0.5 + 0.25 * Math.log1p(energy / 50));
+        float pitch = (float) Math.max(0.5, 1.0 - 0.05 * Math.log1p(energy / 50)) + random.nextFloat() * 0.08f;
+        if (Toughness.isMetal(state)) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, volume * 0.6f, pitch * 0.7f);
+        else level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, volume * 0.25f, pitch * 0.75f);
+        level.playSound(null, c.point.x, c.point.y, c.point.z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, volume * 0.6f, pitch * 0.6f);
+    }
+}

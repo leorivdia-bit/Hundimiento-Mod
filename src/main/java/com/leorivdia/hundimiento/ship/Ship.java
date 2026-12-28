@@ -3,12 +3,16 @@ package com.leorivdia.hundimiento.ship;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.FloodSim;
+import com.leorivdia.hundimiento.core.Forecast;
+import com.leorivdia.hundimiento.core.Girder;
 import com.leorivdia.hundimiento.core.HullAnalyzer;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.core.SolidBricks;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
+import com.leorivdia.hundimiento.net.WoundsPayload;
+import com.leorivdia.hundimiento.wreck.Toughness;
 import com.leorivdia.hundimiento.ShipWater;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
@@ -20,6 +24,10 @@ import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import it.unimi.dsi.fastutil.bytes.ByteArrayList;
+import it.unimi.dsi.fastutil.longs.Long2FloatMap;
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -27,6 +35,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BiomeTags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -86,6 +95,18 @@ public final class Ship {
     private boolean sentJets;
     private WaterPayload.Jet[] jets = new WaterPayload.Jet[0];
     private final Fittings fittings = new Fittings();
+    private final Backbone backbone = new Backbone(this);
+    private final Pressure pressure = new Pressure();
+    private Girder girder;
+    /** Danos de cada bloque, de 0 a 1. A partir de 0.25 las costuras dejan pasar agua. */
+    private final Long2FloatOpenHashMap wounds = new Long2FloatOpenHashMap();
+    private int woundsVersion;
+    private boolean woundsChanged;
+    private final Map<UUID, Integer> sentWounds = new HashMap<>();
+    /** Mientras se trasladan bloques a otra mitad: no son roturas del casco. */
+    boolean moving;
+    /** De 0 a 1: cuanto ha pasado de barco que se hunde a pecio que cae. */
+    private double fall;
     private double floodWeight = WATER_WEIGHT, lastLift;
     private int brickCursor, solidCursor;
     private boolean anySea;
@@ -93,6 +114,14 @@ public final class Ship {
 
     private final Vector3d up = new Vector3d(), tmp = new Vector3d(), impulse = new Vector3d(), torque = new Vector3d(),
             linear = new Vector3d(), angular = new Vector3d();
+
+    // Energia perdida en choques durante este tick, y velocidades justo antes del peor golpe y ahora.
+    double lost;
+    private double worstLoss;
+    private boolean tracked;
+    private long lastCrash;
+    private final Vector3d pre = new Vector3d(), preSpin = new Vector3d(), before = new Vector3d(), beforeSpin = new Vector3d(),
+            after = new Vector3d(), afterSpin = new Vector3d(), work = new Vector3d(), work2 = new Vector3d();
 
     Ship(ServerSubLevel body) {
         this.body = body;
@@ -119,6 +148,7 @@ public final class Ship {
         if (sx < 1 || sy < 1 || sz < 1) return;
         grid = createGrid(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
         if (grid == null) return;
+        girder = new Girder(grid.ox, grid.oz, grid.nx, grid.nz);
         int largest = Math.max(sx, Math.max(sy, sz));
         sea.shift = largest <= 24 ? 0 : largest <= 64 ? 1 : 2;
         solidVolume = 0;
@@ -164,6 +194,7 @@ public final class Ship {
                 fittings.track(at, state);
                 double volume = volumeOf(state, at);
                 solidVolume += volume;
+                beam(at, state, 1);
                 if (i >= 0) {
                     grid.mask[i] = BlockPassage.of(state);
                     grid.solid[i] = HullGrid.packVolume(volume);
@@ -175,6 +206,7 @@ public final class Ship {
             scan = null;
             scanned.clear();
             loadBreaches();
+            loadWounds();
             dirty = true;
             nextAnalysis = 0;
         }
@@ -191,13 +223,16 @@ public final class Ship {
             return; // La lectura en curso ya recogera el cambio.
         }
         solidVolume += volumeOf(after, pos) - volumeOf(before, pos);
+        beam(pos, before, -1);
         fittings.track(pos, after);
+        if (before.getBlock() != after.getBlock()) heal(pos);
         byte mask = BlockPassage.of(after);
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0) {
             if (mask == HullGrid.OPEN && volumeOf(after, pos) == 0 || !grow(pos)) return;
             i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         }
+        beam(pos, after, 1);
         byte old = grid.mask[i], solid = HullGrid.packVolume(volumeOf(after, pos));
         if (grid.solid[i] != solid) {
             grid.solid[i] = solid;
@@ -207,7 +242,7 @@ public final class Ship {
         grid.mask[i] = mask;
         boolean wasBarrier = (old & HullGrid.OPEN) == 0;
         if ((mask & HullGrid.OPEN) == 0) grid.breaches.clear(i);
-        else if (wasBarrier && !locked && sim != null) grid.breaches.set(i);
+        else if (wasBarrier && !locked && !moving && sim != null) grid.breaches.set(i);
         dirty = true;
     }
 
@@ -225,6 +260,11 @@ public final class Ship {
             int layer = old.nx * old.nz, rest = i % layer;
             bigger.breaches.set(bigger.index(rest % old.nx + dx, i / layer + dy, rest / old.nx + dz));
         }
+        for (Map.Entry<Integer, Float> e : old.cracks.entrySet()) {
+            int layer = old.nx * old.nz, i = e.getKey(), rest = i % layer;
+            bigger.cracks.put(bigger.index(rest % old.nx + dx, i / layer + dy, rest / old.nx + dz), e.getValue());
+        }
+        girder = girder.grown(bigger.ox, bigger.oz, bigger.nx, bigger.nz);
         grid = bigger;
         return true;
     }
@@ -272,6 +312,12 @@ public final class Ship {
         version++;
         sentWater = new float[0];
         brickCursor = solidCursor = 0;
+        SolidBricks solids = layout.solids;
+        if (solids.count > 0) {
+            next.setFallShape(WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length());
+            next.alongX = solids.maxX - solids.minX >= solids.maxZ - solids.minZ;
+            next.stations = new double[((next.alongX ? layout.nx : layout.nz) + FloodSim.STATION - 1) / FloodSim.STATION];
+        }
         updatePose(body.logicalPose());
         updateSea(level.getGameTime(), true);
         sim.solveLevels();
@@ -293,6 +339,8 @@ public final class Ship {
         if (age % 40 == 1) updateWeather();
         updateAnalysis(now);
         if (sim == null) return;
+        if (now % 10 == 0) syncWounds();
+        backbone.tick();
         if (sim.layout.roomCount == 0) {
             updateSea(now, false);
             if (now % 5 == 0) sync();
@@ -316,6 +364,10 @@ public final class Ship {
             sync();
         }
         if (now % 10 == 0 && (anySea || sim.totalWater() > 0)) fittings.tick(level, this);
+        if (!locked && anySea) {
+            if (now % 5 == 0) backbone.check(null, 0.25);
+            if (now % 10 == 5) pressure.tick(level, this);
+        }
         if (now % 100 == 0) save();
     }
 
@@ -380,10 +432,22 @@ public final class Ship {
     }
 
     void physicsTick(SubLevelPhysicsSystem system, double dt) {
-        if (locked || body.isRemoved()) return;
+        if (locked || body.isRemoved()) {
+            tracked = false;
+            return;
+        }
         MassData mass = body.getMassTracker();
         if (mass == null || mass.isInvalid()) return;
         RigidBodyHandle handle = system.getPhysicsHandle(body);
+        if (tracked) measureLoss(handle, mass);
+        applyForces(handle, mass, dt);
+        // Velocidad con la que entra en el calculo de choques de este paso.
+        handle.getLinearVelocity(pre).fma(dt, DimensionPhysicsData.getGravity(level));
+        handle.getAngularVelocity(preSpin);
+        tracked = true;
+    }
+
+    private void applyForces(RigidBodyHandle handle, MassData mass, double dt) {
         if (sim == null) {
             holdUntilReady(handle, mass, dt);
             return;
@@ -400,20 +464,28 @@ public final class Ship {
         double cx = com.x() - l.ox, cy = com.y() - l.oy, cz = com.z() - l.oz;
         pose.orientation().transformInverse(handle.getLinearVelocity(linear));
         pose.orientation().transformInverse(handle.getAngularVelocity(angular));
+        sim.setMotion(linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
+        sim.fall = fall;
         if (solids) sim.addSolids(WATER_WEIGHT, SOLID_DRAG, linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
         if (sim.lift == 0 && sim.displaced == 0) return;
+
+        // Con todo el casco bajo el agua y mas peso que empuje deja de ser un barco: cae cada vez mas deprisa hasta su velocidad limite.
+        double weight = DimensionPhysicsData.getGravity(level).length() * mass.getMass();
+        boolean falling = solids && sim.wetSolids > 0.97 * solidVolume && sim.lift < weight;
+        fall = Math.max(0, Math.min(0.97, fall + (falling ? dt / 2 : -dt)));
 
         impulse.set(up).mul(sim.lift * dt);
         torque.set(sim.momentX - sim.lift * cx, sim.momentY - sim.lift * cy, sim.momentZ - sim.lift * cz).cross(up).mul(dt);
         if (solids) {
             // El freno nunca puede invertir el movimiento en un solo paso.
-            double most = SOLID_DRAG * solidVolume * dt / mass.getMass(), k = most > 0.5 ? 0.5 / most * dt : dt;
+            double most = (SOLID_DRAG * (1 - fall) + fall * sim.strongestForm() * (linear.length() + angular.length() * Math.max(sim.layout.nx, sim.layout.nz) / 2.0)) * solidVolume * dt / mass.getMass();
+            double k = most > 0.5 ? 0.5 / most * dt : dt;
             impulse.add(sim.dragX * k, sim.dragY * k, sim.dragZ * k);
             torque.add(sim.dragTorqueX * k, sim.dragTorqueY * k, sim.dragTorqueZ * k);
         }
 
         // Freno del casco: fuerte en vertical por las olas que levanta, suave al avanzar.
-        double damping = Config.AMORTIGUACION.get();
+        double damping = Config.AMORTIGUACION.get() * (1 - 0.8 * fall);
         if (sim.displaced > 0 && damping > 0) {
             double waterMass = sim.displaced * 0.95;
             double vertical = linear.dot(up);
@@ -475,6 +547,376 @@ public final class Ship {
     }
 
     // ---------------------------------------------------------------- consultas
+
+    ServerLevel level() {
+        return level;
+    }
+
+    Girder girder() {
+        return girder;
+    }
+
+    public Backbone backbone() {
+        return backbone;
+    }
+
+    /** Si ya es un pecio cayendo al fondo, y a que velocidad en m/s. */
+    public double falling() {
+        return fall;
+    }
+
+    public double speed() {
+        return pre.length();
+    }
+
+    double upAlong(boolean alongX) {
+        return alongX ? up.x : up.z;
+    }
+
+    /** Si una celda de la parcela cae dentro de la caja del barco. */
+    public boolean covers(BlockPos pos) {
+        BoundingBox3ic box = body.getPlot().getBoundingBox();
+        return pos.getX() >= box.minX() && pos.getX() <= box.maxX() && pos.getY() >= box.minY() && pos.getY() <= box.maxY()
+                && pos.getZ() >= box.minZ() && pos.getZ() <= box.maxZ();
+    }
+
+    boolean isWall(BlockPos pos) {
+        int i = grid == null ? -1 : grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
+        return i >= 0 && grid.mask[i] == 0;
+    }
+
+    /** Si un punto del mundo esta dentro del casco o pegado a el. */
+    boolean occupies(double x, double y, double z) {
+        if (grid == null || !body.boundingBox().contains(x, y, z)) return false;
+        body.logicalPose().transformPositionInverse(work.set(x, y, z));
+        BlockPos at = BlockPos.containing(work.x, work.y, work.z);
+        for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+            BlockPos next = at.offset(dx, dy, dz);
+            if (isWall(next) || roomAt(next) != 0) return true;
+        }
+        return false;
+    }
+
+    /** Un punto cualquiera del casco, en el mundo. */
+    Vector3d somewhere(RandomSource random) {
+        SolidBricks s = sim.layout.solids;
+        int b = random.nextInt(Math.max(1, s.count));
+        return body.logicalPose().transformPosition(new Vector3d(sim.layout.ox + s.x[b], sim.layout.oy + s.y[b], sim.layout.oz + s.z[b]));
+    }
+
+    boolean isMetal() {
+        SolidBricks s = sim.layout.solids;
+        int metal = 0, seen = 0;
+        for (int k = 0; k < 24 && s.count > 0; k++) {
+            int b = level.random.nextInt(s.count);
+            BlockState state = level.getBlockState(BlockPos.containing(sim.layout.ox + s.x[b], sim.layout.oy + s.y[b], sim.layout.oz + s.z[b]));
+            if (state.isAir()) continue;
+            seen++;
+            if (Toughness.isMetal(state)) metal++;
+        }
+        return metal * 2 > seen;
+    }
+
+    // ---------------------------------------------------------------- danos
+
+    /** Suma o resta un bloque en la viga del casco. */
+    private void beam(BlockPos pos, BlockState state, int sign) {
+        if (state.isAir()) return;
+        double mass = PhysicsBlockPropertyHelper.getMass(level, pos, state);
+        if (mass > 0) girder.add(pos.getX(), pos.getY(), pos.getZ(), mass, Toughness.stress(state), sign);
+    }
+
+    public float woundAt(BlockPos pos) {
+        return wounds.get(pos.asLong());
+    }
+
+    public int woundCount() {
+        return wounds.size();
+    }
+
+    void setWound(BlockPos pos, float value) {
+        if (grid == null) return;
+        int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
+        if (i < 0 || grid.solid[i] == 0) return;
+        wounds.put(pos.asLong(), value);
+        woundsChanged = true;
+        if (value < 0.25f || grid.mask[i] != 0) return;
+        // Una costura abierta deja pasar entre 2 y 12 decimetros cuadrados de agua.
+        float area = 0.02f + 0.10f * (value - 0.25f) / 0.75f;
+        Float old = grid.cracks.put(i, area);
+        if (old == null || Math.abs(old - area) > 0.02f) dirty = true;
+    }
+
+    /** Repara un bloque agrietado. */
+    public void heal(BlockPos pos) {
+        if (grid == null || wounds.isEmpty() || !wounds.containsKey(pos.asLong())) return;
+        wounds.remove(pos.asLong());
+        woundsChanged = true;
+        int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
+        if (i >= 0 && grid.cracks.remove(i) != null) dirty = true;
+    }
+
+    public int healAll() {
+        long[] all = wounds.keySet().toLongArray();
+        for (long key : all) heal(BlockPos.of(key));
+        return all.length;
+    }
+
+    private void syncWounds() {
+        if (woundsChanged) {
+            woundsChanged = false;
+            woundsVersion++;
+        }
+        Collection<UUID> tracking = body.getTrackingPlayers();
+        sentWounds.keySet().retainAll(tracking);
+        if (woundsVersion == 0) return;
+        WoundsPayload payload = null;
+        for (UUID id : tracking) {
+            if (sentWounds.getOrDefault(id, 0) == woundsVersion) continue;
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player == null) continue;
+            if (payload == null) payload = WoundsPayload.of(body.getUniqueId(), wounds);
+            PacketDistributor.sendToPlayer(player, payload);
+            sentWounds.put(id, woundsVersion);
+        }
+    }
+
+    // ---------------------------------------------------------------- choques
+
+    private double kinetic(MassData mass, Vector3dc v, Vector3dc spin) {
+        body.logicalPose().orientation().transformInverse(work.set(spin));
+        mass.getInertiaTensor().transform(work, work2);
+        return 0.5 * (mass.getMass() * v.lengthSquared() + work.dot(work2));
+    }
+
+    private void measureLoss(RigidBodyHandle handle, MassData mass) {
+        handle.getLinearVelocity(after);
+        handle.getAngularVelocity(afterSpin);
+        double loss = kinetic(mass, pre, preSpin) - kinetic(mass, after, afterSpin);
+        if (!(loss > 0)) return;
+        lost += loss;
+        if (loss > worstLoss) {
+            worstLoss = loss;
+            before.set(pre);
+            beforeSpin.set(preSpin);
+        }
+    }
+
+    /** Mide el ultimo paso de fisicas del tick. */
+    void closeStep(SubLevelPhysicsSystem system) {
+        if (!tracked || body.isRemoved()) return;
+        tracked = false;
+        MassData mass = body.getMassTracker();
+        if (mass != null && !mass.isInvalid()) measureLoss(system.getPhysicsHandle(body), mass);
+    }
+
+    void forgetLoss() {
+        lost = worstLoss = 0;
+    }
+
+    /** Velocidad de un punto del barco justo antes del golpe, en m/s. */
+    Vector3d speedBefore(Vector3dc point, Vector3d out) {
+        if (lost <= 0) {
+            out.set(pre);
+            work.set(preSpin);
+        } else {
+            out.set(before);
+            work.set(beforeSpin);
+        }
+        point.sub(body.logicalPose().position(), work2);
+        return out.add(work.cross(work2));
+    }
+
+    double lostMomentum() {
+        return before.distance(after) * body.getMassTracker().getMass();
+    }
+
+    /** Coeficientes de la energia que supone devolver una fraccion f de la velocidad perdida: a f2 + b f. */
+    double[] lossTerms() {
+        MassData mass = body.getMassTracker();
+        double m = mass.getMass();
+        Vector3d dv = before.sub(after, new Vector3d()), spin = beforeSpin.sub(afterSpin, new Vector3d()), current = new Vector3d(afterSpin);
+        body.logicalPose().orientation().transformInverse(spin);
+        body.logicalPose().orientation().transformInverse(current);
+        Vector3d turned = mass.getInertiaTensor().transform(spin, new Vector3d());
+        return new double[]{0.5 * (m * dv.lengthSquared() + spin.dot(turned)), m * after.dot(dv) + current.dot(turned)};
+    }
+
+    void giveBack(double fraction) {
+        Vector3d dv = before.sub(after, new Vector3d()).mul(fraction), spin = beforeSpin.sub(afterSpin, new Vector3d()).mul(fraction);
+        if (dv.isFinite() && spin.isFinite()) SubLevelPhysicsSystem.require(level).getPhysicsHandle(body).addLinearAndAngularVelocity(dv, spin);
+    }
+
+    boolean mayCrash() {
+        long now = level.getGameTime();
+        if (now - lastCrash < 4) return false;
+        lastCrash = now;
+        return true;
+    }
+
+    double[] newSlices() {
+        return sim == null || sim.stations == null ? null : new double[sim.alongX ? grid.nx : grid.nz];
+    }
+
+    int sliceOf(BlockPos cell) {
+        return sim.alongX ? cell.getX() - grid.ox : cell.getZ() - grid.oz;
+    }
+
+    /** Un golpe: dobla el casco y, si es fuerte, derrumba cubiertas y estructuras altas. */
+    void hit(double energy, double[] slices, double force, boolean broke) {
+        if (sim == null) return;
+        double change = before.distance(after), vertical = change > 1e-6 ? (after.y - before.y) / change : 0;
+        if (slices != null && Math.abs(vertical) > 0.2) {
+            for (int i = 0; i < slices.length; i++) slices[i] *= force * vertical;
+            backbone.check(slices, 0.05);
+        }
+        if (broke && change > 1) collapse(energy);
+    }
+
+    private void collapse(double energy) {
+        RandomSource random = level.random;
+        SolidBricks s = sim.layout.solids;
+        int wanted = (int) Math.min(24, 0.1 * energy / (300 * Config.RESISTENCIA.get()));
+        Vector3d speed = new Vector3d(before).mul(0.6);
+        List<BlockPos> emptied = new ArrayList<>();
+        for (int k = 0; k < wanted * 8 && wanted > 0; k++) {
+            int b = random.nextInt(Math.max(1, s.count));
+            BlockPos at = BlockPos.containing(sim.layout.ox + s.x[b], sim.layout.oy + s.y[b], sim.layout.oz + s.z[b]);
+            BlockState state = level.getBlockState(at);
+            // Ceden las cubiertas que no tienen nada debajo y lo que sobresale por arriba.
+            if (state.isAir() || state.hasBlockEntity() || !level.getBlockState(at.below()).canBeReplaced() && !level.getBlockState(at.above()).canBeReplaced()) continue;
+            if (Toughness.energy(state) * Config.RESISTENCIA.get() > energy) continue;
+            wanted--;
+            emptied.addAll(Breaker.tear(this, at, 1 + random.nextInt(6), new Vector3d(speed), random));
+        }
+        Breaker.dropLoose(this, emptied, speed, random);
+    }
+
+    // ---------------------------------------------------------------- partirse en dos
+
+    interface Side {
+        boolean moves(int x, int y, int z);
+    }
+
+    /**
+     * Prepara la separacion de una parte del barco: reparte el agua, marca como hueco la seccion por la que se abre y devuelve
+     * los datos que se lleva la otra mitad, con posiciones respecto a anchor.
+     */
+    CompoundTag halve(Side side, BlockPos anchor) {
+        HullLayout l = sim.layout;
+        double[] gone = new double[l.roomCount + 1];
+        int[] sample = new int[l.roomCount + 1];
+        Arrays.fill(sample, -1);
+        LongArrayList holes = new LongArrayList();
+        int[][] around = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        for (int y = 0, i = 0; y < l.ny; y++) for (int z = 0; z < l.nz; z++) for (int x = 0; x < l.nx; x++, i++) {
+            int r = l.labels[i] & 0xFFFF;
+            if (r == 0) continue;
+            int bx = l.ox + x, by = l.oy + y, bz = l.oz + z;
+            boolean moves = side.moves(bx, by, bz);
+            if (moves) {
+                gone[r]++;
+                if (sample[r] < 0) sample[r] = i;
+            }
+            for (int[] d : around) {
+                if (side.moves(bx + d[0], by + d[1], bz + d[2]) == moves) continue;
+                if (moves) {
+                    holes.add(new BlockPos(bx + d[0], by + d[1], bz + d[2]).subtract(anchor).asLong());
+                } else {
+                    int j = grid.indexOfBlock(bx + d[0], by + d[1], bz + d[2]);
+                    if (j >= 0) grid.breaches.set(j);
+                }
+            }
+        }
+        ListTag rooms = new ListTag();
+        for (int r = 1; r <= l.roomCount; r++) {
+            if (gone[r] == 0) continue;
+            double part = gone[r] / l.roomCells[r], water = sim.water[r] * part;
+            sim.water[r] -= water;
+            sim.air[r] *= 1 - part;
+            if (water < 0.01) continue;
+            int layer = l.nx * l.nz, rest = sample[r] % layer;
+            CompoundTag room = new CompoundTag();
+            room.putLong("celda", new BlockPos(l.ox + rest % l.nx, l.oy + sample[r] / layer, l.oz + rest / l.nx).subtract(anchor).asLong());
+            room.putDouble("agua", water);
+            rooms.add(room);
+        }
+        CompoundTag data = new CompoundTag();
+        data.putLongArray("huecos", holes.toLongArray());
+        data.put("salas", rooms);
+        putWounds(data, anchor, side);
+        dirty = true;
+        CompoundTag user = new CompoundTag();
+        user.put(TAG, data);
+        return user;
+    }
+
+    private void putWounds(CompoundTag data, BlockPos center, Side side) {
+        LongArrayList at = new LongArrayList();
+        ByteArrayList how = new ByteArrayList();
+        for (Long2FloatMap.Entry e : wounds.long2FloatEntrySet()) {
+            BlockPos pos = BlockPos.of(e.getLongKey());
+            if (side != null && !side.moves(pos.getX(), pos.getY(), pos.getZ())) continue;
+            at.add(pos.subtract(center).asLong());
+            how.add((byte) Math.round(e.getFloatValue() * 100));
+        }
+        if (at.isEmpty()) return;
+        data.putLongArray("heridas", at.toLongArray());
+        data.putByteArray("gravedad", how.toByteArray());
+    }
+
+    private void loadWounds() {
+        BlockPos center = body.getPlot().getCenterBlock();
+        long[] at = saved().getLongArray("heridas");
+        byte[] how = saved().getByteArray("gravedad");
+        for (int i = 0; i < Math.min(at.length, how.length); i++) setWound(BlockPos.of(at[i]).offset(center), how[i] / 100f);
+    }
+
+    // ---------------------------------------------------------------- pronostico
+
+    private CompletableFuture<Forecast.Result> forecast;
+
+    private Forecast.Result lastForecast;
+    private long nextForecast;
+
+    /** Ultimo pronostico terminado; pide otro si ha pasado ese numero de ticks. Puede ser null. */
+    public Forecast.Result forecastEvery(int ticks) {
+        long now = level.getGameTime();
+        if (now >= nextForecast && (forecast == null || forecast.isDone())) {
+            nextForecast = now + ticks;
+            forecast().thenAccept(r -> level.getServer().execute(() -> lastForecast = r));
+        }
+        return lastForecast;
+    }
+
+    /** Calcula en segundo plano cuanto le queda al barco. Mientras se calcula devuelve el mismo resultado pendiente. */
+    public CompletableFuture<Forecast.Result> forecast() {
+        if (forecast != null && !forecast.isDone()) return forecast;
+        MassData mass = body.getMassTracker();
+        if (sim == null || sim.layout.solids.count == 0 || mass == null || mass.isInvalid()) return CompletableFuture.completedFuture(null);
+        HullLayout l = sim.layout;
+        FloodSim copy = new FloodSim(l);
+        copy.copyState(sim);
+        copy.dischargeCoefficient = Config.CAUDAL.get();
+        copy.airLeakTime = Config.FUGA_DE_AIRE.get();
+        BoundingBox3dc box = body.boundingBox();
+        double surface = sea.at(level, (box.minX() + box.maxX()) / 2, (box.minZ() + box.maxZ()) / 2, box.minY(), box.maxY(), level.getGameTime()).height;
+        if (surface <= SeaMap.DRY / 2) {
+            for (double h : sim.brickSea) surface = Math.max(surface, h);
+            if (surface <= SeaMap.DRY / 2) return CompletableFuture.completedFuture(null);
+        }
+        updateFloodWeight();
+        Vector3dc com = mass.getCenterOfMass();
+        Forecast.Body weight = new Forecast.Body(mass.getMass(), com.x() - l.ox, com.y() - l.oy, com.z() - l.oz,
+                DimensionPhysicsData.getGravity(level).length(), WATER_WEIGHT, floodWeight);
+        Pose3dc pose = body.logicalPose();
+        updatePose(pose);
+        Vector3dc c = pose.rotationPoint();
+        double origin = pose.position().y() + up.x * (l.ox - c.x()) + up.y * (l.oy - c.y()) + up.z * (l.oz - c.z()), top = surface;
+        double ux = up.x, uy = up.y, uz = up.z;
+        forecast = CompletableFuture.supplyAsync(() -> new Forecast(copy, weight, ux, uy, uz, origin, top).run(6 * 3600, 8_000_000_000L), ShipManager.WORKERS);
+        return forecast;
+    }
 
     /** Sala del punto del mundo, o 0. */
     private int roomAt(double x, double y, double z) {
@@ -593,7 +1035,7 @@ public final class Ship {
         HullLayout l = sim.layout;
         List<Integer> active = new ArrayList<>();
         for (int o = 0; o < l.openingCount; o++) {
-            if (Math.abs(sim.flow[o]) > 0.02f || sim.airFlow[o] > 0) active.add(o);
+            if (Math.abs(sim.flow[o]) > (l.crack[o] ? 0.005f : 0.02f) || sim.airFlow[o] > 0) active.add(o);
         }
         if (active.size() > MAX_JETS) {
             active.sort((a, b) -> Float.compare(strength(b), strength(a)));
@@ -605,7 +1047,7 @@ public final class Ship {
             boolean forward = sim.flow[o] >= 0;
             jets[i] = new WaterPayload.Jet(l.px[o], l.py[o], l.pz[o], l.ex[o], l.ey[o], l.ez[o], l.axis[o],
                     (byte) (forward ? l.dir[o] : -l.dir[o]), forward ? l.ob[o] : l.oa[o], forward ? l.oa[o] : l.ob[o],
-                    Math.abs(sim.flow[o]), sim.speed[o], sim.airFlow[o]);
+                    Math.abs(sim.flow[o]), sim.speed[o], sim.airFlow[o], l.crack[o]);
         }
         return jets;
     }
@@ -637,9 +1079,10 @@ public final class Ship {
             rooms.add(room);
         }
         data.put("salas", rooms);
+        putWounds(data, center, null);
         CompoundTag user = body.getUserDataTag();
         if (user == null) {
-            if (breaches.length == 0 && rooms.isEmpty()) return;
+            if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty()) return;
             user = new CompoundTag();
         }
         user.put(TAG, data);

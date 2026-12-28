@@ -27,6 +27,11 @@ final class ClientShip {
     private WaterPayload early;
     boolean fresh;
     int nextFlowSound;
+    /** Bloques agrietados, en la parcela, y las marcas que ya se han dibujado con su numero. */
+    long[] wounds = new long[0];
+    byte[] woundLevels = new byte[0];
+    boolean woundsFresh;
+    final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap marks = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     final Vector3d up = new Vector3d(0, 1, 0);
 
     // Recepcion por partes.

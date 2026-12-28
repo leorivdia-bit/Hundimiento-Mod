@@ -32,7 +32,9 @@ jobs:
           path: build/libs/*.jar
           if-no-files-found: error
 
+  # Con [compilar] en el mensaje solo se compila; con [choques] o [corta] la prueba del servidor es mas breve.
   prueba-servidor:
+    if: ${{ !contains(github.event.head_commit.message, '[compilar]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -51,7 +53,7 @@ jobs:
           printf 'level-type=minecraft\\:flat\nonline-mode=false\nspawn-protection=0\nmax-tick-time=-1\ngenerate-structures=false\nspawn-monsters=false\nview-distance=6\n' > run/servidor/server.properties
       - run: timeout 1500 gradle runPruebaServidor || true
         env:
-          PRUEBA_CORTA: ${{ contains(github.event.head_commit.message, '[corta]') }}
+          PRUEBA_GUION: ${{ contains(github.event.head_commit.message, '[choques]') && 'choques' || contains(github.event.head_commit.message, '[corta]') && 'corta' || 'todo' }}
       - name: Resultado
         if: always()
         run: |
@@ -59,6 +61,7 @@ jobs:
           grep -q 'PRUEBA SUPERADA' run/servidor/informe.txt
 
   prueba-cliente:
+    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[servidor]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -96,7 +99,7 @@ jobs:
   # Deja las capturas y el mod compilado en la rama "pruebas" para poder revisarlos.
   guardar-capturas:
     needs: [build, prueba-cliente]
-    if: always()
+    if: ${{ always() && needs.prueba-cliente.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v6
