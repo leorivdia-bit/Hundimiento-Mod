@@ -49,7 +49,7 @@ jobs:
           tools/mods-de-prueba.sh run/servidor/mods
           echo eula=true > run/servidor/eula.txt
           printf 'level-type=minecraft\\:flat\nonline-mode=false\nspawn-protection=0\nmax-tick-time=-1\ngenerate-structures=false\nspawn-monsters=false\nview-distance=6\n' > run/servidor/server.properties
-      - run: timeout 1300 gradle runPruebaServidor || true
+      - run: timeout 1500 gradle runPruebaServidor || true
       - name: Resultado
         if: always()
         run: |

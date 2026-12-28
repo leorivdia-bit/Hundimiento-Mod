@@ -119,7 +119,7 @@ public final class Prueba {
 
     // ---------------------------------------------------------------- guion del servidor
 
-    private static final int[][] SIZES = {{36, 26, 280}, {60, 44, 500}};
+    private static final int[][] SIZES = {{36, 26, 280}, {60, 44, 500}, {90, 74, 800}};
     private static int[] size = SIZES[0];
     private static int round;
     private static Hull a, b, c, d, big, raft, block, stone;
@@ -160,7 +160,7 @@ public final class Prueba {
                 check(sim(level, c).layout.roomCount >= 1, "un casco sin cubierta tambien tiene sala");
                 check(dry(level, a) && dry(level, b) && dry(level, c) && dry(level, d), "ningun barco intacto hace agua");
                 check(a.world(4.5, 7, 8.5).y > WATER_TOP + 2.5, "el casco vacio flota alto: cubierta a " + num(a.world(4.5, 7, 8.5).y - WATER_TOP - 1) + " m del agua");
-                check(Math.abs(a.trim()) < 1.5 && Math.abs(a.list()) < 1.5, "y esta derecho");
+                check(Math.abs(a.trim()) < 0.5 && Math.abs(a.list()) < 0.5 && Math.abs(b.list()) < 0.5 && Math.abs(c.list()) < 0.5, "y estan derechos");
                 before = a.world(4.5, 0, 8.5).y;
                 Vector3d in = b.world(4.5, 1.3, 5.5), out = b.world(-2, 1.3, 5.5);
                 check(in.y < WATER_TOP + 0.5 && DrySpaces.isDry(level, new Vec3(in.x, in.y, in.z)) && !DrySpaces.isDry(level, new Vec3(out.x, out.y, out.z)),
@@ -231,7 +231,7 @@ public final class Prueba {
             case 5 -> {
                 // Barco grande: 280 de eslora, con cubiertas y mamparos.
                 log("--- barco de " + size[2] + " de eslora, " + size[0] + " de manga y " + size[1] + " de puntal ---");
-                int lx = size[0], ly = size[1], lz = size[2], mid = lz / 2, z0 = round == 0 ? 80 : 160;
+                int lx = size[0], ly = size[1], lz = size[2], mid = lz / 2, z0 = 80 + round * 100;
                 pool(level, 0, z0, lz + 20, z0 + lx + 24);
                 long t0 = System.nanoTime();
                 big = build(level, new BlockPos(10 + mid, WATER_TOP - 8, z0 + 10), 1, 1, 1, (i, j, k) -> planks);

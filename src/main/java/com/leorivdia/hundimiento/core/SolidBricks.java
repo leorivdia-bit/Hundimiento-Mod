@@ -1,12 +1,17 @@
 package com.leorivdia.hundimiento.core;
 
-/** Material macizo del barco resumido en grupos de 8x8x8: volumen, bloques, centro y dispersion. */
+/**
+ * Material macizo del barco resumido en grupos: volumen, bloques, centro y dispersion. En un barco pequeno cada bloque es
+ * su propio grupo, igual que en Sable; el grupo crece con el barco para que el coste apenas cambie.
+ */
 public final class SolidBricks {
     public final int count;
     public final float[] volume, blocks, x, y, z, cxx, cyy, czz, cxy, cxz, cyz;
 
     SolidBricks(HullGrid g) {
-        int size = HullLayout.BRICK, n = 0;
+        int blocksTotal = 0;
+        for (byte b : g.solid) if (b != 0) blocksTotal++;
+        int size = blocksTotal <= 6000 ? 1 : blocksTotal <= 50_000 ? 2 : blocksTotal <= 500_000 ? 4 : 8, n = 0;
         double[][] all = new double[256][];
         for (int y0 = 0; y0 < g.ny; y0 += size) for (int z0 = 0; z0 < g.nz; z0 += size) for (int x0 = 0; x0 < g.nx; x0 += size) {
             double[] m = null;
