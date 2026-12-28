@@ -70,7 +70,10 @@ public final class Impacts {
             if (bodyA != null && (a == null || a.isLocked()) || bodyB != null && (b == null || b.isLocked())) continue;
             if (a == null && b == null || (a == null || a.lost <= 0) && (b == null || b.lost <= 0)) continue;
             // Las mitades de un mismo barco se rozan al separarse, pero no se muelen la una a la otra.
-            if (a != null && b != null && a.family().equals(b.family())) continue;
+            if (a != null && b != null && a.family().equals(b.family())) {
+                Ship.jam(a, b);
+                continue;
+            }
             Vector3d normalA = new Vector3d(c[k + 3], c[k + 4], c[k + 5]), normalB = new Vector3d(c[k + 6], c[k + 7], c[k + 8]);
             Vector3d pointA = new Vector3d(c[k + 9], c[k + 10], c[k + 11]), pointB = new Vector3d(c[k + 12], c[k + 13], c[k + 14]);
             Vector3d world = new Vector3d(a != null ? pointA : pointB), out = new Vector3d(a != null ? normalA : normalB);
@@ -84,17 +87,9 @@ public final class Impacts {
             if (a == null) rel.negate();
             double closing = rel.dot(out), total = rel.length();
             boolean heavy = a != null && b == null && a.flooding() || b != null && a == null && b.flooding();
-            Ship one = a != null ? a : b;
-            if (b == null || a == null) one.seen++;
-            if (closing < (heavy ? 0.15 : 0.6) && total < 2.5) {
-                one.slow++;
-                continue;
-            }
+            if (closing < (heavy ? 0.15 : 0.6) && total < 2.5) continue;
             BlockPos cellA = cell(level, a, pointA, normalA), cellB = cell(level, b, pointB, normalB);
-            if (cellA == null || cellB == null) {
-                one.noCell++;
-                continue;
-            }
+            if (cellA == null || cellB == null) continue;
             double weight = Math.max(Math.max(0, closing), 0.25 * total);
             list.add(new Contact(a, b, cellA, cellB, normalA.negate(), normalB.negate(), world, weight * weight));
         }
@@ -228,7 +223,6 @@ public final class Impacts {
                     continue;
                 }
             }
-            if (only != null) only.sideways++;
             if (c.a != null && c.a.sunk() || c.b != null && c.b.sunk()) continue;
             rest.add(c);
         }

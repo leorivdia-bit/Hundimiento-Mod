@@ -137,8 +137,8 @@ final class PruebaChoques {
                     START.clear();
                     // Tambien se abre la cubierta de popa, para que no quede aire atrapado.
                     for (int k : new int[]{4, 5, 6, 14, 15, 16, 24, 25, 26}) level.setBlock(sinker.inPlot(5, 8, k), Blocks.AIR.defaultBlockState(), 3);
-                    for (int k : new int[]{54, 44, 34, 24, 14}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 0, k), Blocks.AIR.defaultBlockState(), 3);
-                    for (int k : new int[]{54, 44, 34, 24, 14}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 1, k), Blocks.AIR.defaultBlockState(), 3);
+                    for (int k : new int[]{54, 44, 34, 24, 14, 4}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 0, k), Blocks.AIR.defaultBlockState(), 3);
+                    for (int k : new int[]{54, 44, 34, 24, 14, 4}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 1, k), Blocks.AIR.defaultBlockState(), 3);
                     START.put(Blocks.DARK_OAK_PLANKS, tally(level, Blocks.DARK_OAK_PLANKS));
                     whole = count(sinker.body());
                     sand = tally(level, Blocks.SAND);
@@ -225,7 +225,7 @@ final class PruebaChoques {
                         check(s.sim().totalWater() + h.totalWater() > 10, "las mitades conservan el agua");
                     }
                 }
-                if (broke && (tick - deepest) % 200 == 0) for (Ship w : ShipManager.ships(level)) if (count(w.body) > 60 && w.sim() != null) log((tick - (int) deepest) / 20 + " s: " + count(w.body) + " bloques, " + w.wreckState());
+                if (broke && (tick - deepest) % 200 == 0) for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) log((tick - (int) deepest) / 20 + " s: " + count(w.body) + " bloques, " + w.wreckState());
                 if (broke && tick == deepest + 2600 || tick == 6000) {
                     check(broke, "el barco se parte en dos");
                     int now = tally(level, Blocks.ACACIA_PLANKS);

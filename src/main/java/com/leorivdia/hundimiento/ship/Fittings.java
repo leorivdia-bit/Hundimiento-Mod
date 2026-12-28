@@ -87,7 +87,10 @@ final class Fittings {
                 break;
             }
         }
-        if (Config.PUERTAS_CEDEN.get()) barriers(level, ship);
+        if (Config.PUERTAS_CEDEN.get()) {
+            barriers(level, ship);
+            if (ship.isPiece() && !ship.sunk()) bulkheads(level, ship);
+        }
     }
 
     private boolean underwater(Ship ship, FloodSim sim, BlockPos pos) {
@@ -185,6 +188,38 @@ final class Fittings {
             level.playSound(null, x, y, z, glass ? SoundEvents.GLASS_HIT : Toughness.isMetal(state) ? SoundEvents.IRON_DOOR_CLOSE : SoundEvents.WOODEN_DOOR_CLOSE,
                     SoundSource.BLOCKS, 0.5f + 0.2f * stage, 0.55f);
             level.sendParticles(ParticleTypes.SPLASH, x + flow.getStepX() * 0.5, y, z + flow.getStepZ() * 0.5, 6 * stage, 0.3, 0.6, 0.3, 0.1);
+        }
+    }
+
+    /**
+     * Al partirse el casco los mamparos quedan torcidos y sin apoyo: con el agua empujando por un lado se abren por las costuras uno
+     * tras otro, y la mitad que aun flotaba termina yendose al fondo.
+     */
+    private void bulkheads(ServerLevel level, Ship ship) {
+        var g = ship.grid();
+        if (g == null) return;
+        var random = level.random;
+        Pose3dc pose = ship.body.logicalPose();
+        int opened = 0, layer = g.nx * g.nz;
+        for (int k = 0; k < 900 && opened < 5; k++) {
+            int i = random.nextInt(g.mask.length);
+            if (g.solid[i] == 0 || g.mask[i] != 0) continue;
+            BlockPos pos = new BlockPos(g.ox + i % layer % g.nx, g.oy + i / layer, g.oz + i % layer / g.nx);
+            for (Direction d : AXES) {
+                int a = ship.roomAt(pos.relative(d)), b = ship.roomAt(pos.relative(d.getOpposite()));
+                if (a == b || a == 0 || b == 0) continue;
+                pose.transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+                double push = Math.abs(ship.headAt(pos.relative(d), tmp.x, tmp.y, tmp.z) - ship.headAt(pos.relative(d.getOpposite()), tmp.x, tmp.y, tmp.z));
+                if (push < 2 || random.nextDouble() > push / 12) continue;
+                opened++;
+                ship.setWound(pos, 0.95f);
+                ship.leak(pos, 0.45f);
+                if (random.nextInt(3) == 0) {
+                    boolean metal = Toughness.isMetal(level.getBlockState(pos));
+                    level.playSound(null, tmp.x, tmp.y, tmp.z, metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.1f, 0.5f);
+                }
+                break;
+            }
         }
     }
 

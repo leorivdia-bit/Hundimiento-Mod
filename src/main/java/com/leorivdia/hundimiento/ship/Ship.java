@@ -188,13 +188,10 @@ public final class Ship {
     }
 
     /** Resumen para las pruebas. */
-    String why = "nada";
-    int seen, slow, noCell, sideways;
-
     public String wreckState() {
         double cap = sim == null ? 1 : Math.max(1, sim.layout.totalRoomCells());
         return "altura " + Math.round(body.logicalPose().position().y() * 10) / 10.0 + ", v " + Math.round(motion().y * 100) / 100.0 + ", lleno " + Math.round(100 * (sim == null ? 0 : sim.totalWater()) / cap)
-                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", contactos " + seen + "/" + slow + "/" + noCell + "/" + sideways + " " + why + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%, agua oculta " + isSplitting() + ", perdida " + Math.round(lost);
+                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", enganche " + jammed + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%";
     }
 
     public int landings() {
@@ -211,6 +208,45 @@ public final class Ship {
 
     static long columnKey(int axis, int u, int v) {
         return (long) axis << 60 ^ (u & 0x3FFFFFFFL) << 30 ^ v & 0x3FFFFFFFL;
+    }
+
+    // ---------------------------------------------------------------- mitades enganchadas
+
+    private final Vector3d apart = new Vector3d();
+    private Ship twin;
+    private long jamTime = -100;
+    private int jammed;
+
+    /**
+     * Los dientes de la rotura encajan unos en otros y, al ser solidos, dejarian las dos mitades colgando la una de la otra. En un
+     * barco de verdad esa chapa se desgarra: aqui se las empuja a lo largo del casco, cada vez con mas fuerza, hasta que se sueltan.
+     */
+    static void jam(Ship a, Ship b) {
+        long now = a.level.getGameTime();
+        if (a.sim == null || b.sim == null || a.jamTime == now && a.twin == b || !a.piece || !b.piece || a.landings > 0 && b.landings > 0) return;
+        Vector3d gap = new Vector3d(a.body.logicalPose().position()).sub(b.body.logicalPose().position());
+        Vector3d along = a.body.logicalPose().orientation().transform(a.sim.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
+        double side = along.dot(gap);
+        if (gap.lengthSquared() < 1e-6) return;
+        if (Math.abs(side) < 0.3 * gap.length()) along.set(gap).normalize();
+        else if (side < 0) along.negate();
+        a.part(b, along, now);
+        b.part(a, along.negate(), now);
+    }
+
+    private void part(Ship other, Vector3d way, long now) {
+        if (now - jamTime > 40) jammed = 0;
+        jammed++;
+        jamTime = now;
+        twin = other;
+        apart.set(way);
+    }
+
+    private void unhook(Pose3dc pose, double mass, double dt) {
+        if (level.getGameTime() - jamTime > 2 || twin == null || twin.body.isRemoved() || twin.body.getMassTracker() == null) return;
+        Vector3d way = pose.orientation().transformInverse(new Vector3d(apart));
+        double pull = Math.min(8, 1 + 0.06 * jammed), away = motion().sub(twin.motion()).dot(apart);
+        if (away < 0.9) impulse.fma(pull * Math.min(mass, twin.body.getMassTracker().getMass()) * dt, way);
     }
 
     void brokeAt(boolean alongX, int slice) {
@@ -242,7 +278,6 @@ public final class Ship {
     /** El casco toca fondo. Devuelve true si el golpe queda atendido y no hay que romper nada mas. */
     boolean touchdown(Vector3dc point, double energy) {
         long now = level.getGameTime();
-        why = landing != null ? "ya" : now < nextLanding ? "pronto" : grid == null ? "sin rejilla" : scan != null ? "leyendo" : splitting != null ? "separando" : "v " + energy;
         if (landing != null || now < nextLanding || grid == null || scan != null || splitting != null || Config.DEFORMACION.get() <= 0) return true;
         Vector3d v = speedBefore(point, new Vector3d());
         double speed = Math.max(-v.y, 0.4 * v.length());
@@ -251,10 +286,7 @@ public final class Ship {
         if (landings == 0 && speed > 0.2) speed = Math.max(speed, 1.6);
         if (speed < 0.7 || landings >= 6) return true;
         landing = Landing.plan(this, v, speed, energy);
-        if (landing == null) {
-            why = "sin plan " + speed;
-            return true;
-        }
+        if (landing == null) return true;
         landings++;
         hurt();
         return true;
@@ -728,6 +760,7 @@ public final class Ship {
         handle.getLinearVelocity(work);
         handle.getAngularVelocity(work2);
         if (!push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), work, work2, dt)) return;
+        unhook(body.logicalPose(), mass.getMass(), dt);
         // Despierta el cuerpo solo si el empuje ha cambiado; un barco en calma puede dormirse.
         boolean wake = Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
         if (wake) lastLift = sim.lift;
