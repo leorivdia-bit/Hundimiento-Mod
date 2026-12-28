@@ -1,5 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
+import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Hundimiento;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
@@ -10,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.jetbrains.annotations.Nullable;
@@ -35,6 +38,21 @@ public final class ShipManager {
     private static double average;
 
     private ShipManager() {
+    }
+
+    private static volatile boolean ownBuoyancy;
+
+    /**
+     * Si el mod calcula la flotacion de todos los bloques. Sable la calcula bloque a bloque y con barcos enormes se lleva casi
+     * todo el tick; aqui se hace por grupos. Se decide al arrancar el mundo porque el agua se oculta al motor de fisicas.
+     */
+    public static boolean ownBuoyancy() {
+        return ownBuoyancy;
+    }
+
+    public static void onServerStarting(ServerAboutToStartEvent event) {
+        ownBuoyancy = Config.FLOTACION_RAPIDA.get();
+        Hundimiento.LOG.info("Flotacion por grupos {}", ownBuoyancy ? "activada" : "desactivada");
     }
 
     /** Tiempo medio que gasta el mod en cada tick del servidor, en milisegundos. */

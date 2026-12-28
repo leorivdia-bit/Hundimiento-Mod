@@ -27,6 +27,7 @@ public final class Hundimiento {
         modBus.addListener(Hundimiento::registerPayloads);
         NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
+        NeoForge.EVENT_BUS.addListener(ShipManager::onServerStarting);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopped);
         NeoForge.EVENT_BUS.addListener(Commands::register);
         if (System.getProperty("hundimiento.prueba") != null) Prueba.start();

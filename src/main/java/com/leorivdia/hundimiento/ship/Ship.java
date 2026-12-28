@@ -6,6 +6,7 @@ import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.HullAnalyzer;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.HullLayout;
+import com.leorivdia.hundimiento.core.SolidBricks;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
@@ -49,6 +50,8 @@ import java.util.concurrent.CompletableFuture;
 public final class Ship {
     /** Empuje de Sable por metro cubico sumergido; el nuestro debe coincidir. */
     static final double WATER_WEIGHT = 10.5;
+    /** Freno de Sable por bloque sumergido. */
+    private static final double SOLID_DRAG = 1.7;
     private static final int SCAN_NANOS = 2_000_000;
     private static final String TAG = "hundimiento";
     private static final int MAX_JETS = 64;
@@ -80,7 +83,7 @@ public final class Ship {
     private float[] sentWater = new float[0];
     private boolean sentJets;
     private double floodWeight = WATER_WEIGHT, lastLift;
-    private int brickCursor;
+    private int brickCursor, solidCursor;
     private boolean anySea;
 
     private final Vector3d up = new Vector3d(), tmp = new Vector3d(), impulse = new Vector3d(), torque = new Vector3d(),
@@ -111,6 +114,8 @@ public final class Ship {
         if (sx < 1 || sy < 1 || sz < 1) return;
         grid = createGrid(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
         if (grid == null) return;
+        int largest = Math.max(sx, Math.max(sy, sz));
+        sea.shift = largest <= 24 ? 0 : largest <= 64 ? 1 : 2;
         solidVolume = 0;
         scanned.clear();
         scan = new ArrayDeque<>();
@@ -150,8 +155,12 @@ public final class Ship {
                 BlockState state = s.section.getBlockState(x, y, z);
                 if (state.isAir()) continue;
                 int i = grid.indexOfBlock(bx + x, by + y, bz + z);
-                if (i >= 0) grid.mask[i] = BlockPassage.of(state);
-                solidVolume += volumeOf(state, new BlockPos(bx + x, by + y, bz + z));
+                double volume = volumeOf(state, new BlockPos(bx + x, by + y, bz + z));
+                solidVolume += volume;
+                if (i >= 0) {
+                    grid.mask[i] = BlockPassage.of(state);
+                    grid.solid[i] = HullGrid.packVolume(volume);
+                }
             }
             scanned.add(sectionKey(s.x, s.y, s.z));
         }
@@ -178,10 +187,14 @@ public final class Ship {
         byte mask = BlockPassage.of(after);
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0) {
-            if (mask == HullGrid.OPEN || !grow(pos)) return;
+            if (mask == HullGrid.OPEN && volumeOf(after, pos) == 0 || !grow(pos)) return;
             i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         }
-        byte old = grid.mask[i];
+        byte old = grid.mask[i], solid = HullGrid.packVolume(volumeOf(after, pos));
+        if (grid.solid[i] != solid) {
+            grid.solid[i] = solid;
+            dirty = true;
+        }
         if (old == mask) return;
         grid.mask[i] = mask;
         boolean wasBarrier = (old & HullGrid.OPEN) == 0;
@@ -198,6 +211,7 @@ public final class Ship {
         int dx = old.ox - bigger.ox, dy = old.oy - bigger.oy, dz = old.oz - bigger.oz;
         for (int y = 0; y < old.ny; y++) for (int z = 0; z < old.nz; z++) {
             System.arraycopy(old.mask, old.index(0, y, z), bigger.mask, bigger.index(dx, y + dy, z + dz), old.nx);
+            System.arraycopy(old.solid, old.index(0, y, z), bigger.solid, bigger.index(dx, y + dy, z + dz), old.nx);
         }
         for (int i = old.breaches.nextSetBit(0); i >= 0; i = old.breaches.nextSetBit(i + 1)) {
             int layer = old.nx * old.nz, rest = i % layer;
@@ -249,7 +263,7 @@ public final class Ship {
         lastAnalysisMillis = done.millis;
         version++;
         sentWater = new float[0];
-        brickCursor = 0;
+        brickCursor = solidCursor = 0;
         updatePose(body.logicalPose());
         updateSea(level.getGameTime(), true);
         sim.solveLevels();
@@ -260,7 +274,7 @@ public final class Ship {
     void tick(long now) {
         age++;
         if (grid == null) {
-            if (age >= 5 && !tooBig) startScan();
+            if (age >= 2 && !tooBig) startScan();
             return;
         }
         if (scan != null) {
@@ -272,8 +286,10 @@ public final class Ship {
             locked = nowLocked;
         }
         updateAnalysis(now);
-        if (sim == null || sim.layout.roomCount == 0) {
-            if (sim != null && now % 5 == 0) sync();
+        if (sim == null) return;
+        if (sim.layout.roomCount == 0) {
+            updateSea(now, false);
+            if (now % 5 == 0) sync();
             return;
         }
         updatePose(body.logicalPose());
@@ -312,11 +328,23 @@ public final class Ship {
             if (brickCursor >= l.brickCount) brickCursor = 0;
             int b = brickCursor++;
             pose.transformPosition(tmp.set(l.ox + l.bx[b], l.oy + l.by[b], l.oz + l.bz[b]));
-            sim.brickSea[b] = sea.heightAt(level, tmp.x, tmp.z, minY, maxY, now);
+            sim.brickSea[b] = sea.at(level, tmp.x, tmp.z, minY, maxY, now).height;
         }
         for (int o = 0; o < l.openingCount && l.oa[o] == 0; o++) {
             pose.transformPosition(tmp.set(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]));
-            sim.openingSea[o] = sea.heightAt(level, tmp.x, tmp.z, minY, maxY, now);
+            sim.openingSea[o] = sea.at(level, tmp.x, tmp.z, minY, maxY, now).height;
+        }
+        if (ShipManager.ownBuoyancy()) {
+            SolidBricks s = l.solids;
+            count = all ? s.count : Math.min(s.count, 6000);
+            for (int k = 0; k < count; k++) {
+                if (solidCursor >= s.count) solidCursor = 0;
+                int b = solidCursor++;
+                pose.transformPosition(tmp.set(l.ox + s.x[b], l.oy + s.y[b], l.oz + s.z[b]));
+                SeaMap.Column c = sea.at(level, tmp.x, tmp.z, minY, maxY, now);
+                sim.solidTop[b] = c.top;
+                sim.solidFloor[b] = c.floor;
+            }
         }
         sea.purge(now);
         if (all || now % 10 == 0) {
@@ -327,6 +355,7 @@ public final class Ship {
                     break;
                 }
             }
+            for (int b = 0; b < sim.solidTop.length && !anySea; b++) anySea = sim.solidTop[b] > SeaMap.DRY / 2;
         }
     }
 
@@ -341,28 +370,41 @@ public final class Ship {
     }
 
     void physicsTick(SubLevelPhysicsSystem system, double dt) {
-        if (sim == null || locked || sim.layout.roomCount == 0 || body.isRemoved()) return;
+        if (locked || body.isRemoved()) return;
         MassData mass = body.getMassTracker();
         if (mass == null || mass.isInvalid()) return;
-        if (!anySea && sim.totalWater() <= 0) return;
-        updatePose(body.logicalPose());
+        RigidBodyHandle handle = system.getPhysicsHandle(body);
+        if (sim == null) {
+            holdUntilReady(handle, mass, dt);
+            return;
+        }
+        boolean rooms = sim.layout.roomCount > 0, solids = ShipManager.ownBuoyancy();
+        if (!rooms && !solids || !anySea && sim.totalWater() <= 0) return;
+        Pose3dc pose = body.logicalPose();
+        updatePose(pose);
         sim.computeForces(WATER_WEIGHT, floodWeight);
-        if (sim.lift == 0 && sim.displaced == 0) return;
 
         HullLayout l = sim.layout;
         Vector3dc com = mass.getCenterOfMass();
-        impulse.set(up).mul(sim.lift * dt);
-        torque.set(sim.momentX - sim.lift * (com.x() - l.ox), sim.momentY - sim.lift * (com.y() - l.oy), sim.momentZ - sim.lift * (com.z() - l.oz))
-                .cross(up).mul(dt);
+        double cx = com.x() - l.ox, cy = com.y() - l.oy, cz = com.z() - l.oz;
+        pose.orientation().transformInverse(handle.getLinearVelocity(linear));
+        pose.orientation().transformInverse(handle.getAngularVelocity(angular));
+        if (solids) sim.addSolids(WATER_WEIGHT, SOLID_DRAG, linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
+        if (sim.lift == 0 && sim.displaced == 0) return;
 
-        // Freno del agua: fuerte en vertical por las olas que levanta el casco, suave al avanzar.
-        RigidBodyHandle handle = system.getPhysicsHandle(body);
+        impulse.set(up).mul(sim.lift * dt);
+        torque.set(sim.momentX - sim.lift * cx, sim.momentY - sim.lift * cy, sim.momentZ - sim.lift * cz).cross(up).mul(dt);
+        if (solids) {
+            // El freno nunca puede invertir el movimiento en un solo paso.
+            double most = SOLID_DRAG * solidVolume * dt / mass.getMass(), k = most > 0.5 ? 0.5 / most * dt : dt;
+            impulse.add(sim.dragX * k, sim.dragY * k, sim.dragZ * k);
+            torque.add(sim.dragTorqueX * k, sim.dragTorqueY * k, sim.dragTorqueZ * k);
+        }
+
+        // Freno del casco: fuerte en vertical por las olas que levanta, suave al avanzar.
         double damping = Config.AMORTIGUACION.get();
         if (sim.displaced > 0 && damping > 0) {
-            Pose3dc pose = body.logicalPose();
             double waterMass = sim.displaced * 0.95;
-            pose.orientation().transformInverse(handle.getLinearVelocity(linear));
-            pose.orientation().transformInverse(handle.getAngularVelocity(angular));
             double vertical = linear.dot(up);
             double limit = 0.25 * mass.getMass();
             double kv = Math.min(limit, damping * 0.35 * waterMass * dt), kh = Math.min(limit, damping * 0.02 * waterMass * dt);
@@ -377,6 +419,17 @@ public final class Ship {
         boolean wake = Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
         if (wake) lastLift = sim.lift;
         handle.applyLinearAndAngularImpulse(impulse, torque, wake);
+    }
+
+    /** Mientras se estudia un barco recien montado o cargado, lo sostiene para que no se hunda por falta de empuje. */
+    private void holdUntilReady(RigidBodyHandle handle, MassData mass, double dt) {
+        if (tooBig || age > 600) return;
+        BoundingBox3dc box = body.boundingBox();
+        SeaMap.Column c = sea.at(level, (box.minX() + box.maxX()) / 2, (box.minZ() + box.maxZ()) / 2, box.minY(), box.maxY(), level.getGameTime());
+        if (c.top <= box.minY()) return;
+        handle.getLinearVelocity(linear);
+        double gravity = DimensionPhysicsData.getGravity(level).length();
+        handle.addLinearAndAngularVelocity(tmp.set(0, gravity * dt - 0.3 * Math.min(0, linear.y), 0), angular.set(0));
     }
 
     // ---------------------------------------------------------------- consultas

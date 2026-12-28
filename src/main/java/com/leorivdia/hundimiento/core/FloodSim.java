@@ -31,6 +31,8 @@ public final class FloodSim {
     public final float[] flow, airFlow, speed;
     /** Nivel del mar en cada hueco y en cada grupo de celdas; muy bajo donde no hay agua. */
     public final double[] openingSea, brickSea;
+    /** Superficie y fondo del agua en cada grupo de bloques macizos. */
+    public final double[] solidTop, solidFloor;
 
     /** Vertical del mundo vista desde el barco, y altura del origen de la rejilla. */
     private double ux = 0, uy = 1, uz = 0, h0 = 0;
@@ -68,6 +70,11 @@ public final class FloodSim {
         speed = new float[layout.openingCount];
         openingSea = new double[layout.openingCount];
         brickSea = new double[layout.brickCount];
+        int solids = layout.solids == null ? 0 : layout.solids.count;
+        solidTop = new double[solids];
+        solidFloor = new double[solids];
+        java.util.Arrays.fill(solidTop, DRY);
+        java.util.Arrays.fill(solidFloor, DRY);
         java.util.Arrays.fill(openingSea, DRY);
         java.util.Arrays.fill(brickSea, DRY);
         for (int r = 1; r < n; r++) air[r] = ATM * capacity(r);
@@ -413,6 +420,47 @@ public final class FloodSim {
                 addColumn(b, w, in, -l.bn[b] * in * floodWeight);
                 displaced += l.bn[b] * (sea - in);
             }
+        }
+    }
+
+    /** Resistencia del agua sobre los bloques, en ejes del barco, y su momento respecto al centro de masas. */
+    public double dragX, dragY, dragZ, dragTorqueX, dragTorqueY, dragTorqueZ;
+
+    /**
+     * Flotacion y freno del material macizo. Suma el empuje a lift y a los momentos, asi que va despues de computeForces.
+     * Las velocidades y el centro de masas estan en ejes de la rejilla.
+     */
+    public void addSolids(double weight, double drag, double vx, double vy, double vz, double wx, double wy, double wz,
+                          double cx, double cy, double cz) {
+        dragX = dragY = dragZ = dragTorqueX = dragTorqueY = dragTorqueZ = 0;
+        SolidBricks s = layout.solids;
+        for (int b = 0; b < s.count; b++) {
+            if (solidTop[b] <= DRY / 2) continue;
+            double x = s.x[b], y = s.y[b], z = s.z[b];
+            double c = h0 + ux * x + uy * y + uz * z;
+            double var = ux * ux * s.cxx[b] + uy * uy * s.cyy[b] + uz * uz * s.czz[b]
+                    + 2 * (ux * uy * s.cxy[b] + ux * uz * s.cxz[b] + uy * uz * s.cyz[b]);
+            double w = Math.sqrt(3 * Math.max(var, 0.02));
+            double f = clamp((solidTop[b] - c + w) / (2 * w)), dry = clamp((solidFloor[b] - c + w) / (2 * w));
+            if (f <= dry) continue;
+            // Centro de la parte mojada: la franja entre el fondo y la superficie.
+            double shift = (f + dry - 1) * w * 3 / (w * w);
+            x += shift * (ux * s.cxx[b] + uy * s.cxy[b] + uz * s.cxz[b]);
+            y += shift * (ux * s.cxy[b] + uy * s.cyy[b] + uz * s.cyz[b]);
+            z += shift * (ux * s.cxz[b] + uy * s.cyz[b] + uz * s.czz[b]);
+            double force = s.volume[b] * (f - dry) * weight;
+            lift += force;
+            momentX += force * x;
+            momentY += force * y;
+            momentZ += force * z;
+            double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * s.blocks[b] * (f - dry);
+            double fx = k * (vx + wy * rz - wz * ry), fy = k * (vy + wz * rx - wx * rz), fz = k * (vz + wx * ry - wy * rx);
+            dragX += fx;
+            dragY += fy;
+            dragZ += fz;
+            dragTorqueX += ry * fz - rz * fy;
+            dragTorqueY += rz * fx - rx * fz;
+            dragTorqueZ += rx * fy - ry * fx;
         }
     }
 

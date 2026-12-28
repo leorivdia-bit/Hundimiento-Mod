@@ -1,0 +1,59 @@
+package com.leorivdia.hundimiento.core;
+
+/** Material macizo del barco resumido en grupos de 8x8x8: volumen, bloques, centro y dispersion. */
+public final class SolidBricks {
+    public final int count;
+    public final float[] volume, blocks, x, y, z, cxx, cyy, czz, cxy, cxz, cyz;
+
+    SolidBricks(HullGrid g) {
+        int size = HullLayout.BRICK, n = 0;
+        double[][] all = new double[256][];
+        for (int y0 = 0; y0 < g.ny; y0 += size) for (int z0 = 0; z0 < g.nz; z0 += size) for (int x0 = 0; x0 < g.nx; x0 += size) {
+            double[] m = null;
+            int y1 = Math.min(g.ny, y0 + size), z1 = Math.min(g.nz, z0 + size), x1 = Math.min(g.nx, x0 + size);
+            for (int y = y0; y < y1; y++) for (int z = z0; z < z1; z++) {
+                int i = g.index(x0, y, z);
+                for (int x = x0; x < x1; x++, i++) {
+                    if (g.solid[i] == 0) continue;
+                    if (m == null) m = new double[11];
+                    double v = (g.solid[i] & 0xFF) / 32.0, fx = x + 0.5, fy = y + 0.5, fz = z + 0.5;
+                    m[0] += v;
+                    m[1]++;
+                    m[2] += v * fx;
+                    m[3] += v * fy;
+                    m[4] += v * fz;
+                    m[5] += v * fx * fx;
+                    m[6] += v * fy * fy;
+                    m[7] += v * fz * fz;
+                    m[8] += v * fx * fy;
+                    m[9] += v * fx * fz;
+                    m[10] += v * fy * fz;
+                }
+            }
+            if (m != null) {
+                if (n == all.length) all = java.util.Arrays.copyOf(all, n * 2);
+                all[n++] = m;
+            }
+        }
+        count = n;
+        float[][] o = new float[11][n];
+        for (int i = 0; i < n; i++) {
+            double[] m = all[i];
+            double v = m[0], cx = m[2] / v, cy = m[3] / v, cz = m[4] / v;
+            double[] r = {v, m[1], cx, cy, cz, m[5] / v - cx * cx + 1.0 / 12, m[6] / v - cy * cy + 1.0 / 12, m[7] / v - cz * cz + 1.0 / 12,
+                    m[8] / v - cx * cy, m[9] / v - cx * cz, m[10] / v - cy * cz};
+            for (int k = 0; k < 11; k++) o[k][i] = (float) r[k];
+        }
+        volume = o[0];
+        blocks = o[1];
+        x = o[2];
+        y = o[3];
+        z = o[4];
+        cxx = o[5];
+        cyy = o[6];
+        czz = o[7];
+        cxy = o[8];
+        cxz = o[9];
+        cyz = o[10];
+    }
+}

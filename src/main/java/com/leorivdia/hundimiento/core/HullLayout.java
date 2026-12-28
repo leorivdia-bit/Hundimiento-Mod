@@ -31,11 +31,14 @@ public final class HullLayout {
     /** Eje del hueco (0 x, 1 y, 2 z) y sentido desde la sala a hacia la b. */
     public final byte[] axis, dir;
 
+    /** Material del casco; null en el cliente, que no lo necesita. */
+    public final SolidBricks solids;
+
     /** Huecos del casco que siguen separando dos zonas; los demas ya no cuentan. */
     public final BitSet liveBreaches;
 
     HullLayout(int ox, int oy, int oz, int nx, int ny, int nz, short[] labels, int rooms,
-               int[] oa, int[] ob, float[][] op, byte[] axis, byte[] dir, BitSet liveBreaches) {
+               int[] oa, int[] ob, float[][] op, byte[] axis, byte[] dir, BitSet liveBreaches, SolidBricks solids) {
         this.ox = ox;
         this.oy = oy;
         this.oz = oz;
@@ -57,6 +60,7 @@ public final class HullLayout {
         this.axis = axis;
         this.dir = dir;
         this.liveBreaches = liveBreaches;
+        this.solids = solids;
         this.roomCells = new int[rooms + 1];
         this.sample = new int[rooms + 1];
 
@@ -197,7 +201,7 @@ public final class HullLayout {
                 i += run;
             }
             return new HullLayout(v[0], v[1], v[2], v[3], v[4], v[5], labels, v[6],
-                    new int[0], new int[0], new float[7][0], new byte[0], new byte[0], new BitSet());
+                    new int[0], new int[0], new float[7][0], new byte[0], new byte[0], new BitSet(), null);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }

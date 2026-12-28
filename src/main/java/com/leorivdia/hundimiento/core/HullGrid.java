@@ -15,15 +15,17 @@ public final class HullGrid {
     /** Coordenadas del bloque que ocupa el indice (0, 0, 0). */
     public final int ox, oy, oz;
     public final byte[] mask;
+    /** Volumen macizo de cada celda en unidades de 1/32 m3; decide cuanto flota el propio material. */
+    public final byte[] solid;
     /** Celdas rotas con el barco navegando: huecos del casco, no parte del diseno. */
     public final BitSet breaches;
 
     public HullGrid(int ox, int oy, int oz, int nx, int ny, int nz) {
-        this(ox, oy, oz, nx, ny, nz, new byte[Math.multiplyExact(Math.multiplyExact(nx, ny), nz)], new BitSet());
+        this(ox, oy, oz, nx, ny, nz, new byte[Math.multiplyExact(Math.multiplyExact(nx, ny), nz)], new byte[nx * ny * nz], new BitSet());
         java.util.Arrays.fill(mask, (byte) OPEN);
     }
 
-    private HullGrid(int ox, int oy, int oz, int nx, int ny, int nz, byte[] mask, BitSet breaches) {
+    private HullGrid(int ox, int oy, int oz, int nx, int ny, int nz, byte[] mask, byte[] solid, BitSet breaches) {
         this.ox = ox;
         this.oy = oy;
         this.oz = oz;
@@ -31,15 +33,20 @@ public final class HullGrid {
         this.ny = ny;
         this.nz = nz;
         this.mask = mask;
+        this.solid = solid;
         this.breaches = breaches;
     }
 
     public HullGrid copy() {
-        return new HullGrid(ox, oy, oz, nx, ny, nz, mask.clone(), (BitSet) breaches.clone());
+        return new HullGrid(ox, oy, oz, nx, ny, nz, mask.clone(), solid.clone(), (BitSet) breaches.clone());
     }
 
     public int index(int x, int y, int z) {
         return x + nx * (z + nz * y);
+    }
+
+    public static byte packVolume(double volume) {
+        return (byte) Math.max(0, Math.min(255, Math.round(volume * 32)));
     }
 
     /** Indice de un bloque, o -1 si queda fuera de la zona interior de la rejilla. */

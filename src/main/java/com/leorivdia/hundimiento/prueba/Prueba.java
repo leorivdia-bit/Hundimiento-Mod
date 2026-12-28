@@ -122,7 +122,7 @@ public final class Prueba {
     private static final int[][] SIZES = {{36, 26, 280}, {60, 44, 500}};
     private static int[] size = SIZES[0];
     private static int round;
-    private static Hull a, b, c, d, big;
+    private static Hull a, b, c, d, big, raft, block, stone;
     private static double before, trimMax, start, saved;
     private static Pig pig;
     private static Perfil perfil;
@@ -145,9 +145,16 @@ public final class Prueba {
                 c = build(level, new BlockPos(42, y, 6), 11, 7, 25, (i, j, k) -> j == 6 && i > 0 && i < 10 && k > 0 && k < 24 ? null : box(i, j, k, 11, 7, 25, planks));
                 // Solo se inunda la banda de estribor: tiene un mamparo a lo largo.
                 d = build(level, new BlockPos(62, y, 6), 11, 7, 21, (i, j, k) -> i == 5 ? planks : box(i, j, k, 11, 7, 21, planks));
+                raft = build(level, new BlockPos(80, y, 8), 5, 1, 5, (i, j, k) -> planks);
+                block = build(level, new BlockPos(80, y, 20), 1, 1, 1, (i, j, k) -> planks);
+                stone = build(level, new BlockPos(86, y, 20), 3, 3, 3, (i, j, k) -> Blocks.IRON_BLOCK.defaultBlockState());
                 next(server, 300);
             }
             case 1 -> {
+                double r = raft.world(2.5, 0, 2.5).y - WATER_TOP - 1, o = block.body.logicalPose().position().y - 0.5 - WATER_TOP - 1;
+                log("balsa a " + num(r) + ", bloque suelto a " + num(o) + ", hierro a " + num(stone.world(1.5, 0, 1.5).y - WATER_TOP - 1));
+                check(Math.abs(r + 0.52) < 0.1 && Math.abs(o + 0.52) < 0.15, "la madera flota medio hundida, como en Sable");
+                check(stone.world(1.5, 0, 1.5).y < FLOOR + 1.5, "un cubo de hierro macizo se va al fondo");
                 for (Hull h : List.of(a, b, c, d)) describe(level, h, "a flote");
                 check(sim(level, a).layout.roomCount == 1 && sim(level, b).layout.roomCount == 3 && sim(level, d).layout.roomCount == 2, "se reconocen las salas");
                 check(sim(level, c).layout.roomCount >= 1, "un casco sin cubierta tambien tiene sala");

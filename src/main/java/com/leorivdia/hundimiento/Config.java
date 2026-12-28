@@ -6,7 +6,7 @@ public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
     public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION;
-    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA;
+    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA;
     public static final ModConfigSpec.IntValue MAX_CELDAS;
 
     public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
@@ -28,8 +28,11 @@ public final class Config {
                 .defineInRange("densidadCascoEmpapado", 1.12, 1.0, 3.0);
         AMORTIGUACION = b.comment("Freno del agua al balanceo y al cabeceo.")
                 .defineInRange("amortiguacion", 1.0, 0.0, 10.0);
+        FLOTACION_RAPIDA = b.comment("Calcula la flotacion de los bloques por grupos en lugar de uno a uno como hace Sable.",
+                        "Imprescindible para barcos enormes. Los cambios se aplican al volver a entrar en el mundo.")
+                .define("flotacionRapida", true);
         MAX_CELDAS = b.comment("Tamano maximo de la caja que envuelve al barco, en millones de bloques.")
-                .defineInRange("maximoMillonesDeCeldas", 100, 1, 150);
+                .defineInRange("maximoMillonesDeCeldas", 150, 1, 150);
         SERVER = b.build();
 
         b = new ModConfigSpec.Builder();

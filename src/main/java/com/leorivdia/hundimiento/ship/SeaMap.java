@@ -8,49 +8,59 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FluidState;
 
 /**
- * Altura del agua del mundo alrededor de un barco, por columnas de 4x4 bloques que se vuelven a mirar cada poco.
+ * Altura del agua del mundo alrededor de un barco, por columnas que se vuelven a mirar cada poco:
+ * de un bloque en los pequenos y de 4x4 en los grandes.
  * Asi un barco puede estar medio varado, en un rio o pasar por una esclusa.
  */
 final class SeaMap {
     static final double DRY = -1e9;
-    private static final int REFRESH = 40;
+    private static final int REFRESH = 25;
 
-    private static final class Column {
-        double height;
-        long due;
+    static final class Column {
+        /** Superficie que se ve, techo del ultimo bloque de agua y fondo de esa masa de agua. */
+        double height = DRY, top = DRY, floor = DRY;
+        private long due;
     }
+
+    /** Lado de cada columna, como potencia de dos. */
+    int shift = 2;
 
     private final Long2ObjectOpenHashMap<Column> columns = new Long2ObjectOpenHashMap<>();
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private long nextPurge;
 
-    double heightAt(ServerLevel level, double x, double z, double minY, double maxY, long now) {
-        int cx = (int) Math.floor(x) >> 2, cz = (int) Math.floor(z) >> 2;
+    Column at(ServerLevel level, double x, double z, double minY, double maxY, long now) {
+        int cx = (int) Math.floor(x) >> shift, cz = (int) Math.floor(z) >> shift;
         long key = (long) cx << 32 | cz & 0xFFFFFFFFL;
         Column c = columns.get(key);
         if (c == null) {
             c = new Column();
             columns.put(key, c);
         } else if (now < c.due) {
-            return c.height;
+            return c;
         }
-        c.height = sample(level, (cx << 2) + 2, (cz << 2) + 2, (int) Math.floor(minY) - 2, (int) Math.ceil(maxY) + 2);
+        int half = shift == 0 ? 0 : 1 << shift - 1;
+        sample(c, level, (cx << shift) + half, (cz << shift) + half, (int) Math.floor(minY) - 2, (int) Math.ceil(maxY) + 2);
         // Desfase por columna para repartir el trabajo.
         c.due = now + REFRESH + Math.floorMod(cx * 31 + cz * 17, REFRESH);
-        return c.height;
+        return c;
     }
 
-    private double sample(ServerLevel level, int x, int z, int minY, int maxY) {
+    private void sample(Column c, ServerLevel level, int x, int z, int minY, int maxY) {
+        c.height = c.top = c.floor = DRY;
         LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-        if (chunk == null) return DRY;
+        if (chunk == null) return;
         minY = Math.max(minY, level.getMinBuildHeight());
         maxY = Math.min(maxY, level.getMaxBuildHeight() - 1);
         int y = maxY;
         while (y >= minY && !isWater(chunk, x, y, z)) y--;
-        if (y < minY) return DRY;
+        if (y < minY) return;
         if (y == maxY) while (y + 1 < level.getMaxBuildHeight() && isWater(chunk, x, y + 1, z)) y++;
         FluidState fluid = chunk.getFluidState(x, y, z);
-        return y + (fluid.isEmpty() ? 1 : fluid.getOwnHeight());
+        c.top = y + 1;
+        c.height = y + (fluid.isEmpty() ? 1 : fluid.getOwnHeight());
+        while (y > minY && isWater(chunk, x, y - 1, z)) y--;
+        c.floor = y <= minY ? DRY : y;
     }
 
     private boolean isWater(LevelChunk chunk, int x, int y, int z) {

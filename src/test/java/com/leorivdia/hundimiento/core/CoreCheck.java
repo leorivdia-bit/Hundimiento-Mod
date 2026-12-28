@@ -136,6 +136,31 @@ public final class CoreCheck {
         run(s, 30);
         check(s.fill(1) > 0.99, "el mar entra por encima de la borda");
 
+        // Material macizo: una balsa de un bloque de alto medio sumergida, comparada con sumar celda a celda.
+        g = new HullGrid(0, 0, 0, 13, 6, 9);
+        for (int z = 1; z < 8; z++) for (int x = 1; x < 12; x++) for (int y = 1; y < 3; y++) {
+            g.mask[g.index(x, y, z)] = 0;
+            g.solid[g.index(x, y, z)] = HullGrid.packVolume(1);
+        }
+        s = new FloodSim(HullAnalyzer.analyze(g));
+        double tilt = Math.toRadians(8), sx = Math.sin(tilt), cy0 = Math.cos(tilt);
+        s.setPose(sx, cy0, 0, 0);
+        java.util.Arrays.fill(s.solidTop, 2.6);
+        s.computeForces(10.5);
+        s.addSolids(10.5, 1.7, 0.5, -1, 0.2, 0.1, 0.05, -0.2, 6, 2, 4);
+        double exact = 0, exactMoment = 0, exactDrag = 0;
+        int sub = 6;
+        for (int z = 1; z < 8; z++) for (int x = 1; x < 12; x++) for (int y = 1; y < 3; y++)
+            for (int i = 0; i < sub * sub; i++) {
+                double px = x + (i % sub + 0.5) / sub, py = y + (i / sub + 0.5) / sub, v = 1.0 / (sub * sub);
+                if (px * sx + py * cy0 > 2.6) continue;
+                exact += 10.5 * v;
+                exactMoment += 10.5 * v * px;
+                exactDrag -= 1.7 * v * (0.5 + 0.05 * (z + 0.5 - 4) + 0.2 * (py - 2));
+            }
+        check(Math.abs(s.lift - exact) < 0.03 * exact && Math.abs(s.momentX - exactMoment) < 0.04 * exactMoment && Math.abs(s.dragX - exactDrag) < 0.06 * Math.abs(exactDrag),
+                "la flotacion por grupos equivale a la de bloque a bloque: " + s.lift + " / " + exact + ", " + s.momentX + " / " + exactMoment + ", " + s.dragX + " / " + exactDrag);
+
         // Superficie libre: al escorar, el agua embarcada tira hacia la banda baja.
         g = box(12, 10, 12);
         s = sim(g, -100);

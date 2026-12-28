@@ -394,6 +394,6 @@ public final class HullAnalyzer {
             }
             k++;
         }
-        return new HullLayout(g.ox, g.oy, g.oz, nx, ny, nz, labels, roomCells.length - 1, oa, ob, o, axis, dir, live);
+        return new HullLayout(g.ox, g.oy, g.oz, nx, ny, nz, labels, roomCells.length - 1, oa, ob, o, axis, dir, live, new SolidBricks(g));
     }
 }
