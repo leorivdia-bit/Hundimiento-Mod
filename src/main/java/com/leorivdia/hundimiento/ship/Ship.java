@@ -204,7 +204,9 @@ public final class Ship {
     public String wreckState() {
         double cap = sim == null ? 1 : Math.max(1, sim.layout.totalRoomCells());
         return "altura " + Math.round(body.logicalPose().position().y() * 10) / 10.0 + ", v " + Math.round(motion().y * 100) / 100.0 + ", lleno " + Math.round(100 * (sim == null ? 0 : sim.totalWater()) / cap)
-                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", enganche " + hooked + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", lastre " + (wanted == null ? "sin calcular" : Math.round(ballast[0] * 100) / 100.0 + " " + Math.round(ballast[2] * 100) / 100.0) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%";
+                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", enganche " + hooked + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", lastre " + (wanted == null ? "sin calcular" : Math.round(ballast[0] * 100) / 100.0 + " " + Math.round(ballast[1] * 100) / 100.0 + " " + Math.round(ballast[2] * 100) / 100.0)
+                + (sim == null || sim.lift == 0 ? "" : ", brazo " + Math.round(100 * (sim.momentX / sim.lift - body.getMassTracker().getCenterOfMass().x() + sim.layout.ox)) / 100.0 + " " + Math.round(100 * (sim.momentY / sim.lift - body.getMassTracker().getCenterOfMass().y() + sim.layout.oy)) / 100.0)
+                + ", masa " + Math.round(body.getMassTracker().getMass()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%";
     }
 
     public int landings() {
@@ -1129,7 +1131,10 @@ public final class Ship {
         if (bow.lengthSquared() < 0.1) return;
         bow.normalize();
         Vector3d side = up.cross(bow, new Vector3d());
-        double ahead = linear.dot(bow), slip = linear.dot(side), rx = sim.wetX - cx, ry = sim.wetY - cy, rz = sim.wetZ - cz;
+        double rx = sim.wetX - cx, ry = sim.wetY - cy, rz = sim.wetZ - cz;
+        // Velocidad en el centro de lo que esta bajo el agua: asi el freno siempre quita energia, tambien al balancearse.
+        Vector3d flow = angular.cross(rx, ry, rz, new Vector3d()).add(linear);
+        double ahead = flow.dot(bow);
 
         double wave = Math.pow(Math.abs(ahead) / Math.sqrt(9.81 * hullLength) / 0.32, 6), coast = Math.max(10, Math.min(60, 8 + 0.2 * hullLength));
         double full = SOLID_DRAG * (1 - fall) * sim.wetBlocks, easy = Math.min(full, mass / coast * (1 + wave));
@@ -1141,12 +1146,17 @@ public final class Ship {
         sim.dragTorqueY += relief * (rz * bow.x - rx * bow.z);
         sim.dragTorqueZ += relief * (rx * bow.y - ry * bow.x);
 
-        double grip = slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * Math.abs(ahead) / (0.05 * hullLength);
-        double push = -Math.max(0, Math.min(0.25, grip * dt)) * slip * mass;
+        double grip = Math.max(0, Math.min(0.25, dt * slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * Math.abs(ahead) / (0.05 * hullLength))) * mass;
+        double roll = up.cross(side, new Vector3d()).dot(angular), arm = rx * up.x + ry * up.y + rz * up.z, most = 0.02 * hullBeam * weight * dt;
+        double push = -grip * (linear.dot(side) + arm * roll);
+        if (Math.abs(arm * push) > most) {
+            // Tope para que un barco poco estable no vuelque en una curva cerrada.
+            arm = Math.signum(arm) * most / Math.abs(push);
+            push = -grip * (linear.dot(side) + arm * roll);
+        }
         if (Math.abs(push) < 1e-9) return;
         impulse.fma(push, side);
-        double arm = rx * up.x + ry * up.y + rz * up.z, most = 0.02 * hullBeam * weight * dt;
-        torque.fma(Math.max(-most, Math.min(most, arm * push)), up.cross(side, new Vector3d()));
+        torque.fma(arm * push, up.cross(side, new Vector3d()));
     }
 
     /**

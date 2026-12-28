@@ -115,6 +115,7 @@ final class PruebaChoques {
                         int now = tally(level, e.getKey());
                         check(now == e.getValue(), "no se pierde ningun bloque de " + e.getKey().getDescriptionId() + ": " + e.getValue() + " -> " + now);
                     }
+                    if (System.getProperty("hundimiento.guion").equals("solo")) return true;
                     phase = 2;
                     tick = 0;
                 }
