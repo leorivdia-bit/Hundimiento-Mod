@@ -194,7 +194,7 @@ public final class Splitting {
             drawing.clear();
             for (UUID id : host.body.getTrackingPlayers()) {
                 ServerPlayer player = players.getPlayer(id);
-                if (player != null && drawing.add(id)) PacketDistributor.sendToPlayer(player, new DrawnPayload(ticket));
+                if (player != null && drawing.add(id)) PacketDistributor.sendToPlayer(player, new DrawnPayload(ticket, host.body.getUniqueId(), guest.getUniqueId()));
             }
         }
         if (patience < 4) return false;
