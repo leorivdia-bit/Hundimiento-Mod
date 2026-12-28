@@ -29,7 +29,9 @@
   "client": [
     "BlockLightEngineMixin",
     "CameraMixin",
+    "LevelRendererMixin",
     "WaterOcclusionRendererMixin",
+    "sodium.LightDataAccessMixin",
     "sodium.ShaderChunkRendererMixin",
     "sodium.ShaderLoaderMixin"
   ],

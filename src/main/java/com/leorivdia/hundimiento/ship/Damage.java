@@ -47,7 +47,10 @@ public final class Damage {
         return switch (kind) {
             case ICEBERG -> iceberg(ship, level, alongX, side, bowLast ? last : first, bowLast ? -1 : 1, length, random);
             case TORPEDO -> {
-                BlockPos wall = flank(ship, alongX, first + (int) (length * (0.35 + 0.3 * random.nextDouble())), side, 3);
+                int at = first + (int) (length * (0.35 + 0.3 * random.nextDouble()));
+                BlockPos wall = null;
+                // A tres metros bajo el agua, o a lo que cale un barco pequeno.
+                for (double depth = 3; wall == null && depth > 0; depth--) wall = flank(ship, alongX, at, side, depth);
                 if (wall == null) yield false;
                 Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(wall.getX() + 0.5 + (alongX ? 0 : 1.2 * side), wall.getY() + 0.5, wall.getZ() + 0.5 + (alongX ? 1.2 * side : 0)));
                 level.explode(null, p.x, p.y, p.z, 5, Level.ExplosionInteraction.TNT);

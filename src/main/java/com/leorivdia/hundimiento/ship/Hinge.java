@@ -110,7 +110,7 @@ final class Hinge {
     void tick() {
         if (!one.alive() || !two.alive() || !joint.isValid()) {
             release();
-            one.unhinge(two);
+            one.unhinge(two, this);
             return;
         }
         double angle = angle(), gravity = DimensionPhysicsData.getGravity(one.level()).length();
@@ -121,7 +121,7 @@ final class Hinge {
             Hundimiento.LOG.info("Las mitades de {} se desgarran dobladas {} grados", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)));
             rip(2.2f);
             release();
-            one.unhinge(two);
+            one.unhinge(two, this);
             return;
         }
         if (--nextGroan <= 0) {
@@ -147,7 +147,13 @@ final class Hinge {
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, p.x, p.y + 1, p.z, 14, 2, 1, 2, 0.2);
     }
 
-    void release() {
+    private void release() {
         if (joint.isValid()) joint.remove();
+    }
+
+    /** El barco se descarga o desaparece: la bisagra se quita sin mas. */
+    void undo() {
+        release();
+        one.unhinge(two, this);
     }
 }

@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento.client;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.prueba.Prueba;
+import com.leorivdia.hundimiento.ship.Damage;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -25,7 +26,7 @@ import static com.leorivdia.hundimiento.client.PruebaCliente.shot;
 /** Capturas de lo mas nuevo: estela, luces y apagon de noche, restos en la superficie, pecio con vida y barco que se dobla. */
 final class PruebaVista {
     private static final int TOP = -18;
-    private static volatile Prueba.Hull ship, liner;
+    private static volatile Prueba.Hull ship, liner, torch;
     private static volatile boolean pushing;
     private static volatile int broke, stage;
     private static int since, mark;
@@ -45,17 +46,26 @@ final class PruebaVista {
                 level.setDayTime(3000);
                 Prueba.deep(level, 0, 0, 60, 200, TOP, true);
                 ship = Prueba.build(level, new BlockPos(24, TOP - 3, 6), 13, 11, 45, PruebaVista::steamer);
+                BlockState spruce = Blocks.SPRUCE_PLANKS.defaultBlockState();
+                torch = Prueba.build(level, new BlockPos(4, TOP - 1, 120), 11, 7, 24, (x, y, z) -> y == 6 && x > 3 && x < 7 && z > 8 && z < 13 ? null : Prueba.box(x, y, z, 11, 7, 24, spruce));
                 aim(level, new Vector3d(56, TOP + 16, 20), new Vector3d(30, TOP, 38));
             });
             case 130 -> {
                 pushing = true;
                 command(mc, "hundimiento panel");
+                server(level -> {
+                    Vector3d p = torch.world(5.5, 1.5, 11);
+                    Damage.strike(ShipManager.get(level, torch.body()), Damage.Kind.FUEGO, new net.minecraft.world.phys.Vec3(p.x, p.y, p.z));
+                });
             }
             case 324 -> {
                 shot(mc, "n01-estela");
                 pushing = false;
+                server(level -> aim(level, torch.world(26, 9, -8), torch.world(5, 7, 12)));
             }
+            case 378 -> shot(mc, "n01-humo-fuera");
             case 380 -> server(level -> {
+                torch.body().markRemoved();
                 level.setDayTime(18000);
                 aim(level, ship.world(6.5, 3.4, 25), ship.world(6.5, 2.6, 40));
             });
@@ -153,7 +163,7 @@ final class PruebaVista {
                 aim(level, new Vector3d(180, 14, 70), new Vector3d(125, -8, 70));
             });
             if (step == 960) server(level -> {
-                for (int k : new int[]{100, 101, 88, 89, 76, 77, 64, 65}) for (int y = 1; y < 5; y++) for (int x : new int[]{0, 14, 1, 13}) level.setBlock(liner.inPlot(x, y, k), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                for (int k : new int[]{100, 101, 88, 89, 76, 77, 64, 65, 52, 53, 41}) for (int y = 1; y < 5; y++) for (int x : new int[]{0, 14, 1, 13}) level.setBlock(liner.inPlot(x, y, k), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 Config.VELOCIDAD.set(3.0);
             });
             if (step == 970) {
@@ -179,7 +189,8 @@ final class PruebaVista {
                 for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) {
                     Ship s = ShipManager.get(level, liner.body());
                     double angle = Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(liner.body().logicalPose().orientation().dot(piece.logicalPose().orientation())))));
-                    Hundimiento.LOG.info("[prueba] bisagra: unidas {}, dobladas {} grados", s != null && s.isHinged(), Math.round(angle));
+                    Hundimiento.LOG.info("[prueba] bisagra: unidas {}, dobladas {} grados, a {} m; {}", s != null && s.isHinged(), Math.round(angle),
+                            Math.round(liner.body().logicalPose().position().distance(piece.logicalPose().position())), s == null ? "" : s.wreckState());
                 }
             });
         }

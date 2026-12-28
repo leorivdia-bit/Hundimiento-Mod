@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Reference2ByteOpenHashMap;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -35,7 +36,10 @@ import java.util.List;
 public final class Lights {
     /** Lamparas apagadas, en coordenadas de parcela. Solo se toca y se consulta desde el hilo que dibuja. */
     private static final LongOpenHashSet DARK = new LongOpenHashSet();
+    /** Copia para los hilos que montan el dibujo de los bloques: no se modifica nunca, se cambia entera. */
+    private static volatile LongOpenHashSet shown = new LongOpenHashSet();
     private static volatile boolean any;
+    private static boolean stale;
 
     private static final byte NOT = 0, ELECTRIC = 1, FLAME = 2;
     private static final Reference2ByteOpenHashMap<Block> KINDS = new Reference2ByteOpenHashMap<>();
@@ -50,9 +54,28 @@ public final class Lights {
         return any && net.minecraft.client.Minecraft.getInstance().isSameThread() && DARK.contains(pos);
     }
 
+    /** Si la lampara de ese sitio esta apagada, o la de al lado: la luz de una cara se pregunta en el hueco que tiene delante. */
+    public static boolean isOffAround(BlockPos pos) {
+        if (!any) return false;
+        LongOpenHashSet off = shown;
+        if (off.contains(pos.asLong())) return true;
+        for (Direction d : Direction.values()) if (off.contains(BlockPos.asLong(pos.getX() + d.getStepX(), pos.getY() + d.getStepY(), pos.getZ() + d.getStepZ()))) return true;
+        return false;
+    }
+
+    public static boolean isOff(long pos) {
+        return any && shown.contains(pos);
+    }
+
     static void clear() {
         DARK.clear();
-        any = false;
+        publish();
+    }
+
+    private static void publish() {
+        any = !DARK.isEmpty();
+        shown = new LongOpenHashSet(DARK);
+        stale = false;
     }
 
     private static final class Lamp {
@@ -127,11 +150,16 @@ public final class Lights {
         for (long key : mine.toLongArray()) if (!still.contains(key)) {
             mine.remove(key);
             DARK.remove(key);
+            stale = true;
         }
-        any = !DARK.isEmpty();
     }
 
     void tick(ClientLevel level, ClientSubLevel body, Vec3 ear) {
+        flicker(level, body, ear);
+        if (stale) publish();
+    }
+
+    private void flicker(ClientLevel level, ClientSubLevel body, Vec3 ear) {
         boolean watery = ship.sea > body.boundingBox().minY() || !mine.isEmpty();
         if (state == Power.LIT && !watery) return;
         age++;
@@ -193,12 +221,13 @@ public final class Lights {
             DARK.remove(key);
         }
         any = !DARK.isEmpty();
+        stale = true;
         level.getLightEngine().checkBlock(pos);
     }
 
     void close() {
         for (long key : mine) DARK.remove(key);
         mine.clear();
-        any = !DARK.isEmpty();
+        publish();
     }
 }

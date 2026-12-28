@@ -47,5 +47,5 @@ void main() {
     vec3 color = mix(vec3(0.035, 0.028, 0.022), rainbow * 0.55 + 0.12, edge * 0.55) * (0.2 + 0.8 * light);
     float sheen = pow(1.0 - abs(normalize(fromCamera).y), 3.0);
     color += light * 0.16 * sheen;
-    fragColor = linear_fog(vec4(color, tint.a * mix(0.22, 0.78, film)), fogDistance, FogStart, FogEnd, FogColor);
+    fragColor = linear_fog(vec4(color, tint.a * mix(0.20, 0.62, film)), fogDistance, FogStart, FogEnd, FogColor);
 }

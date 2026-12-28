@@ -199,8 +199,8 @@ public final class Splitting {
         ShipManager.noteSplit(host.body, guest);
         if (other != null && !host.body.isRemoved()) {
             Hinge joint = Hinge.join(host, other, hinge, anchor, center);
-            if (joint == null) Ship.twins(host, other);
-            else Ship.hinge(host, other, joint);
+            if (joint == null) Parting.begin(host, other);
+            else host.hinge(other, joint);
         }
         return true;
     }

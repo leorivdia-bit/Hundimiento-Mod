@@ -204,7 +204,7 @@ public final class Ship {
     public String wreckState() {
         double cap = sim == null ? 1 : Math.max(1, sim.layout.totalRoomCells());
         return "altura " + Math.round(body.logicalPose().position().y() * 10) / 10.0 + ", v " + Math.round(motion().y * 100) / 100.0 + ", lleno " + Math.round(100 * (sim == null ? 0 : sim.totalWater()) / cap)
-                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", enganche " + hooked + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", lastre " + (wanted == null ? "sin calcular" : Math.round(ballast[0] * 100) / 100.0 + " " + Math.round(ballast[1] * 100) / 100.0 + " " + Math.round(ballast[2] * 100) / 100.0)
+                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", enganche " + hung + "+" + partings.size() + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", lastre " + (wanted == null ? "sin calcular" : Math.round(ballast[0] * 100) / 100.0 + " " + Math.round(ballast[1] * 100) / 100.0 + " " + Math.round(ballast[2] * 100) / 100.0)
                 + (sim == null || sim.lift == 0 ? "" : ", brazo " + Math.round(100 * (sim.momentX / sim.lift - body.getMassTracker().getCenterOfMass().x() + sim.layout.ox)) / 100.0 + " " + Math.round(100 * (sim.momentY / sim.lift - body.getMassTracker().getCenterOfMass().y() + sim.layout.oy)) / 100.0)
                 + ", masa " + Math.round(body.getMassTracker().getMass()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%";
     }
@@ -225,112 +225,37 @@ public final class Ship {
         return (long) axis << 60 ^ (u & 0x3FFFFFFFL) << 30 ^ v & 0x3FFFFFFFL;
     }
 
-    // ---------------------------------------------------------------- mitades enganchadas
+    // ---------------------------------------------------------------- mitades de un barco partido
 
-    private Ship twin;
-    private long splitTime;
-    private int hooked;
-    private double joined;
+    /** Otras mitades de las que se esta separando, y bisagras de chapa que todavia lo unen a alguna. */
+    final List<Parting> partings = new ArrayList<>();
+    private final List<Hinge> hinges = new ArrayList<>();
+    private int hung;
 
-    /**
-     * Los dientes de la rotura encajan unos en otros y, al ser solidos, dejarian las dos mitades colgando la una de la otra. En un
-     * barco de verdad esa chapa se desgarra: aqui se las empuja a lo largo del casco, cada vez con mas fuerza, hasta que se sueltan.
-     */
-    static void twins(Ship a, Ship b) {
-        a.twin = b;
-        b.twin = a;
-        a.splitTime = b.splitTime = a.level.getGameTime();
-        a.hooked = b.hooked = 0;
-        a.joined = b.joined = a.body.logicalPose().position().distance(b.body.logicalPose().position());
-        a.passage = Hinge.passage(a, b);
-        a.mate = b;
-        b.mate = a;
-    }
-
-    /** La otra mitad, mientras las dos bajan. */
-    private Ship mate;
-
-    /** Cada mitad planea hacia su lado al caer, y por eso en el fondo quedan separadas y no una encima de la otra. */
-    private void drift(Pose3dc pose, double mass, double dt) {
-        if (mate == null) return;
-        if (!mate.alive() || mate.sim == null || isResting() || !anySea || level.getGameTime() - splitTime > 6000) {
-            mate = null;
-            return;
-        }
-        Vector3d gap = new Vector3d(pose.position()).sub(mate.body.logicalPose().position());
-        gap.y = 0;
-        double far = gap.length();
-        if (far < 1) return;
-        gap.div(far);
-        if (far > girth(gap) + mate.girth(gap) + 5 || motion().sub(mate.motion()).dot(gap) > 1.6) return;
-        pose.orientation().transformInverse(gap);
-        impulse.fma(0.6 * mass * dt, gap);
-    }
-
-    /** Lo que ocupa el barco hacia un lado, en horizontal. */
-    private double girth(Vector3dc way) {
-        BoundingBox3dc box = body.boundingBox();
-        return 0.5 * (Math.abs(way.x()) * (box.maxX() - box.minX()) + Math.abs(way.z()) * (box.maxZ() - box.minZ()));
-    }
-
-    /** Mientras se sueltan no chocan entre ellas: si no, una mitad se queda montada en los dientes de la otra. La lleva solo una. */
-    private dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintHandle passage;
-
-    private void part() {
-        if (passage != null && passage.isValid()) passage.remove();
-        passage = null;
-        if (twin == null) return;
-        if (twin.passage != null && twin.passage.isValid()) twin.passage.remove();
-        twin.passage = null;
-        twin = null;
-    }
-
-    /** Mientras las dos mitades siguen unidas por una bisagra de chapa; la lleva solo una de ellas. */
-    private Hinge hinge;
-
-    static void hinge(Ship a, Ship b, Hinge joint) {
-        a.hinge = joint;
-        a.hinged = b.hinged = true;
+    void hinge(Ship other, Hinge joint) {
+        hinges.add(joint);
+        hung++;
+        other.hung++;
     }
 
     /** Se ha desgarrado lo ultimo que las unia. */
-    void unhinge(Ship other) {
-        hinge = null;
-        hinged = other.hinged = false;
-        if (alive() && other.alive()) twins(this, other);
+    void unhinge(Ship other, Hinge joint) {
+        if (!hinges.remove(joint)) return;
+        hung--;
+        other.hung--;
+        Parting.begin(this, other);
         hurt();
         other.hurt();
     }
 
-    private boolean hinged;
-
     /** Si todavia sigue unido a la otra mitad. */
     public boolean isHinged() {
-        return hinged;
+        return hung > 0;
     }
 
-    private void unhook(Pose3dc pose, double mass, double dt) {
-        if (twin == null) return;
-        if (!twin.alive() || twin.body.getMassTracker() == null || twin.sim == null || !anySea || level.getGameTime() - splitTime > 1800) {
-            part();
-            return;
-        }
-        Vector3d gap = new Vector3d(pose.position()).sub(twin.body.logicalPose().position());
-        // Con unos bloques de separacion los dientes ya no se alcanzan.
-        if (gap.length() > joined + 5) {
-            part();
-            return;
-        }
-        hooked++;
-        Vector3d way = pose.orientation().transform(sim.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
-        double side = way.dot(gap);
-        // Si han quedado cruzadas, una encima de otra, se apartan en horizontal.
-        if (hooked > 300 || Math.abs(side) < 0.3 * gap.length()) way.set(gap.x, 0.25 * gap.y, gap.z).normalize();
-        else if (side < 0) way.negate();
-        double away = motion().sub(twin.motion()).dot(way), pull = Math.min(8, 1 + 0.03 * hooked);
-        if (away > 0.9 || !way.isFinite()) return;
-        pose.orientation().transformInverse(way);
-        impulse.fma(pull * Math.min(mass, twin.body.getMassTracker().getMass()) * dt, way);
+    /** Si hay agua alrededor. */
+    boolean afloat() {
+        return anySea;
     }
 
     void brokeAt(boolean alongX, int slice) {
@@ -867,7 +792,7 @@ public final class Ship {
             if (splitting.tick()) splitting = null;
         } else {
             backbone.tick();
-            if (hinge != null) hinge.tick();
+            if (!hinges.isEmpty()) for (Hinge joint : List.copyOf(hinges)) joint.tick();
             if (tickWreck(now)) return;
         }
         for (int k = 0; k < 3; k++) if (wanted != null) ballast[k] += (wanted[k] - ballast[k]) * 0.04;
@@ -1069,8 +994,7 @@ public final class Ship {
         handle.getLinearVelocity(work);
         handle.getAngularVelocity(work2);
         if (!push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), work, work2, dt)) return;
-        unhook(body.logicalPose(), mass.getMass(), dt);
-        if (twin == null) drift(body.logicalPose(), mass.getMass(), dt);
+        if (!partings.isEmpty()) partings.removeIf(p -> p.push(this, mass.getMass(), dt, impulse));
         // Despierta el cuerpo solo si el empuje ha cambiado; un barco en calma puede dormirse.
         boolean wake = sunk && still < 150 || Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
         if (wake) lastLift = sim.lift;
@@ -1733,9 +1657,9 @@ public final class Ship {
 
     /** El cuerpo ha desaparecido: si se estaba separando, la otra mitad queda libre. */
     void abandon() {
-        if (hinge != null) hinge.release();
-        hinge = null;
-        part();
+        for (Hinge joint : List.copyOf(hinges)) joint.undo();
+        for (Parting p : partings) p.end();
+        partings.clear();
         power.forget(level);
         if (splitting != null) splitting.finish();
         if (landing != null) landing.stop();

@@ -54,7 +54,7 @@ final class PruebaMaquinas {
             place(level, 2, 1, 4, "create:creative_motor", null);
             CompoundTag fuel = new CompoundTag();
             fuel.putInt("BurnTime", 200_000);
-            place(level, 8, 1, 4, "simulated:portable_engine", fuel);
+            place(level, 8, 1, 4, "simulated:red_portable_engine", fuel);
             CompoundTag endless = new CompoundTag();
             endless.putBoolean("isCreative", true);
             for (int[] b : BOILERS) {
@@ -70,7 +70,7 @@ final class PruebaMaquinas {
                 Vector3d p = e.getValue().world(e.getKey() == Damage.Kind.FUEGO ? 4.5 : -6, 2, 8);
                 check(Damage.strike(ship(level, e.getValue()), e.getKey(), new Vec3(p.x, p.y, p.z)), "se puede pedir la averia " + e.getKey());
             }
-            check(speed(level, 2, 4) != 0 && speed(level, 8, 4) != 0, "en seco andan los motores: " + speed(level, 2, 4) + " y " + speed(level, 8, 4));
+            check(Math.abs(speed(level, 2, 4)) > 1 && Math.abs(speed(level, 8, 4)) > 1, "en seco andan los motores: " + speed(level, 2, 4) + " y " + speed(level, 8, 4));
             check(heat(level) == BOILERS.length, "y calientan las calderas: " + heat(level));
             for (int x = 4; x < 7; x++) for (int z = 2; z < 19; z += 2) level.setBlock(engines.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), 3);
         }

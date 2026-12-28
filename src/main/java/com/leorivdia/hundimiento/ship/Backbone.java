@@ -98,6 +98,7 @@ public final class Backbone {
 
     /** Parte el barco por el centro sin esperar a que ceda. */
     public void force() {
+        if (cut || ship.isSplitting()) return;
         SolidBricks s = ship.sim().layout.solids;
         boolean x = ship.sim().alongX;
         start(x ? (s.minX + s.maxX) / 2 : (s.minZ + s.maxZ) / 2, x, true);

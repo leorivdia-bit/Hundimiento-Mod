@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
@@ -19,7 +20,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -141,9 +144,24 @@ public final class Power {
             level.playSound(null, p.x, p.y, p.z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1.4f, 0.5f);
             if (level.getGameTime() < e.getValue()) continue;
             it.remove();
-            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 160, 2, 2, 2, 0.5);
-            Blasts.inside(level, ship, p, Math.min(5, 1.7 + 0.35 * Math.cbrt(b.volume())));
+            burst(level, ship, b, p);
         }
+    }
+
+    /** El deposito se abre y sus planchas salen despedidas; lo de alrededor se agrieta o cae. */
+    private static void burst(ServerLevel level, Ship ship, Machines.Boiler b, Vector3d p) {
+        Hundimiento.LOG.info("Una caldera de {} bloques revienta a bordo de {}", b.volume(), ship.body.getUniqueId());
+        level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 160, 2, 2, 2, 0.5);
+        List<BlockPos> emptied = new ArrayList<>();
+        for (BlockPos at : BlockPos.betweenClosed(b.corner(), b.corner().offset(b.width() - 1, b.height() - 1, b.width() - 1))) {
+            // En una caldera enorme revienta una parte y el resto se queda en su sitio, rajado.
+            if (!Machines.isTank(level, at) || b.volume() > 40 && level.random.nextInt(b.volume()) > 40) continue;
+            Vector3d out = ship.body.logicalPose().transformPosition(new Vector3d(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5)).sub(p);
+            out.add(level.random.nextDouble() - 0.5, 0.4 + 0.5 * level.random.nextDouble(), level.random.nextDouble() - 0.5).normalize().mul(4 + 5 * level.random.nextDouble());
+            emptied.addAll(Breaker.tear(ship, at.immutable(), 1, out, level.random));
+        }
+        Breaker.dropLoose(ship, emptied, new Vector3d(), level.random);
+        Blasts.inside(level, ship, p, Math.min(5, 1.7 + 0.35 * Math.cbrt(b.volume())));
     }
 
     private void toggle(ServerLevel level, Ship ship, BlockPos pos, byte kind, boolean off) {
