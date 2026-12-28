@@ -40,7 +40,11 @@ public final class Prueba {
 
     public static void start() {
         if (System.getProperty("hundimiento.prueba").equals("servidor")) {
+            NeoForge.EVENT_BUS.addListener((dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent e) -> nativeStart = System.nanoTime());
+            NeoForge.EVENT_BUS.addListener((dev.ryanhcode.sable.neoforge.event.ForgeSablePostPhysicsTickEvent e) -> nativeSum += System.nanoTime() - nativeStart);
             NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
+                native_ += (nativeSum / 1e6 - native_) * 0.15;
+                nativeSum = 0;
                 try {
                     run(e.getServer());
                 } catch (Throwable t) {
@@ -121,6 +125,9 @@ public final class Prueba {
     private static Hull a, b, c, d, big;
     private static double before, trimMax, start, saved;
     private static Pig pig;
+    private static Vector3d home;
+    private static long nativeStart, nativeSum;
+    private static double native_;
     private static long timer;
 
     private static void run(MinecraftServer server) {
@@ -253,6 +260,18 @@ public final class Prueba {
                 tick = 40;
             }
             case 7 -> {
+                if (tick == 200) {
+                    log("motor de fisicas de Sable: " + num(native_) + " ms por tick en el agua");
+                    Vector3d p = new Vector3d(big.body.logicalPose().position());
+                    home = new Vector3d(p);
+                    dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem.require(level).getPipeline().teleport(big.body, p.add(0, 120, 0), new org.joml.Quaterniond());
+                }
+                if (tick == 235) {
+                    log("motor de fisicas de Sable: " + num(native_) + " ms por tick en el aire, a " + num(big.body.logicalPose().position().y));
+                    dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem.require(level).getPipeline().teleport(big.body, home, new org.joml.Quaterniond());
+                    dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle h = dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(big.body);
+                    h.addLinearAndAngularVelocity(h.getLinearVelocity(new Vector3d()).negate(), new Vector3d());
+                }
                 if (tick == 240) {
                     int mid = size[2] / 2;
                     log("tick medio a flote: " + num(server.getAverageTickTimeNanos() / 1e6) + " ms; propio: " + num(ShipManager.averageMillis()) + " ms");

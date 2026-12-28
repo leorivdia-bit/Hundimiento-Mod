@@ -250,9 +250,13 @@ public final class WaterRenderer {
         for (WaterPayload.Jet jet : ship.jets) {
             JetPath path = JetPath.trace(ship, pose, jet);
             if (path == null || path.start.distanceSquared(camera.x, camera.y, camera.z) > 96 * 96) continue;
-            int light = body.scaleLightColor(LevelRenderer.getLightColor(Minecraft.getInstance().level,
-                    BlockPos.containing(l.ox + path.localX, l.oy + path.localY, l.oz + path.localZ)));
-            light = Math.max(light & 0xFFFF, LightTexture.pack(3, 0)) | light & 0xFFFF0000;
+            // La luz se toma de la zona mas clara del recorrido: el hueco recien abierto puede no tenerla todavia.
+            int light = LightTexture.pack(3, 0);
+            for (int k = 0; k < path.points; k += 4) {
+                pose.transformPositionInverse(path.at[k], TMP);
+                int here = body.scaleLightColor(LevelRenderer.getLightColor(Minecraft.getInstance().level, BlockPos.containing(TMP.x, TMP.y, TMP.z)));
+                light = Math.max(light & 0xFFFF, here & 0xFFFF) | Math.max(light >>> 16, here >>> 16) << 16;
+            }
             double along = 0;
             float width = (float) Math.max(0.15, path.halfWidth), height = (float) Math.max(0.1, path.halfHeight);
             float[] prev = null;
