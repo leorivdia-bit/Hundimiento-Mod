@@ -2,7 +2,7 @@ name: Compilar mod
 
 on:
   push:
-    branches: [main]
+    branches: [main, final]
   workflow_dispatch:
 
 permissions:
