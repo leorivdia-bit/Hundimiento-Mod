@@ -598,7 +598,8 @@ public final class Ship {
         double water = sim.totalWater();
         if (locked ? !anySea && water > 0 : anySea || water > 0) {
             sim.dischargeCoefficient = Config.CAUDAL.get();
-            sim.airLeakTime = Config.FUGA_DE_AIRE.get();
+            // Un casco partido tiene las costuras abiertas por todas partes: el aire atrapado se le escapa mucho antes.
+            sim.airLeakTime = Config.FUGA_DE_AIRE.get() * (piece ? 0.2 : 1);
             sim.step(Config.VELOCIDAD.get() / 20);
             if (splitting == null) updateFloodWeight();
         } else {
@@ -958,6 +959,14 @@ public final class Ship {
             if (isWall(next) || roomAt(next) != 0) return true;
         }
         return false;
+    }
+
+    /** Bloque del casco que ocupa un punto del mundo, o null. */
+    @org.jetbrains.annotations.Nullable BlockPos blockAt(Vector3dc p) {
+        if (grid == null || !body.boundingBox().contains(p.x(), p.y(), p.z())) return null;
+        body.logicalPose().transformPositionInverse(work.set(p));
+        int i = grid.indexOfBlock((int) Math.floor(work.x), (int) Math.floor(work.y), (int) Math.floor(work.z));
+        return i < 0 || grid.solid[i] == 0 ? null : BlockPos.containing(work.x, work.y, work.z);
     }
 
     /** Si un bloque del mundo se meteria dentro de la chapa. */

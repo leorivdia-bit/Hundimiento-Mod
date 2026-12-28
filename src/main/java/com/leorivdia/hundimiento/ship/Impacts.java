@@ -4,6 +4,7 @@ import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.wreck.Toughness;
+import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
@@ -112,7 +113,7 @@ public final class Impacts {
         if (ship.flooding() ? speed < 0.2 || ship.landings() > 0 && speed < 0.7 : speed < 1 || ship.lost < 15) return;
         ship.nextProbe = now + (ship.flooding() ? 4 : 2);
         way.div(speed);
-        Vector3d local = pose.orientation().transformInverse(new Vector3d(way)), p = new Vector3d(), v = new Vector3d();
+        Vector3d local = pose.orientation().transformInverse(new Vector3d(way)), p = new Vector3d(), v = new Vector3d(), u = new Vector3d();
         int layer = g.nx * g.nz;
         Direction face = Direction.getNearest(local.x, local.y, local.z);
         int ahead = face.getStepX() + face.getStepY() * layer + face.getStepZ() * g.nx, surface = 0;
@@ -120,17 +121,35 @@ public final class Impacts {
         int step = 1 + surface / LOOKUPS, seen = 0;
         Vector3d inward = new Vector3d(-face.getStepX(), -face.getStepY(), -face.getStepZ()), out = pose.orientation().transform(new Vector3d(inward)).negate();
         List<Contact> found = new ArrayList<>();
+        List<Ship> near = new ArrayList<>();
+        for (Ship other : ShipManager.ships(level)) if (other != ship && !other.isLocked() && !other.family().equals(ship.family()) && touching(other.body.boundingBox(), ship.body.boundingBox())) near.add(other);
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         for (int i = 0; i < g.solid.length && found.size() < MAX_CONTACTS; i++) {
             if (!front(g, i, ahead) || seen++ % step != 0) continue;
             int x = g.ox + i % layer % g.nx, y = g.oy + i / layer, z = g.oz + i % layer / g.nx;
             pose.transformPosition(p.set(x + 0.5, y + 0.5, z + 0.5)).fma(0.95, way);
             at.set((int) Math.floor(p.x), (int) Math.floor(p.y), (int) Math.floor(p.z));
-            if (!solid(level, at)) continue;
+            if (!solid(level, at)) {
+                // Contra otro barco: la velocidad que cuenta es la de uno respecto al otro.
+                for (Ship other : near) {
+                    BlockPos hit = other.blockAt(p);
+                    if (hit == null) continue;
+                    double closing = Math.max(0, ship.speedBefore(p, v).sub(other.speedBefore(p, u)).dot(out)), weight = Math.max(closing, 0.25 * v.length());
+                    if (closing < 0.6) break;
+                    Vector3d theirs = other.body.logicalPose().orientation().transformInverse(new Vector3d(out));
+                    found.add(new Contact(ship, other, new BlockPos(x, y, z), hit, new Vector3d(inward), theirs, new Vector3d(p), weight * weight));
+                    break;
+                }
+                continue;
+            }
             double closing = Math.max(0, ship.speedBefore(p, v).dot(out)), weight = Math.max(closing, 0.25 * v.length());
             found.add(new Contact(ship, null, new BlockPos(x, y, z), at.immutable(), new Vector3d(inward), new Vector3d(out), new Vector3d(p), weight * weight));
         }
         list.addAll(found);
+    }
+
+    private static boolean touching(BoundingBox3dc a, BoundingBox3dc b) {
+        return a.minX() < b.maxX() + 1 && b.minX() < a.maxX() + 1 && a.minY() < b.maxY() + 1 && b.minY() < a.maxY() + 1 && a.minZ() < b.maxZ() + 1 && b.minZ() < a.maxZ() + 1;
     }
 
     /** Bloque del casco que da al lado hacia el que se mueve. */
