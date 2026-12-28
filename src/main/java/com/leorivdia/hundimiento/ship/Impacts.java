@@ -84,9 +84,17 @@ public final class Impacts {
             if (a == null) rel.negate();
             double closing = rel.dot(out), total = rel.length();
             boolean heavy = a != null && b == null && a.flooding() || b != null && a == null && b.flooding();
-            if (closing < (heavy ? 0.15 : 0.6) && total < 2.5) continue;
+            Ship one = a != null ? a : b;
+            if (b == null || a == null) one.seen++;
+            if (closing < (heavy ? 0.15 : 0.6) && total < 2.5) {
+                one.slow++;
+                continue;
+            }
             BlockPos cellA = cell(level, a, pointA, normalA), cellB = cell(level, b, pointB, normalB);
-            if (cellA == null || cellB == null) continue;
+            if (cellA == null || cellB == null) {
+                one.noCell++;
+                continue;
+            }
             double weight = Math.max(Math.max(0, closing), 0.25 * total);
             list.add(new Contact(a, b, cellA, cellB, normalA.negate(), normalB.negate(), world, weight * weight));
         }
@@ -220,6 +228,7 @@ public final class Impacts {
                     continue;
                 }
             }
+            if (only != null) only.sideways++;
             if (c.a != null && c.a.sunk() || c.b != null && c.b.sunk()) continue;
             rest.add(c);
         }

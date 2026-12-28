@@ -188,10 +188,13 @@ public final class Ship {
     }
 
     /** Resumen para las pruebas. */
+    String why = "nada";
+    int seen, slow, noCell, sideways;
+
     public String wreckState() {
         double cap = sim == null ? 1 : Math.max(1, sim.layout.totalRoomCells());
         return "altura " + Math.round(body.logicalPose().position().y() * 10) / 10.0 + ", v " + Math.round(motion().y * 100) / 100.0 + ", lleno " + Math.round(100 * (sim == null ? 0 : sim.totalWater()) / cap)
-                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece;
+                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", contactos " + seen + "/" + slow + "/" + noCell + "/" + sideways + " " + why + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%, agua oculta " + isSplitting() + ", perdida " + Math.round(lost);
     }
 
     public int landings() {
@@ -239,6 +242,7 @@ public final class Ship {
     /** El casco toca fondo. Devuelve true si el golpe queda atendido y no hay que romper nada mas. */
     boolean touchdown(Vector3dc point, double energy) {
         long now = level.getGameTime();
+        why = landing != null ? "ya" : now < nextLanding ? "pronto" : grid == null ? "sin rejilla" : scan != null ? "leyendo" : splitting != null ? "separando" : "v " + energy;
         if (landing != null || now < nextLanding || grid == null || scan != null || splitting != null || Config.DEFORMACION.get() <= 0) return true;
         Vector3d v = speedBefore(point, new Vector3d());
         double speed = Math.max(-v.y, 0.4 * v.length());
@@ -247,7 +251,10 @@ public final class Ship {
         if (landings == 0 && speed > 0.2) speed = Math.max(speed, 1.6);
         if (speed < 0.7 || landings >= 6) return true;
         landing = Landing.plan(this, v, speed, energy);
-        if (landing == null) return true;
+        if (landing == null) {
+            why = "sin plan " + speed;
+            return true;
+        }
         landings++;
         hurt();
         return true;
