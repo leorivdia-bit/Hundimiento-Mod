@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento.mixin;
 import com.leorivdia.hundimiento.ship.Splitting;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.heat.SubLevelHeatMapManager;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
@@ -20,6 +21,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.List;
+import java.util.function.Consumer;
 
 @Mixin(value = SubLevelHeatMapManager.class, remap = false)
 public abstract class SubLevelHeatMapManagerMixin {
@@ -70,7 +74,23 @@ public abstract class SubLevelHeatMapManagerMixin {
             splitIndexMap.add(part);
             for (long key : left) subLevelSplits.put(key, part);
         }
-        solidCount = subLevelSplits.size();
+        solidCount = hundimiento$all = subLevelSplits.size();
+    }
+
+    @Unique
+    private int hundimiento$all;
+
+    /**
+     * Para empezar de nuevo por el trozo grande, Sable vuelve a poner sus bloques uno a uno mirando los dieciocho vecinos de cada cual: en un
+     * barco enorme el juego se para un buen rato. Basta con el primero; al resto llega solo el relleno, poco a poco.
+     */
+    @WrapOperation(method = "rebuildHeatmapFrom", at = @At(value = "INVOKE", target = "Ljava/util/List;forEach(Ljava/util/function/Consumer;)V", ordinal = 1))
+    private void hundimiento$startFromOne(List<BlockPos> blocks, Consumer<BlockPos> add, Operation<Void> original) {
+        if (blocks.isEmpty()) return;
+        add.accept(blocks.getFirst());
+        // Lo que se va a separar todavia cuenta: al sacarlo, Sable lo ira restando.
+        solidCount = Math.max(blocks.size(), hundimiento$all);
+        hundimiento$all = 0;
     }
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)

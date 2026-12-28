@@ -455,7 +455,11 @@ public final class Prueba {
                     timer = 0;
                     perfil = new Perfil(Thread.currentThread());
                 }
-                if (tick > 2240 && tick < 2400) timer = Math.max(timer, server.getTickTimesNanos()[server.getTickCount() % 100]);
+                if (tick > 2240 && tick < 2400) {
+                    long last = server.getTickTimesNanos()[(server.getTickCount() + 99) % 100];
+                    timer = Math.max(timer, last);
+                    if (last > 60_000_000) log("tick " + (tick - 2241) + " tras la rotura: " + last / 1_000_000 + " ms, " + (ShipManager.SPLITS.isEmpty() ? "separandose" : "ya separado"));
+                }
                 // En los mas grandes la separacion dura mas: se espera a que termine.
                 if (tick == 2399 && ShipManager.SPLITS.isEmpty() && waited++ < 2000) tick--;
                 if (tick == 2400) {
