@@ -112,7 +112,11 @@ public final class ShipManager {
         });
         inheritance = null;
         crumb = false;
-        for (ServerSubLevel body : CRUMBS) if (!body.isRemoved() && body.getLevel() == level) Breaker.crumble(level, body, level.random);
+        for (ServerSubLevel body : CRUMBS) {
+            if (body.isRemoved() || body.getLevel() != level) continue;
+            Breaker.crumble(level, body, level.random);
+            crumbled = true;
+        }
         CRUMBS.removeIf(body -> body.isRemoved() || body.getLevel() == level);
         for (Ship ship : map.values()) ship.moving = ship.isSplitting();
         map.values().removeIf(ship -> ship.body.isRemoved() || container.getSubLevel(ship.body.getUniqueId()) != ship.body);
@@ -121,7 +125,14 @@ public final class ShipManager {
             if (!body.isRemoved() && !Splitting.GUESTS.contains(body)) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);
         }
         Impacts.process(level);
-        for (Ship ship : map.values()) ship.forgetLoss();
+        boolean gone = false;
+        for (Ship ship : map.values()) {
+            ship.forgetLoss();
+            gone |= ship.body.isRemoved();
+        }
+        // Si se guarda la partida con cuerpos deshechos pendientes de retirar, Sable falla y el mundo se queda sin guardar.
+        if (gone || crumbled) container.processSubLevelRemovals();
+        crumbled = false;
         spent += System.nanoTime() - begin;
         if (level.dimension() == Level.OVERWORLD) {
             average += (spent / 1e6 - average) * 0.05;
@@ -174,7 +185,7 @@ public final class ShipManager {
 
     /** Trocitos que se acaban de separar de un barco danado y que pasan a ser escombros. */
     private static final List<ServerSubLevel> CRUMBS = new ArrayList<>();
-    private static boolean crumb;
+    private static boolean crumb, crumbled;
 
     static void leave(CompoundTag tag) {
         inheritance = tag;

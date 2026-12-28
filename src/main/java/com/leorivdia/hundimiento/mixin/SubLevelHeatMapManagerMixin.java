@@ -1,6 +1,8 @@
 package com.leorivdia.hundimiento.mixin;
 
 import com.leorivdia.hundimiento.ship.Splitting;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.heat.SubLevelHeatMapManager;
 import org.spongepowered.asm.mixin.Final;
@@ -18,6 +20,17 @@ public abstract class SubLevelHeatMapManagerMixin {
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void hundimiento$waitForSplit(CallbackInfo ci) {
-        if (Splitting.involves(subLevel)) ci.cancel();
+        // Un cuerpo ya deshecho puede tener separaciones pendientes; intentarlas cierra la partida con un error.
+        if (subLevel.isRemoved() || Splitting.involves(subLevel)) ci.cancel();
+    }
+
+    /** Si el cuerpo desaparece a mitad de una separacion, se deja estar en lugar de cerrar la partida. */
+    @WrapMethod(method = "split")
+    private void hundimiento$splitSafely(Operation<Void> original) {
+        try {
+            original.call();
+        } catch (RuntimeException e) {
+            if (!subLevel.isRemoved()) throw e;
+        }
     }
 }

@@ -36,6 +36,7 @@ final class PruebaCliente {
     }
 
     static void start() {
+        Prueba.watch();
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> run(Minecraft.getInstance()));
     }
 

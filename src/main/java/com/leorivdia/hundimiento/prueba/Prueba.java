@@ -44,9 +44,13 @@ public final class Prueba {
     private Prueba() {
     }
 
-    public static void start() {
+    public static void watch() {
         Vigia.start();
+    }
+
+    public static void start() {
         if (System.getProperty("hundimiento.prueba").equals("servidor")) {
+            watch();
             NeoForge.EVENT_BUS.addListener((dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent e) -> nativeStart = System.nanoTime());
             NeoForge.EVENT_BUS.addListener((dev.ryanhcode.sable.neoforge.event.ForgeSablePostPhysicsTickEvent e) -> nativeSum += System.nanoTime() - nativeStart);
             NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
