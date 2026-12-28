@@ -495,7 +495,8 @@ final class Landing {
         }
     }
 
-    private BlockState last = Blocks.SAND.defaultBlockState();
+    /** Con que se completa el monton cuando se acaba lo que ha sacado el casco: solo tierra, nunca restos del barco. */
+    private @Nullable BlockState soil;
 
     private void pile(Heap h) {
         int top = ground(level, h.x, h.z, h.from, h.from - 40);
@@ -505,8 +506,8 @@ final class Landing {
             at.set(h.x, top + k, h.z);
             if (!level.getBlockState(at).canBeReplaced() && !level.getBlockState(at).getCollisionShape(level, at).isEmpty()) return;
             if (ship.overlaps(h.x + 0.5, top + k + 0.5, h.z + 0.5)) return;
-            if (!spoil.isEmpty()) last = spoil.poll();
-            level.setBlock(at, last, SOFT);
+            if (soil == null) soil = spoil.stream().filter(Toughness::isSoil).findFirst().orElse(Blocks.GRAVEL.defaultBlockState());
+            level.setBlock(at, spoil.isEmpty() ? soil : spoil.poll(), SOFT);
         }
     }
 

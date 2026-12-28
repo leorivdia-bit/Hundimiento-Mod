@@ -113,8 +113,9 @@ public final class Girder {
             boolean hogging = moment[i] < 0;
             double wave = load.waves * Math.min(1, Math.min(t / 0.4, (1 - t) / 0.35));
             double inertia = inertia(a, i, Y, YY);
-            // En el borde de una rotura la tension se concentra, como en las esquinas de las escotillas de los Liberty.
-            double notch = 1 + 0.5 * Math.max(0, 1 - inertia / Math.max(typical, 1e-9));
+            // En el borde de una rotura la tension se concentra, como en las esquinas de las escotillas de los Liberty, y lo poco que queda
+            // de una seccion casi cortada se dobla y se rasga enseguida.
+            double lost = Math.max(0, 1 - inertia / Math.max(typical, 1e-9)), notch = 1 + 0.4 * lost + 1.2 * lost * lost * lost;
             double ratio = (Math.abs(moment[i]) * load.upright + wave) * notch / Math.max(inertia / reach(a, i, Y, YY), 1);
             if (lateral != null) ratio += Math.abs(lateral[i]) * notch / Math.max(inertia(a, i, C, CC) / reach(a, i, C, CC), 1);
             if (ratio > worst) {

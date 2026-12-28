@@ -59,9 +59,11 @@ final class PruebaNovedades {
                 if (j == 1 && k == 5 && i == 2) return Blocks.SEA_LANTERN.defaultBlockState();
                 return box(i, j, k, 9, 8, 27, planks);
             });
+            PruebaMaquinas.tick(level, tick);
             server.tickRateManager().requestGameToSprint(1500);
             return false;
         }
+        if (tick < 700) PruebaMaquinas.tick(level, tick);
         if (tick < 60) return false;
         var physics = SubLevelPhysicsSystem.require(level);
         if (tick > 690 && tick < 700) return false;
