@@ -6,11 +6,13 @@
   "plugin": "com.leorivdia.hundimiento.mixin.Plugin",
   "mixins": [
     "EntityMixin",
-    "create.OpenEndedPipeMixin",
     "LevelChunkMixin",
+    "PlotChunkHolderMixin",
     "RapierPhysicsPipelineMixin",
+    "SubLevelHeatMapManagerMixin",
     "VoxelColliderBakeryMixin",
-    "WaterOcclusionContainerMixin"
+    "WaterOcclusionContainerMixin",
+    "create.OpenEndedPipeMixin"
   ],
   "client": [
     "CameraMixin",

@@ -1,0 +1,234 @@
+package com.leorivdia.hundimiento.ship;
+
+import com.leorivdia.hundimiento.Hundimiento;
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
+import dev.ryanhcode.sable.api.physics.mass.MassData;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Rotation;
+import org.joml.Matrix3d;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Un barco que se esta separando en dos cuerpos. Mover medio barco enorme de golpe congelaria el juego varios segundos, asi que
+ * los bloques pasan al cuerpo nuevo poco a poco; hasta que no termina, y hasta tener estudiadas las dos mitades, ambas se
+ * mueven como si siguieran siendo una sola pieza.
+ */
+public final class Splitting {
+    /** Tiempo por tick para mover bloques: corto en barcos normales, mas largo en los enormes para que no se eternice. */
+    private static final long SHORT = 12_000_000, LONG = 26_000_000;
+    private static final int BATCH = 96;
+
+    /** Cuerpos nuevos que aun no son barcos por su cuenta. */
+    static final Set<ServerSubLevel> GUESTS = new HashSet<>();
+    private static final Set<ServerSubLevel> INVOLVED = new HashSet<>();
+
+    private static boolean batching;
+    private static final Set<Shrinkable> TOUCHED = new HashSet<>();
+
+    /** Trozo de parcela cuya caja hay que volver a medir. */
+    public interface Shrinkable {
+        void hundimiento$measure();
+    }
+
+    /** Al quitar muchos bloques seguidos, Sable mide la caja del trozo una y otra vez; aqui se mide una sola vez al final. */
+    public static boolean postpone(Shrinkable chunk) {
+        if (!batching) return false;
+        TOUCHED.add(chunk);
+        return true;
+    }
+
+    /** Mientras se reparten los bloques, Sable no debe buscar trozos sueltos: los encontraria a medias. */
+    public static boolean involves(ServerSubLevel body) {
+        return !INVOLVED.isEmpty() && INVOLVED.contains(body);
+    }
+
+    static void clear() {
+        GUESTS.clear();
+        INVOLVED.clear();
+        TOUCHED.clear();
+        batching = false;
+    }
+
+    private final Ship host;
+    private final ServerLevel level;
+    private final ServerSubLevel guest;
+    private final List<BlockPos> moved;
+    private final BlockPos anchor, center;
+    private final Ship.Side side;
+    private final CompoundTag wounds;
+    private final SubLevelAssemblyHelper.AssemblyTransform transform;
+    private final long begin = System.nanoTime();
+    private int cursor, wait;
+    private long spent;
+
+    // El barco entero como un solo solido, con la masa que tenia antes de empezar.
+    private final double mass;
+    private final Vector3d com, velocity = new Vector3d(), spin = new Vector3d();
+    private final Matrix3d inertia, inverse;
+    private final Vector3d hostSet = new Vector3d(), hostSpin = new Vector3d();
+    private boolean set;
+    private final Vector3d a = new Vector3d(), b = new Vector3d(), c = new Vector3d(), origin = new Vector3d();
+
+    Splitting(Ship host, List<BlockPos> moved, Ship.Side side) {
+        this.host = host;
+        this.level = host.level();
+        this.moved = moved;
+        this.side = side;
+        anchor = moved.getFirst();
+        MassData data = host.body.getMassTracker();
+        mass = data.getMass();
+        com = new Vector3d(data.getCenterOfMass());
+        inertia = new Matrix3d(data.getInertiaTensor());
+        inverse = inertia.invert(new Matrix3d());
+        RigidBodyHandle handle = SubLevelPhysicsSystem.require(level).getPhysicsHandle(host.body);
+        handle.getLinearVelocity(velocity);
+        handle.getAngularVelocity(spin);
+        wounds = host.woundsOf(side, anchor);
+        host.moving = true;
+        INVOLVED.add(host.body);
+        BoundingBox3i bounds = BoundingBox3i.from(moved);
+        bounds.expand(1, 1, 1);
+        cursor = Math.min(BATCH, moved.size());
+        guest = SubLevelAssemblyHelper.assembleBlocks(level, anchor, List.copyOf(moved.subList(0, cursor)), bounds);
+        GUESTS.add(guest);
+        INVOLVED.add(guest);
+        center = guest.getPlot().getCenterBlock();
+        transform = new SubLevelAssemblyHelper.AssemblyTransform(anchor, center, 0, Rotation.NONE, level);
+    }
+
+    /** Devuelve true cuando las dos mitades ya son barcos independientes. */
+    boolean tick() {
+        if (host.body.isRemoved() || guest.isRemoved()) {
+            finish();
+            return true;
+        }
+        if (cursor < moved.size()) {
+            move();
+            if (cursor < moved.size()) return false;
+            // Ya esta todo en su sitio: la mitad nueva recibe su agua, sus danos y su hueco, y las dos se estudian.
+            guest.setUserDataTag(host.halve(side, anchor, wounds));
+            GUESTS.remove(guest);
+            host.study();
+            return false;
+        }
+        Ship other = ShipManager.get(level, guest);
+        if ((other == null || other.sim() == null || !host.studied()) && ++wait < 600) return false;
+        finish();
+        Hundimiento.LOG.info("Barco partido en dos: {} bloques trasladados en {} ms de trabajo, {} s en total", moved.size(), spent / 1_000_000,
+                (System.nanoTime() - begin) / 1_000_000_000);
+        ShipManager.noteSplit(host.body, guest);
+        return true;
+    }
+
+    private void move() {
+        long start = System.nanoTime(), budget = moved.size() > 30_000 ? LONG : SHORT;
+        boolean before = SubLevelPhysicsSystem.IN_PHYSICS_STEP;
+        batching = true;
+        // Con esta marca Sable no recalcula la masa a cada bloque; se hace una vez al final.
+        SubLevelPhysicsSystem.IN_PHYSICS_STEP = true;
+        try {
+            do {
+                int end = Math.min(moved.size(), cursor + BATCH);
+                SubLevelAssemblyHelper.moveBlocks(level, transform, moved.subList(cursor, end));
+                cursor = end;
+            } while (cursor < moved.size() && System.nanoTime() - start < budget);
+        } finally {
+            SubLevelPhysicsSystem.IN_PHYSICS_STEP = before;
+            batching = false;
+            for (Shrinkable chunk : TOUCHED) chunk.hundimiento$measure();
+            TOUCHED.clear();
+        }
+        SubLevelPhysicsSystem system = SubLevelPhysicsSystem.require(level);
+        for (ServerSubLevel body : List.of(host.body, guest)) {
+            if (body.isRemoved()) continue;
+            body.getPlot().updateBoundingBox();
+            body.updateMergedMassData(1);
+            system.getPipeline().onStatsChanged(body);
+        }
+        spent += System.nanoTime() - start;
+    }
+
+    private void finish() {
+        INVOLVED.remove(host.body);
+        INVOLVED.remove(guest);
+        GUESTS.remove(guest);
+        host.moving = false;
+        if (!host.body.isRemoved()) host.adopt();
+    }
+
+    double lowest() {
+        return guest.boundingBox().minY();
+    }
+
+    double highest() {
+        return guest.boundingBox().maxY();
+    }
+
+    // ---------------------------------------------------------------- fisicas
+
+    /** Mueve las dos mitades como un solo cuerpo. */
+    void physics(SubLevelPhysicsSystem system, double dt, boolean frozen) {
+        if (host.body.isRemoved() || guest.isRemoved()) return;
+        RigidBodyHandle one = system.getPhysicsHandle(host.body), two = system.getPhysicsHandle(guest);
+        Pose3dc pose = host.body.logicalPose();
+        Vector3dc gravity = DimensionPhysicsData.getGravity(level);
+        pose.transformPosition(origin.set(com));
+        if (frozen) {
+            velocity.zero();
+            spin.zero();
+        } else {
+            // Si algo ha frenado al cuerpo, por ejemplo el fondo, se respeta.
+            if (set) {
+                one.getLinearVelocity(a);
+                one.getAngularVelocity(b);
+                if (a.distance(hostSet) > 0.05 + 0.02 * hostSet.length() || b.distance(hostSpin) > 0.03) {
+                    spin.set(b);
+                    velocity.set(a).sub(spin.cross(c.set(pose.position()).sub(origin), b));
+                }
+            }
+            if (host.push(mass, inertia, com, velocity, spin, dt)) {
+                pose.orientation().transform(a.set(host.impulse()));
+                velocity.fma(1 / mass, a);
+                inverse.transform(a.set(host.torque()));
+                pose.orientation().transform(a);
+                spin.add(a);
+            }
+            velocity.fma(dt, gravity);
+        }
+        drive(one, pose.position(), gravity, dt);
+        hostSet.set(velocityAt(pose.position(), new Vector3d()));
+        hostSpin.set(spin);
+        set = !frozen;
+        // La mitad nueva se coloca exactamente donde le toca y recibe la velocidad de ese punto.
+        Vector3dc middle = guest.getMassTracker().getCenterOfMass();
+        if (middle == null) return;
+        a.set(middle).sub(center.getX(), center.getY(), center.getZ()).add(anchor.getX(), anchor.getY(), anchor.getZ());
+        pose.transformPosition(a);
+        if (a.distanceSquared(guest.logicalPose().position()) > 1e-6) system.getPipeline().teleport(guest, new Vector3d(a), pose.orientation());
+        drive(two, new Vector3d(a), gravity, dt);
+    }
+
+    private Vector3d velocityAt(Vector3dc point, Vector3d out) {
+        return spin.cross(point.sub(origin, out), out).add(velocity);
+    }
+
+    /** Fija la velocidad de un cuerpo contando con que el motor le sumara la gravedad en este paso. */
+    private void drive(RigidBodyHandle handle, Vector3dc point, Vector3dc gravity, double dt) {
+        Vector3d v = velocityAt(point, new Vector3d()).fma(-dt, gravity).sub(handle.getLinearVelocity(b));
+        Vector3d w = new Vector3d(spin).sub(handle.getAngularVelocity(b));
+        if (v.isFinite() && w.isFinite()) handle.addLinearAndAngularVelocity(v, w);
+    }
+}

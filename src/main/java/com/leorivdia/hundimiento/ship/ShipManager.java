@@ -109,11 +109,11 @@ public final class ShipManager {
             return new HashMap<>();
         });
         inheritance = null;
-        for (Ship ship : map.values()) ship.moving = false;
+        for (Ship ship : map.values()) ship.moving = ship.isSplitting();
         map.values().removeIf(ship -> ship.body.isRemoved() || container.getSubLevel(ship.body.getUniqueId()) != ship.body);
         long now = level.getGameTime();
         for (ServerSubLevel body : List.copyOf(container.getAllSubLevels())) {
-            if (!body.isRemoved()) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);
+            if (!body.isRemoved() && !Splitting.GUESTS.contains(body)) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);
         }
         Impacts.process(level);
         for (Ship ship : map.values()) ship.forgetLoss();
@@ -135,6 +135,7 @@ public final class ShipManager {
     public static void onServerStopped(ServerStoppedEvent event) {
         SHIPS.clear();
         Impacts.clear();
+        Splitting.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {

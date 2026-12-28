@@ -134,6 +134,11 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
         if (level().isClientSide) turnClient(resting);
         noPhysics = ghost > 0;
         if (ghost > 0) ghost--;
+        // Quieto y apoyado no hace falta volver a calcular choques en cada tick.
+        if (!level().isClientSide && resting && rest > 3 && tickCount % 4 != getId() % 4) {
+            rest++;
+            return;
+        }
         Vec3 v = getDeltaMovement();
         double wet = 0;
         if (isInWater()) {

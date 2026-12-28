@@ -6,10 +6,7 @@ import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.Girder;
 import com.leorivdia.hundimiento.core.SolidBricks;
 import com.leorivdia.hundimiento.wreck.Toughness;
-import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
-import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
-import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -117,13 +114,21 @@ public final class Backbone {
 
     /** Desvio de la grieta en cada punto de la seccion: rompe en zigzag, no a cuchillo. */
     private int jag(int y, int across) {
+        return jag(seed, y, across);
+    }
+
+    private static int jag(long seed, int y, int across) {
         double a = Math.sin(y * 0.9 + (seed & 63)) * 1.3 + Math.sin(across * 0.7 + (seed >> 6 & 63)) * 1.5 + Math.sin((y + across) * 0.37 + (seed >> 12 & 63)) * 1.6;
         return (int) Math.round(a);
     }
 
     /** Lado de un bloque respecto a la grieta: true si queda mas alla. */
     private boolean beyond(int x, int y, int z) {
-        return alongX ? x > slice + jag(y, z) : z > slice + jag(y, x);
+        return beyond(alongX, slice, seed, x, y, z);
+    }
+
+    private static boolean beyond(boolean alongX, int slice, long seed, int x, int y, int z) {
+        return alongX ? x > slice + jag(seed, y, z) : z > slice + jag(seed, y, x);
     }
 
     void tick() {
@@ -169,8 +174,14 @@ public final class Backbone {
 
     /** Separa el lado mas pequeno en otro cuerpo. Cada mitad conserva su agua, sus danos y el hueco por el que se partio. */
     private void split() {
-        ServerLevel level = ship.level();
-        List<BlockPos> near = new ArrayList<>(), far = new ArrayList<>();
+        var l = ship.sim().layout;
+        int from = alongX ? l.ox : l.oz, n = alongX ? l.nx : l.nz;
+        List<List<BlockPos>> near = new ArrayList<>(), far = new ArrayList<>();
+        for (int i = 0; i < n + 64; i++) {
+            near.add(new ArrayList<>());
+            far.add(new ArrayList<>());
+        }
+        int nearCount = 0, farCount = 0;
         for (PlotChunkHolder holder : ship.body.getPlot().getLoadedChunks()) {
             LevelChunk chunk = holder.getChunk();
             LevelChunkSection[] sections = chunk.getSections();
@@ -179,27 +190,22 @@ public final class Backbone {
                 int bx = chunk.getPos().getMinBlockX(), by = chunk.getSectionYFromSectionIndex(i) << 4, bz = chunk.getPos().getMinBlockZ();
                 for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     if (sections[i].getBlockState(x, y, z).isAir()) continue;
-                    (beyond(bx + x, by + y, bz + z) ? far : near).add(new BlockPos(bx + x, by + y, bz + z));
+                    boolean beyond = beyond(bx + x, by + y, bz + z);
+                    int k = Math.max(0, Math.min(n + 63, (alongX ? bx + x : bz + z) - from + 32));
+                    (beyond ? far : near).get(k).add(new BlockPos(bx + x, by + y, bz + z));
+                    if (beyond) farCount++;
+                    else nearCount++;
                 }
             }
         }
-        boolean moveFar = far.size() <= near.size();
-        List<BlockPos> moved = moveFar ? far : near;
-        if (moved.size() < 12) return;
-        long begin = System.nanoTime();
-        BlockPos anchor = moved.get(moved.size() / 2);
-        var tag = ship.halve((x, y, z) -> beyond(x, y, z) == moveFar, anchor);
-        ServerSubLevel piece;
-        ship.moving = true;
-        ShipManager.leave(tag);
-        try {
-            BoundingBox3i bounds = BoundingBox3i.from(moved);
-            bounds.expand(1, 1, 1);
-            piece = SubLevelAssemblyHelper.assembleBlocks(level, anchor, moved, bounds);
-        } finally {
-            ship.moving = false;
-        }
-        Hundimiento.LOG.info("Barco partido en dos: {} y {} bloques, {} ms", near.size(), far.size(), (System.nanoTime() - begin) / 1_000_000);
-        ShipManager.noteSplit(ship.body, piece);
+        boolean moveFar = farCount <= nearCount;
+        if (Math.min(farCount, nearCount) < 12) return;
+        // Se empieza por el extremo: lo que falta por mover sigue siempre unido al resto por la zona de la grieta.
+        List<BlockPos> moved = new ArrayList<>(Math.min(farCount, nearCount));
+        for (int i = 0; i < n + 64; i++) moved.addAll(moveFar ? far.get(n + 63 - i) : near.get(i));
+        int cutSlice = slice;
+        long cutSeed = seed;
+        boolean cutAlongX = alongX;
+        ship.separate(moved, (x, y, z) -> beyond(cutAlongX, cutSlice, cutSeed, x, y, z) == moveFar);
     }
 }

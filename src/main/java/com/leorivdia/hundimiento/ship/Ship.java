@@ -106,6 +106,15 @@ public final class Ship {
     private final Map<UUID, Integer> sentWounds = new HashMap<>();
     /** Mientras se trasladan bloques a otra mitad: no son roturas del casco. */
     boolean moving;
+    /** Si se esta separando en dos, el traslado en marcha. */
+    private Splitting splitting;
+    private boolean studying;
+    /** Volumen macizo del ultimo estudio, el que usa el calculo de fuerzas. */
+    private double simVolume;
+    /** Estudio terminado que se guarda hasta que acabe la separacion. */
+    private Analysis held;
+    /** Parte de cada sala que se lleva la otra mitad. */
+    private double[] leaving;
     /** De 0 a 1: cuanto ha pasado de barco que se hunde a pecio que cae. */
     private double fall;
     private double floodWeight = WATER_WEIGHT, lastLift;
@@ -274,17 +283,19 @@ public final class Ship {
     // ---------------------------------------------------------------- analisis en segundo plano
 
     private void updateAnalysis(long now) {
+        if (splitting != null && !studying) return;
         if (running != null) {
             if (!running.isDone()) return;
             try {
-                apply(running.join());
+                if (splitting != null) held = running.join();
+                else apply(running.join());
             } catch (RuntimeException e) {
                 Hundimiento.LOG.error("Fallo al analizar el barco {}", body.getUniqueId(), e);
             }
             running = null;
             nextAnalysis = now + Math.max(5, lastAnalysisMillis / 10);
         }
-        if (!dirty || now < nextAnalysis) return;
+        if (held != null || !dirty || now < nextAnalysis) return;
         dirty = false;
         HullGrid copy = grid.copy();
         HullLayout previous = sim == null ? null : sim.layout;
@@ -315,6 +326,8 @@ public final class Ship {
         sentWater = new float[0];
         brickCursor = solidCursor = 0;
         SolidBricks solids = layout.solids;
+        simVolume = 0;
+        for (float v : solids.volume) simVolume += v;
         if (solids.count > 0) {
             next.setFallShape(WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length());
             next.alongX = solids.maxX - solids.minX >= solids.maxZ - solids.minZ;
@@ -340,9 +353,13 @@ public final class Ship {
         if (age % 5 == 0) locked = PhysicsStaff.isLocked(level, body);
         if (age % 40 == 1) updateWeather();
         updateAnalysis(now);
-        if (sim == null) return;
+        if (sim == null || waiting()) return;
         if (now % 10 == 0) syncWounds();
-        backbone.tick();
+        if (splitting != null) {
+            if (splitting.tick()) splitting = null;
+        } else {
+            backbone.tick();
+        }
         if (sim.layout.roomCount == 0) {
             updateSea(now, false);
             if (now % 5 == 0) sync();
@@ -355,7 +372,7 @@ public final class Ship {
             sim.dischargeCoefficient = Config.CAUDAL.get();
             sim.airLeakTime = Config.FUGA_DE_AIRE.get();
             sim.step(Config.VELOCIDAD.get() / 20);
-            updateFloodWeight();
+            if (splitting == null) updateFloodWeight();
         } else {
             Arrays.fill(sim.flow, 0);
             Arrays.fill(sim.airFlow, 0);
@@ -366,7 +383,7 @@ public final class Ship {
             sync();
         }
         if (now % 10 == 0 && (anySea || sim.totalWater() > 0)) fittings.tick(level, this);
-        if (!locked && anySea) {
+        if (!locked && anySea && splitting == null) {
             if (now % 5 == 0) backbone.check(null, null, 0.25);
             if (now % 10 == 5) pressure.tick(level, this);
         }
@@ -386,6 +403,10 @@ public final class Ship {
         Pose3dc pose = body.logicalPose();
         BoundingBox3dc box = body.boundingBox();
         double minY = box.minY(), maxY = box.maxY();
+        if (splitting != null) {
+            minY = Math.min(minY, splitting.lowest());
+            maxY = Math.max(maxY, splitting.highest());
+        }
         // En barcos enormes la altura del mar se repasa por partes: cambia muy despacio.
         int count = all ? l.brickCount : Math.min(l.brickCount, 6000);
         for (int k = 0; k < count; k++) {
@@ -434,7 +455,12 @@ public final class Ship {
     }
 
     void physicsTick(SubLevelPhysicsSystem system, double dt) {
-        if (locked || body.isRemoved()) {
+        if (splitting != null) {
+            tracked = false;
+            splitting.physics(system, dt, locked);
+            return;
+        }
+        if (locked || waiting() || body.isRemoved()) {
             tracked = false;
             return;
         }
@@ -454,33 +480,54 @@ public final class Ship {
             holdUntilReady(handle, mass, dt);
             return;
         }
+        handle.getLinearVelocity(work);
+        handle.getAngularVelocity(work2);
+        if (!push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), work, work2, dt)) return;
+        // Despierta el cuerpo solo si el empuje ha cambiado; un barco en calma puede dormirse.
+        boolean wake = Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
+        if (wake) lastLift = sim.lift;
+        handle.applyLinearAndAngularImpulse(impulse, torque, wake);
+    }
+
+    Vector3dc impulse() {
+        return impulse;
+    }
+
+    Vector3dc torque() {
+        return torque;
+    }
+
+    /**
+     * Calcula el impulso y el giro que da el agua en un paso, en ejes del barco. Recibe la masa y el movimiento en lugar de leerlos
+     * del cuerpo, porque un barco que se esta partiendo se mueve todavia como una sola pieza. Devuelve false si no hay nada que hacer.
+     */
+    boolean push(double mass, Matrix3dc inertia, Vector3dc com, Vector3dc velocity, Vector3dc spin, double dt) {
         boolean rooms = sim.layout.roomCount > 0, solids = ShipManager.ownBuoyancy();
-        if (!rooms && !solids || !anySea && sim.totalWater() <= 0) return;
+        if (!rooms && !solids || !anySea && sim.totalWater() <= 0) return false;
         Pose3dc pose = body.logicalPose();
         updatePose(pose);
         updateWaves(pose);
         sim.computeForces(WATER_WEIGHT, floodWeight);
 
         HullLayout l = sim.layout;
-        Vector3dc com = mass.getCenterOfMass();
         double cx = com.x() - l.ox, cy = com.y() - l.oy, cz = com.z() - l.oz;
-        pose.orientation().transformInverse(handle.getLinearVelocity(linear));
-        pose.orientation().transformInverse(handle.getAngularVelocity(angular));
+        pose.orientation().transformInverse(linear.set(velocity));
+        pose.orientation().transformInverse(angular.set(spin));
         sim.setMotion(linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
         sim.fall = fall;
         if (solids) sim.addSolids(WATER_WEIGHT, SOLID_DRAG, linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
-        if (sim.lift == 0 && sim.displaced == 0) return;
+        if (sim.lift == 0 && sim.displaced == 0) return false;
 
         // Con todo el casco bajo el agua y mas peso que empuje deja de ser un barco: cae cada vez mas deprisa hasta su velocidad limite.
-        double weight = DimensionPhysicsData.getGravity(level).length() * mass.getMass();
-        boolean falling = solids && sim.wetSolids > 0.97 * solidVolume && sim.lift < weight;
+        double weight = DimensionPhysicsData.getGravity(level).length() * mass;
+        boolean falling = solids && sim.wetSolids > 0.97 * simVolume && sim.lift < weight;
         fall = Math.max(0, Math.min(0.97, fall + (falling ? dt / 2 : -dt)));
 
         impulse.set(up).mul(sim.lift * dt);
         torque.set(sim.momentX - sim.lift * cx, sim.momentY - sim.lift * cy, sim.momentZ - sim.lift * cz).cross(up).mul(dt);
         if (solids) {
             // El freno nunca puede invertir el movimiento en un solo paso.
-            double most = (SOLID_DRAG * (1 - fall) + fall * sim.strongestForm() * (linear.length() + angular.length() * Math.max(sim.layout.nx, sim.layout.nz) / 2.0)) * solidVolume * dt / mass.getMass();
+            double most = (SOLID_DRAG * (1 - fall) + fall * sim.strongestForm() * (linear.length() + angular.length() * Math.max(sim.layout.nx, sim.layout.nz) / 2.0)) * simVolume * dt / mass;
             double k = most > 0.5 ? 0.5 / most * dt : dt;
             impulse.add(sim.dragX * k, sim.dragY * k, sim.dragZ * k);
             torque.add(sim.dragTorqueX * k, sim.dragTorqueY * k, sim.dragTorqueZ * k);
@@ -491,19 +538,14 @@ public final class Ship {
         if (sim.displaced > 0 && damping > 0) {
             double waterMass = sim.displaced * 0.95;
             double vertical = linear.dot(up);
-            double limit = 0.25 * mass.getMass();
+            double limit = 0.25 * mass;
             double kv = Math.min(limit, damping * 0.35 * waterMass * dt), kh = Math.min(limit, damping * 0.02 * waterMass * dt);
             impulse.fma(-kh, linear).fma(-(kv - kh) * vertical, up);
-            double kr = Math.min(0.25, damping * 0.15 * Math.min(1.5, waterMass / mass.getMass()) * dt);
-            Matrix3dc inertia = mass.getInertiaTensor();
+            double kr = Math.min(0.25, damping * 0.15 * Math.min(1.5, waterMass / mass) * dt);
             inertia.transform(angular, tmp);
             torque.fma(-kr, tmp);
         }
-        if (!impulse.isFinite() || !torque.isFinite()) return;
-        // Despierta el cuerpo solo si el empuje ha cambiado; un barco en calma puede dormirse.
-        boolean wake = Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
-        if (wake) lastLift = sim.lift;
-        handle.applyLinearAndAngularImpulse(impulse, torque, wake);
+        return impulse.isFinite() && torque.isFinite();
     }
 
     /** Mar de fondo: dos trenes de olas de aguas profundas. En un barco largo se compensan solas a lo largo del casco. */
@@ -849,7 +891,7 @@ public final class Ship {
      * Prepara la separacion de una parte del barco: reparte el agua, marca como hueco la seccion por la que se abre y devuelve
      * los datos que se lleva la otra mitad, con posiciones respecto a anchor.
      */
-    CompoundTag halve(Side side, BlockPos anchor) {
+    CompoundTag halve(Side side, BlockPos anchor, CompoundTag data) {
         HullLayout l = sim.layout;
         double[] gone = new double[l.roomCount + 1];
         int[] sample = new int[l.roomCount + 1];
@@ -878,9 +920,8 @@ public final class Ship {
         ListTag rooms = new ListTag();
         for (int r = 1; r <= l.roomCount; r++) {
             if (gone[r] == 0) continue;
-            double part = gone[r] / l.roomCells[r], water = sim.water[r] * part;
-            sim.water[r] -= water;
-            sim.air[r] *= 1 - part;
+            gone[r] /= l.roomCells[r];
+            double water = sim.water[r] * gone[r];
             if (water < 0.01) continue;
             int layer = l.nx * l.nz, rest = sample[r] % layer;
             CompoundTag room = new CompoundTag();
@@ -888,10 +929,9 @@ public final class Ship {
             room.putDouble("agua", water);
             rooms.add(room);
         }
-        CompoundTag data = new CompoundTag();
+        leaving = gone;
         data.putLongArray("huecos", holes.toLongArray());
         data.put("salas", rooms);
-        putWounds(data, anchor, side);
         dirty = true;
         CompoundTag user = new CompoundTag();
         user.put(TAG, data);
@@ -926,10 +966,67 @@ public final class Ship {
                 queue[tail++] = j;
             }
         }
-        return halve((x, y, z) -> {
+        Side side = (x, y, z) -> {
             int i = g.indexOfBlock(x, y, z);
             return i >= 0 && owner[i] == 2;
-        }, anchor);
+        };
+        CompoundTag tag = halve(side, anchor, woundsOf(side, anchor));
+        giveWater();
+        return tag;
+    }
+
+    CompoundTag woundsOf(Side side, BlockPos anchor) {
+        CompoundTag data = new CompoundTag();
+        putWounds(data, anchor, side);
+        return data;
+    }
+
+    /** Resta el agua que se ha llevado la otra parte. */
+    private void giveWater() {
+        if (leaving != null && sim != null && leaving.length == sim.water.length) {
+            for (int r = 1; r < leaving.length; r++) {
+                sim.water[r] *= 1 - leaving[r];
+                sim.air[r] *= 1 - leaving[r];
+            }
+        }
+        leaving = null;
+    }
+
+    /** Empieza a pasar unos bloques a un cuerpo nuevo. El primero de la lista queda en el centro de su parcela. */
+    void separate(List<BlockPos> moved, Side side) {
+        if (splitting != null || sim == null) return;
+        held = null;
+        studying = false;
+        splitting = new Splitting(this, moved, side);
+    }
+
+    boolean isSplitting() {
+        return splitting != null;
+    }
+
+    /** Si es la mitad nueva de un barco que todavia se esta separando: espera quieta a que la suelten. */
+    private boolean waiting() {
+        return splitting == null && Splitting.involves(body);
+    }
+
+    /** Estudia lo que queda del barco, sin usarlo hasta que termine la separacion. */
+    void study() {
+        studying = true;
+        dirty = true;
+        nextAnalysis = 0;
+    }
+
+    boolean studied() {
+        return held != null;
+    }
+
+    void adopt() {
+        giveWater();
+        Analysis ready = held;
+        held = null;
+        studying = false;
+        if (ready != null) apply(ready);
+        else dirty = true;
     }
 
     private void putWounds(CompoundTag data, BlockPos center, Side side) {
