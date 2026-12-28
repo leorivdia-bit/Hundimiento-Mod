@@ -30,6 +30,10 @@ public final class CoreCheck {
         if (!ok) throw new AssertionError(what);
     }
 
+    static void check2(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+    }
+
     static FloodSim sim(HullGrid g, double sea) {
         FloodSim s = new FloodSim(HullAnalyzer.analyze(g));
         s.setAllSea(sea);
@@ -183,8 +187,42 @@ public final class CoreCheck {
         check(Math.abs(s.totalWater() - 500) < 1e-6 && Math.abs(s.level[1] - s.level[2]) < 0.6, "vasos comunicantes: niveles "
                 + s.level[1] + " y " + s.level[2]);
 
+        balance();
         sealedHulls();
         bench(Integer.getInteger("largo", 500));
+    }
+
+    /** Un casco con mas peso a un lado: con lastre flota derecho si la diferencia es normal, y escora si es enorme. */
+    static void balance() {
+        for (double side : new double[]{0.6, 1.2, 4}) {
+            HullGrid g = box(13, 10, 50);
+            for (int i = 0; i < g.mask.length; i++) if (g.mask[i] == 0) g.solid[i] = HullGrid.packVolume(1);
+            HullLayout l = HullAnalyzer.analyze(g);
+            double mass = 1500, cx = 7.5 + side, cy = 5.5, cz = 26.5;
+            double[] b = Balance.of(l, mass, cx, cy, cz, 11, 10.5);
+            double[] lists = new double[2];
+            for (int k = 0; k < 2; k++) {
+                FloodSim s = new FloodSim(l);
+                Forecast f = new Forecast(s, new Forecast.Body(mass, cx + b[0] * k, cy + b[1] * k, cz + b[2] * k, 11, 10.5, 10.5), 0, 1, 0, -4, 0);
+                f.settle(400);
+                lists[k] = Math.toDegrees(Math.acos(Math.min(1, f.upright())));
+            }
+            check(side < 2 ? lists[1] < 1 && lists[0] > 2 : lists[1] > 3, "peso a " + side + " bloques del centro: escora " + lists[0] + " sin lastre y " + lists[1] + " con lastre");
+        }
+        // Puerta que filtra antes de ceder.
+        HullGrid g = box(20, 6, 8);
+        solid(g, 10, 2, 2, 10, 5, 7);
+        for (int y = 2; y <= 3; y++) {
+            g.mask[g.index(10, y, 4)] = (byte) (HullGrid.DOOR | HullGrid.OPEN & ~1);
+            g.cracks.put(g.index(10, y, 4), 0.03f);
+        }
+        breach(g, 1, 3, 4);
+        FloodSim s = sim(g, 20);
+        run(s, 60);
+        double beyond = s.water[s.layout.roomAtBlock(15, 3, 4)];
+        check(beyond > 1 && s.layout.openingCount > 1, "la puerta que cede filtra: " + beyond + " m3 en un minuto");
+        HullLayout d = HullLayout.decode(s.layout.encode());
+        check(d.openingCount == s.layout.openingCount && java.util.Arrays.equals(d.px, s.layout.px), "los huecos llegan igual al cliente");
     }
 
     /** Barcos cerrados con interiores al azar: si no hay camino por el que pase el agua, ninguna sala puede dar al mar. */

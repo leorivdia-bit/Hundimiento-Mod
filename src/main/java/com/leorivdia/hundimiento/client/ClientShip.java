@@ -27,6 +27,11 @@ final class ClientShip {
     private WaterPayload early;
     boolean fresh;
     int nextFlowSound;
+    /** Salas sin suelo propio: el agua cae a la de abajo en vez de quedarse encima. Y altura del suelo de cada una. */
+    boolean[] floorless = new boolean[0];
+    float[] floor = new float[0];
+    /** Altura del mar alrededor, o un valor muy bajo si no hay. */
+    double sea = -1e9;
     /** Bloques agrietados, en la parcela, y las marcas que ya se han dibujado con su numero. */
     long[] wounds = new long[0];
     byte[] woundLevels = new byte[0];
@@ -58,9 +63,54 @@ final class ClientShip {
         target = new float[layout.roomCount + 1];
         turbulence = new float[layout.roomCount + 1];
         jets = new WaterPayload.Jet[0];
+        findFloors();
         fresh = true;
         if (early != null && early.version() == version) setWater(early);
         early = null;
+    }
+
+    private void findFloors() {
+        HullLayout l = layout;
+        floor = new float[l.roomCount + 1];
+        floorless = new boolean[l.roomCount + 1];
+        float[] drain = new float[l.roomCount + 1];
+        for (int o = 0; o < l.openingCount; o++) {
+            if (l.axis[o] != 1 || l.crack[o] || l.oa[o] == 0) continue;
+            drain[l.dir[o] > 0 ? l.ob[o] : l.oa[o]] += l.area[o];
+        }
+        for (int r = 1; r <= l.roomCount; r++) {
+            float low = Float.MAX_VALUE, high = 0;
+            for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
+                float half = (float) Math.sqrt(3 * l.cyy[b]);
+                low = Math.min(low, l.by[b] - half);
+                high = Math.max(high, l.by[b] + half);
+            }
+            floor[r] = low;
+            floorless[r] = drain[r] > 0.35f * l.roomCells[r] / Math.max(1, high - low);
+        }
+    }
+
+    /** Mira a que altura esta el mar junto al barco. */
+    void findSea(net.minecraft.client.multiplayer.ClientLevel level, ClientSubLevel body) {
+        var box = body.boundingBox();
+        sea = -1e9;
+        for (int k = 0; k < 5; k++) {
+            double x = k == 4 ? (box.minX() + box.maxX()) / 2 : k % 2 == 0 ? box.minX() - 1.5 : box.maxX() + 1.5;
+            double z = k == 4 ? (box.minZ() + box.maxZ()) / 2 : k < 2 ? box.minZ() - 1.5 : box.maxZ() + 1.5;
+            var at = net.minecraft.core.BlockPos.containing(x, box.maxY() + 1, z).mutable();
+            int low = (int) box.minY() - 1;
+            while (at.getY() >= low && !level.getFluidState(at).is(net.minecraft.tags.FluidTags.WATER)) at.move(0, -1, 0);
+            if (at.getY() < low) continue;
+            for (int up = 0; up < 256 && level.getFluidState(at.above()).is(net.minecraft.tags.FluidTags.WATER); up++) at.move(0, 1, 0);
+            sea = Math.max(sea, at.getY() + level.getFluidState(at).getHeight(level, at));
+        }
+    }
+
+    /** Altura del agua de una sala vista desde un hueco: muy alta si esta llena y muy baja si esta seca. La sala 0 es el mar. */
+    double surface(int room) {
+        if (room == 0) return sea;
+        double water = sim.water[room];
+        return water < 0.02 ? -1e9 : water >= layout.roomCells[room] * 0.999 ? 1e9 : sim.level[room];
     }
 
     void setWater(WaterPayload p) {

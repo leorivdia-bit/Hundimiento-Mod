@@ -33,7 +33,7 @@ public final class Backbone {
     private double front, pace;
     /** Trozos que ha soltado esta rotura: en un barco enorme no hace falta que salgan cientos. */
     private int pieces;
-    private static final int MAX_PIECES = 70;
+    private static final int MAX_PIECES = 16;
     private long seed;
     private int nextGroan;
     private final Girder.Load load = new Girder.Load();
@@ -56,6 +56,11 @@ public final class Backbone {
         FloodSim sim = ship.sim();
         Girder girder = ship.girder();
         if (cut || sim == null || girder == null || sim.stations == null || !Config.SE_PARTE.get()) return;
+        // Bajo el agua el peso y el empuje se reparten y el casco deja de doblarse; y una mitad ya rota no vuelve a partirse sola.
+        if (up == null && side == null && (ship.sunk() || ship.isPiece())) {
+            strain = ratio = 0;
+            return;
+        }
         double along = ship.upAlong(sim.alongX);
         load.stations = sim.stations;
         load.up = up;
@@ -162,7 +167,7 @@ public final class Backbone {
             BlockState state = level.getBlockState(at);
             if (state.isAir()) continue;
             ship.setWound(at, 0.95f);
-            if (random.nextInt(5) == 0 && loose < 6 && pieces < MAX_PIECES && !state.hasBlockEntity()) {
+            if (random.nextInt(8) == 0 && loose < 2 && pieces < MAX_PIECES && !state.hasBlockEntity()) {
                 loose++;
                 pieces++;
                 Vector3d kick = new Vector3d((random.nextDouble() - 0.5) * 5, random.nextDouble() * 3, (random.nextDouble() - 0.5) * 5);
@@ -212,6 +217,7 @@ public final class Backbone {
         int cutSlice = slice;
         long cutSeed = seed;
         boolean cutAlongX = alongX;
+        ship.brokeAt(cutAlongX, cutSlice);
         ship.separate(moved, (x, y, z) -> beyond(cutAlongX, cutSlice, cutSeed, x, y, z) == moveFar);
     }
 }

@@ -51,7 +51,7 @@ public final class Hundimiento {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("3");
+        PayloadRegistrar registrar = event.registrar("4");
         registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playBidirectional(DrawnPayload.TYPE, DrawnPayload.CODEC, new DirectionalPayloadHandler<>((payload, context) -> Drawn.receive(payload),

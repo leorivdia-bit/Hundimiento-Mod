@@ -26,6 +26,8 @@ public final class FloodSim {
     public final boolean[] vented;
     private final double[] surface, bottom, top, head, stiff, escape, escapeArea, groupVolume, groupAir;
     private final int[] group, escapeTo;
+    /** Lamina de agua que no llega a tapar un hueco horizontal grande: por el cae el agua a golpes y a la vez sube el aire. */
+    private final double[] spill;
 
     // Datos por hueco que se envian al jugador.
     public final float[] flow, airFlow, speed;
@@ -72,6 +74,17 @@ public final class FloodSim {
         groupAir = new double[n];
         group = new int[n];
         escapeTo = new int[n];
+        spill = new double[layout.openingCount];
+        for (int from = 0; from < spill.length; ) {
+            int to = from;
+            double total = 0;
+            while (to < spill.length && layout.oa[to] == layout.oa[from] && layout.ob[to] == layout.ob[from] && layout.axis[to] == layout.axis[from]) {
+                if (!layout.crack[to]) total += layout.area[to];
+                to++;
+            }
+            for (int o = from; o < to; o++) spill[o] = total < 2 ? 0 : Math.min(2, 0.25 * Math.sqrt(total));
+            from = to;
+        }
         flow = new float[layout.openingCount];
         airFlow = new float[layout.openingCount];
         speed = new float[layout.openingCount];
@@ -282,6 +295,7 @@ public final class FloodSim {
         for (int o = 0; o < l.openingCount; o++) {
             int a = l.oa[o], b = l.ob[o];
             double upper = openingHeight(o) + 0.75 * openingHalf(o);
+            if (Math.abs(l.axis[o] == 0 ? ux : l.axis[o] == 1 ? uy : uz) > 0.6) upper += spill[o];
             double ha = a == 0 ? openingSea[o] : wet(a) ? level[a] : DRY;
             double hb = wet(b) ? level[b] : DRY;
             if (upper > ha && upper > hb && airVolume(b) > 1e-3 && (a == 0 || airVolume(a) > 1e-3)) {

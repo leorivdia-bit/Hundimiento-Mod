@@ -1,0 +1,84 @@
+package com.leorivdia.hundimiento.ship;
+
+import com.leorivdia.hundimiento.wreck.Debris;
+import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3d;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Restos posados. Un trozo de barco que ya no se va a mover deja de ser un cuerpo con fisicas y pasa a formar parte del fondo, como
+ * un monton de escombros: el juego no vuelve a gastar nada en el.
+ */
+public final class Rubble {
+    private record Bit(double x, double y, double z, BlockState state, CompoundTag data) {
+    }
+
+    private Rubble() {
+    }
+
+    /** Convierte un cuerpo entero en bloques del mundo, alli donde esta o debajo. */
+    static void bake(ServerLevel level, ServerSubLevel body) {
+        List<Bit> bits = new ArrayList<>();
+        BoundingBox3ic box = body.getPlot().getBoundingBox();
+        Pose3dc pose = body.logicalPose();
+        Vector3d p = new Vector3d();
+        for (BlockPos at : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+            BlockState state = level.getBlockState(at);
+            if (state.isAir()) continue;
+            pose.transformPosition(p.set(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5));
+            BlockPos cell = at.immutable();
+            bits.add(new Bit(p.x, p.y, p.z, state, Breaker.lift(level, cell)));
+        }
+        if (!body.isRemoved()) body.markRemoved();
+        bits.sort(Comparator.comparingDouble(Bit::y));
+        for (Bit b : bits) {
+            if (put(level, BlockPos.containing(b.x, b.y, b.z), new Debris.Piece(BlockPos.ZERO, b.state, b.data), level.random)) continue;
+            ItemStack item = new ItemStack(b.state.getBlock());
+            if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(b.x, b.y, b.z), item);
+        }
+    }
+
+    /** Deja caer un bloque hasta el fondo; si queda en lo alto de una torre, rueda hacia el lado mas bajo. */
+    public static boolean put(ServerLevel level, BlockPos from, Debris.Piece piece, RandomSource random) {
+        BlockPos.MutableBlockPos at = from.mutable();
+        if (!level.isLoaded(at)) return false;
+        for (int k = 0; k < 8 && !free(level, at); k++) at.move(0, 1, 0);
+        if (!free(level, at)) return false;
+        fall(level, at);
+        for (int roll = 0; roll < 6; roll++) {
+            int turn = random.nextInt(4);
+            boolean moved = false;
+            for (int k = 0; k < 4 && !moved; k++) {
+                int d = turn + k & 3, dx = d == 0 ? 1 : d == 1 ? -1 : 0, dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+                BlockPos side = at.offset(dx, 0, dz);
+                if (!level.isLoaded(side) || !free(level, side) || !free(level, side.below())) continue;
+                at.set(side.getX(), side.getY() - 1, side.getZ());
+                fall(level, at);
+                moved = true;
+            }
+            if (!moved) break;
+        }
+        return Debris.place(level, at.immutable(), piece);
+    }
+
+    private static void fall(ServerLevel level, BlockPos.MutableBlockPos at) {
+        while (at.getY() > level.getMinBuildHeight() && free(level, at.below())) at.move(0, -1, 0);
+    }
+
+    private static boolean free(ServerLevel level, BlockPos at) {
+        BlockState state = level.getBlockState(at);
+        return state.canBeReplaced() || state.getCollisionShape(level, at).isEmpty() && !state.hasBlockEntity();
+    }
+}

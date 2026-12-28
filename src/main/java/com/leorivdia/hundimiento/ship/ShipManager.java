@@ -28,6 +28,9 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -113,9 +116,10 @@ public final class ShipManager {
         });
         inheritance = null;
         crumb = false;
+        mother = null;
         for (ServerSubLevel body : CRUMBS) {
             if (body.isRemoved() || body.getLevel() != level) continue;
-            Breaker.crumble(level, body, level.random);
+            Breaker.crumble(level, body, level.random, SUNK.remove(body));
             crumbled = true;
         }
         CRUMBS.removeIf(body -> body.isRemoved() || body.getLevel() == level);
@@ -166,6 +170,7 @@ public final class ShipManager {
         Impacts.clear();
         Splitting.clear();
         CRUMBS.clear();
+        SUNK.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
@@ -198,7 +203,16 @@ public final class ShipManager {
 
     /** Trocitos que se acaban de separar de un barco danado y que pasan a ser escombros. */
     private static final List<ServerSubLevel> CRUMBS = new ArrayList<>();
+    /** De ellos, los que se han soltado de un barco ya hundido: van directos al fondo. */
+    private static final Set<ServerSubLevel> SUNK = new HashSet<>();
     private static boolean crumb, crumbled;
+    /** Barco del que se esta separando un trozo, y familia de cada cuerpo nacido asi. */
+    private static @Nullable Ship mother;
+    private static final Map<SubLevel, UUID> FAMILY = new java.util.WeakHashMap<>();
+
+    static @Nullable UUID familyOf(SubLevel body) {
+        return FAMILY.get(body);
+    }
 
     static void leave(CompoundTag tag) {
         inheritance = tag;
@@ -211,6 +225,11 @@ public final class ShipManager {
             if (!(body instanceof ServerSubLevel server)) return;
             if (inheritance != null) server.setUserDataTag(inheritance);
             if (crumb) CRUMBS.add(server);
+            if (mother != null) {
+                FAMILY.put(server, mother.family());
+                if (crumb && mother.sunk()) SUNK.add(server);
+            }
+            mother = null;
             inheritance = null;
             crumb = false;
         }
@@ -223,7 +242,8 @@ public final class ShipManager {
         Ship ship = at(level, anchor);
         if (ship == null) return;
         ship.moving = true;
-        crumb = blocks.size() <= Debris.MAX_PIECES && ship.recentlyHurt();
+        mother = ship;
+        crumb = ship.recentlyHurt() && blocks.size() <= (ship.sunk() ? 300 : Debris.MAX_PIECES);
         if (blocks.size() >= 60 && ship.sim() != null) leave(ship.halve(blocks, anchor));
     }
 

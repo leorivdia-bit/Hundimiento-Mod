@@ -3,11 +3,14 @@ package com.leorivdia.hundimiento.ship;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.core.FloodSim;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import com.leorivdia.hundimiento.wreck.Toughness;
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -20,6 +23,9 @@ import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -27,21 +33,21 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
-/** Lo que el agua estropea a bordo: apaga y arranca antorchas, empapa esponjas y revienta puertas de madera. */
+import java.util.List;
+
+/** Lo que el agua estropea a bordo: apaga y arranca antorchas, empapa esponjas y revienta puertas, trampillas y ventanas. */
 final class Fittings {
-    /** Diferencia de altura de agua, en metros, que aguanta una puerta de madera cerrada. */
-    private static final double DOOR_LIMIT = 4;
     private static final int PER_PASS = 12;
 
-    private final LongOpenHashSet fragile = new LongOpenHashSet(), doors = new LongOpenHashSet(), sponges = new LongOpenHashSet();
+    private final LongOpenHashSet fragile = new LongOpenHashSet(), weak = new LongOpenHashSet(), sponges = new LongOpenHashSet();
     private final Vector3d tmp = new Vector3d();
 
     void track(BlockPos pos, BlockState state) {
         long key = pos.asLong();
         if (washable(state)) fragile.add(key);
         else fragile.remove(key);
-        if (state.getBlock() instanceof DoorBlock door && door.type().canOpenByHand() && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER) doors.add(key);
-        else doors.remove(key);
+        if (weak(state)) weak.add(key);
+        else if (weak.remove(key)) strained.remove(key);
         if (state.is(Blocks.SPONGE)) sponges.add(key);
         else sponges.remove(key);
     }
@@ -81,7 +87,7 @@ final class Fittings {
                 break;
             }
         }
-        if (Config.PUERTAS_CEDEN.get()) doors(level, ship, sim);
+        if (Config.PUERTAS_CEDEN.get()) barriers(level, ship);
     }
 
     private boolean underwater(Ship ship, FloodSim sim, BlockPos pos) {
@@ -90,19 +96,132 @@ final class Fittings {
         return ship.body.logicalPose().transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.4, pos.getZ() + 0.5)).y < sim.level[room];
     }
 
-    private void doors(ServerLevel level, Ship ship, FloodSim sim) {
+    // ---------------------------------------------------------------- puertas, trampillas y ventanas
+
+    /** Cuanta altura de agua aguanta sin sufrir mucho y cuantos segundos tarda en ceder con esa altura. */
+    private record Grip(double head, double seconds) {
+    }
+
+    private static final Grip WOOD_DOOR = new Grip(1.6, 14), METAL_DOOR = new Grip(5, 35), WOOD_HATCH = new Grip(2.5, 18), METAL_HATCH = new Grip(6, 40),
+            PANE = new Grip(2.5, 10), GLASS = new Grip(6, 16), HARD_GLASS = new Grip(45, 40);
+    private static final int PASS = 500;
+
+    /** Lo que lleva aguantado cada una, de 0 a 1. */
+    private final Long2FloatOpenHashMap strained = new Long2FloatOpenHashMap();
+    private int cursor;
+
+    private static boolean weak(BlockState state) {
+        Block b = state.getBlock();
+        if (b instanceof DoorBlock) return state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER;
+        return b instanceof TrapDoorBlock || state.getSoundType() == SoundType.GLASS && !state.isAir();
+    }
+
+    private static Grip grip(BlockState state) {
+        boolean metal = Toughness.isMetal(state);
+        if (state.getBlock() instanceof DoorBlock door) return metal || !door.type().canOpenByHand() ? METAL_DOOR : WOOD_DOOR;
+        if (state.getBlock() instanceof TrapDoorBlock) return metal ? METAL_HATCH : WOOD_HATCH;
+        if (state.getBlock().getExplosionResistance() > 1) return HARD_GLASS;
+        return state.getBlock() instanceof IronBarsBlock ? PANE : GLASS;
+    }
+
+    /**
+     * Lo que cierra un paso aguanta un rato y luego cede, cada vez mas deprisa cuanta mas agua tiene detras: primero filtra por las
+     * juntas, despues cruje y se agrieta, y al final revienta y el agua entra de golpe.
+     */
+    private void barriers(ServerLevel level, Ship ship) {
+        if (weak.isEmpty()) return;
+        long[] all = weak.toLongArray();
+        int count = Math.min(PASS, all.length);
+        double dt = 0.5 * Config.VELOCIDAD.get() * all.length / count, resist = Config.RESISTENCIA.get();
         Pose3dc pose = ship.body.logicalPose();
-        for (long key : doors.toLongArray()) {
+        int bursts = 0;
+        for (int k = 0; k < count && bursts < 6; k++) {
+            if (cursor >= all.length) cursor = 0;
+            long key = all[cursor++];
             BlockPos pos = BlockPos.of(key);
             BlockState state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof DoorBlock) || state.getValue(DoorBlock.OPEN)) continue;
-            Direction facing = state.getValue(DoorBlock.FACING);
-            pose.transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5));
-            double front = ship.headAt(pos.relative(facing), tmp.x, tmp.y, tmp.z), back = ship.headAt(pos.relative(facing.getOpposite()), tmp.x, tmp.y, tmp.z);
-            if (Math.abs(front - back) < DOOR_LIMIT) continue;
-            doors.remove(key);
-            level.playSound(null, pos, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 0.8f, 0.8f);
-            level.destroyBlock(pos, true);
+            if (!weak(state)) {
+                weak.remove(key);
+                continue;
+            }
+            boolean door = state.getBlock() instanceof DoorBlock;
+            if ((door || state.getBlock() instanceof TrapDoorBlock) && state.getValue(BlockStateProperties.OPEN)) continue;
+            pose.transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + (door ? 1 : 0.5), pos.getZ() + 0.5));
+            double x = tmp.x, y = tmp.y, z = tmp.z, push = 0;
+            Direction flow = null;
+            for (Direction d : door ? new Direction[]{state.getValue(DoorBlock.FACING)} : state.getBlock() instanceof TrapDoorBlock ? UPWARD : AXES) {
+                BlockPos front = pos.relative(d), back = pos.relative(d.getOpposite());
+                int a = ship.roomAt(front), b = ship.roomAt(back);
+                if (a == b || ship.isWall(front) || ship.isWall(back)) continue;
+                double h = ship.headAt(front, x, y, z) - ship.headAt(back, x, y, z);
+                if (Math.abs(h) > Math.abs(push)) {
+                    push = h;
+                    flow = h > 0 ? d.getOpposite() : d;
+                }
+            }
+            Grip grip = grip(state);
+            double load = Math.min(5, Math.abs(push) / (grip.head * resist));
+            if (flow == null || load < 0.3) continue;
+            float before = strained.get(key), after = (float) (before + dt / grip.seconds * Math.pow(load, 2.2) * (0.7 + 0.6 * level.random.nextDouble()));
+            if (after >= 1) {
+                bursts++;
+                strained.remove(key);
+                weak.remove(key);
+                burst(level, ship, pos, state, flow, Math.abs(push), x, y, z);
+                continue;
+            }
+            strained.put(key, after);
+            int stage = stage(after);
+            if (stage == stage(before)) continue;
+            // Cada etapa filtra mas y se oye mas.
+            boolean glass = state.getSoundType() == SoundType.GLASS;
+            if (glass) {
+                ship.setWound(pos, 0.2f + 0.2f * stage);
+            } else {
+                float area = 0.008f + 0.018f * (stage - 1);
+                ship.leak(pos, area);
+                if (door) ship.leak(pos.above(), area);
+            }
+            level.playSound(null, x, y, z, glass ? SoundEvents.GLASS_HIT : Toughness.isMetal(state) ? SoundEvents.IRON_DOOR_CLOSE : SoundEvents.WOODEN_DOOR_CLOSE,
+                    SoundSource.BLOCKS, 0.5f + 0.2f * stage, 0.55f);
+            level.sendParticles(ParticleTypes.SPLASH, x + flow.getStepX() * 0.5, y, z + flow.getStepZ() * 0.5, 6 * stage, 0.3, 0.6, 0.3, 0.1);
+        }
+    }
+
+    private static final Direction[] AXES = {Direction.NORTH, Direction.EAST, Direction.UP}, UPWARD = {Direction.UP};
+
+    private static int stage(float strain) {
+        return strain > 0.78f ? 3 : strain > 0.45f ? 2 : strain > 0.12f ? 1 : 0;
+    }
+
+    private void burst(ServerLevel level, Ship ship, BlockPos pos, BlockState state, Direction flow, double push, double x, double y, double z) {
+        Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(flow.getStepX(), flow.getStepY(), flow.getStepZ()));
+        boolean metal = Toughness.isMetal(state), glass = state.getSoundType() == SoundType.GLASS;
+        double speed = Math.min(9, Math.sqrt(2 * 9.81 * push));
+        if (glass) {
+            level.destroyBlock(pos, false);
+            // El resto del ventanal queda tocado y va detras.
+            for (Direction d : Direction.values()) {
+                long next = pos.relative(d).asLong();
+                if (weak.contains(next)) strained.put(next, Math.min(0.95f, strained.get(next) + 0.45f));
+            }
+        } else if (state.getBlock() instanceof DoorBlock && !metal) {
+            // La hoja sale arrancada con el agua.
+            Breaker.launch(ship, List.of(pos, pos.above()), new Vector3d(out).mul(speed * 0.8).add(0, 1, 0), level.random);
+        } else {
+            // El metal no se rompe: salta el cierre y se abre de golpe.
+            level.setBlock(pos, state.setValue(BlockStateProperties.OPEN, true), Block.UPDATE_CLIENTS);
+            if (state.getBlock() instanceof DoorBlock) {
+                BlockState upper = level.getBlockState(pos.above());
+                if (upper.getBlock() == state.getBlock()) level.setBlock(pos.above(), upper.setValue(BlockStateProperties.OPEN, true), Block.UPDATE_CLIENTS);
+            }
+        }
+        level.playSound(null, x, y, z, glass ? SoundEvents.GLASS_BREAK : metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 0.9f, 0.75f);
+        level.playSound(null, x, y, z, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, (float) Math.min(1.2, 0.4 + push * 0.15), 0.7f);
+        for (int k = 0; k < 24; k++) {
+            double s = speed * (0.02 + 0.03 * level.random.nextDouble());
+            level.sendParticles(k % 4 == 0 ? ParticleTypes.CLOUD : ParticleTypes.SPLASH, x + out.x * 0.6, y + (level.random.nextDouble() - 0.5) * 1.4, z + out.z * 0.6, 0,
+                    out.x + (level.random.nextDouble() - 0.5) * 0.7, out.y + 0.2, out.z + (level.random.nextDouble() - 0.5) * 0.7, s);
         }
     }
 }

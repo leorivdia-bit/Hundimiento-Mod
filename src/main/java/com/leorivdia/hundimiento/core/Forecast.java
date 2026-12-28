@@ -143,6 +143,11 @@ public final class Forecast {
         return new Result(Outcome.SIN_FINAL, t, sim.totalWater(), list, trim);
     }
 
+    /** Coseno de la inclinacion: 1 si esta derecho. */
+    public double upright() {
+        return uy;
+    }
+
     public double draft(double sea) {
         return sea - h;
     }

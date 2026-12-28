@@ -337,7 +337,10 @@ public final class HullAnalyzer {
         int[] offsets = {1, layer, nx};
         for (Map.Entry<Integer, Float> e : g.cracks.entrySet()) {
             int i = e.getKey();
-            if (mask[i] != 0) continue;
+            if (mask[i] != 0) {
+                doorLeak(labels, openings, i, e.getValue());
+                continue;
+            }
             for (int ax = 0; ax < 3; ax++) {
                 int before = i - offsets[ax], after = i + offsets[ax];
                 if (before < 0 || after >= mask.length || mask[before] == 0 || mask[after] == 0) continue;
@@ -345,6 +348,18 @@ public final class HullAnalyzer {
                 if (a == b) continue;
                 openings.add(Math.min(a, b), Math.max(a, b), i, ax * 2, a < b ? 1 : -1, 4, e.getValue());
             }
+        }
+    }
+
+    /** Una puerta cerrada que ya cede deja pasar agua por las juntas de su hoja. */
+    private void doorLeak(short[] labels, Openings openings, int i, float area) {
+        int[] offsets = {-1, 1, -layer, layer, -nx, nx};
+        int a = labels[i] & 0xFFFF;
+        for (int d = 0; d < 6; d++) {
+            int n = i + offsets[d];
+            if (n < 0 || n >= mask.length || mask[n] == 0 || open(i, n, d)) continue;
+            int b = labels[n] & 0xFFFF;
+            if (a != b) openings.add(Math.min(a, b), Math.max(a, b), i, d, (d & 1) == 1 == a < b ? 1 : -1, 4, area);
         }
     }
 

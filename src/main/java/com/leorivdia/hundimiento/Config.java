@@ -5,8 +5,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
-    public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA;
-    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES;
+    public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION;
+    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, LASTRE;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
     public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
@@ -30,8 +30,12 @@ public final class Config {
                 .defineInRange("amortiguacion", 1.0, 0.0, 10.0);
         OLEAJE = b.comment("Balanceo por el oleaje, mayor con lluvia y tormenta. 0 = mar en calma. Los barcos grandes apenas lo notan.")
                 .defineInRange("oleaje", 1.0, 0.0, 5.0);
-        PUERTAS_CEDEN = b.comment("Las puertas de madera cerradas revientan con mas de 4 metros de agua a un lado. Las de hierro aguantan siempre.")
-                .define("puertasDeMaderaCeden", true);
+        PUERTAS_CEDEN = b.comment("Las puertas, trampillas y ventanas cerradas aguantan un tiempo con agua a un lado: primero filtran, luego crujen",
+                        "y al final revientan. Cuanta mas presion, antes; las de metal aguantan bastante mas que las de madera.")
+                .define("puertasYVentanasCeden", true);
+        LASTRE = b.comment("Reparte el lastre para que un barco algo desigual flote derecho, como se hace en la realidad.",
+                        "Solo escora si la diferencia de peso es enorme o si le entra agua.")
+                .define("lastreAutomatico", true);
         FLOTACION_RAPIDA = b.comment("Calcula la flotacion de los bloques por grupos en lugar de uno a uno como hace Sable.",
                         "Imprescindible para barcos enormes. Los cambios se aplican al volver a entrar en el mundo.")
                 .define("flotacionRapida", true);
@@ -48,7 +52,9 @@ public final class Config {
         IMPLOSIONES = b.comment("Los camarotes secos ceden por la presion cuando bajan demasiado.")
                 .define("implosiones", true);
         MAX_ESCOMBROS = b.comment("Trozos sueltos en movimiento a la vez. Los que sobran van directos al fondo, sin perderse.")
-                .defineInRange("maximoDeEscombros", 250, 0, 5000);
+                .defineInRange("trozosSueltosALaVez", 40, 0, 5000);
+        DEFORMACION = b.comment("Cuanto se deforman el casco y el fondo marino cuando el barco toca fondo. 0 = nada, 2 = el doble.")
+                .defineInRange("deformacionAlTocarFondo", 1.0, 0.0, 5.0);
         SERVER = b.build();
 
         b = new ModConfigSpec.Builder();

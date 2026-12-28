@@ -21,7 +21,7 @@ public abstract class SubLevelHeatMapManagerMixin {
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void hundimiento$waitForSplit(CallbackInfo ci) {
         // Un cuerpo ya deshecho puede tener separaciones pendientes; intentarlas cierra la partida con un error.
-        if (subLevel.isRemoved() || Splitting.involves(subLevel)) ci.cancel();
+        if (subLevel.isRemoved() || Splitting.unsettled(subLevel)) ci.cancel();
     }
 
     /** Si el cuerpo desaparece a mitad de una separacion, se deja estar en lugar de cerrar la partida. */

@@ -16,26 +16,30 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
 
 /**
- * La presion del mar. Una sala seca a mucha profundidad acaba cediendo por su pared mas floja: primero cruje y se agrieta,
- * despues implosiona. Asi se destrozo la popa del Titanic, que bajo con aire dentro.
+ * La presion del mar. Un barco inundado baja entero: el agua empuja igual por dentro que por fuera. Solo cede una sala que se ha
+ * quedado cerrada con aire, y cede por un sitio: primero gotea, despues se hunde un trozo de pared hacia dentro y se llena de golpe.
+ * Por eso la proa del Titanic llego casi intacta y la popa, que bajo con aire, no.
  */
 final class Pressure {
-    private static final int TRIES = 28;
+    private static final int TRIES = 20, SEAMS = 24;
     private final Vector3d tmp = new Vector3d();
+    private int seams, implosions;
+    private long quietUntil;
 
     void tick(ServerLevel level, Ship ship) {
-        if (!Config.IMPLOSIONES.get()) return;
+        if (!Config.IMPLOSIONES.get() || level.getGameTime() < quietUntil) return;
         FloodSim sim = ship.sim();
         HullLayout l = sim.layout;
+        if (implosions > 2 + Math.max(l.nx, l.nz) / 50) return;
         Pose3dc pose = ship.body.logicalPose();
         RandomSource random = level.random;
         for (int k = 0; k < TRIES && l.brickCount > 0; k++) {
-            // Una celda al azar de una sala, y desde ella una direccion hasta dar con la pared.
+            // Una celda al azar de una sala con aire, y desde ella una direccion hasta dar con la pared.
             int b = random.nextInt(l.brickCount);
             if (l.bn[b] < 1) continue;
             BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(l.ox + (int) l.bx[b], l.oy + (int) l.by[b], l.oz + (int) l.bz[b]);
             int room = ship.roomAt(at);
-            if (room == 0) continue;
+            if (room == 0 || l.roomCells[room] < 12 || sim.fill(room) > 0.6) continue;
             Direction d = Direction.getRandom(random);
             int steps = 0;
             while (steps++ < 48 && ship.roomAt(at) == room) at.move(d);
@@ -44,20 +48,23 @@ final class Pressure {
             double hold = 0;
             int thick = 0;
             while (thick < 4 && ship.isWall(at)) {
-                hold += Toughness.pressure(level.getBlockState(at)) * (1 - 0.6 * ship.woundAt(at));
+                hold += Toughness.pressure(level.getBlockState(at)) * (1 - 0.35 * ship.woundAt(at));
                 thick++;
                 at.move(d);
             }
-            if (thick == 0 || thick == 4) continue;
-            pose.transformPosition(tmp.set(wall.getX() + 0.5, wall.getY() + 0.5, wall.getZ() + 0.5));
-            double x = tmp.x, y = tmp.y, z = tmp.z;
-            double outside = ship.headAt(at, x, y, z), inside = sim.headAt(room, y), push = outside - inside;
-            hold *= Config.RESISTENCIA.get();
-            if (push < 0.7 * hold || hold <= 0) continue;
+            // Los cristales los lleva Fittings.
             BlockState state = level.getBlockState(wall);
+            if (thick == 0 || thick == 4 || state.getSoundType() == SoundType.GLASS) continue;
+            pose.transformPosition(tmp.set(wall.getX() + 0.5, wall.getY() + 0.5, wall.getZ() + 0.5));
+            double x = tmp.x, y = tmp.y, z = tmp.z, push = ship.headAt(at, x, y, z) - sim.headAt(room, y);
+            hold *= 1.5 * Config.RESISTENCIA.get();
+            if (push < 0.6 * hold || hold <= 0) continue;
             if (push < hold) {
-                ship.setWound(wall, Math.min(0.9f, ship.woundAt(wall) + 0.12f));
-                if (random.nextInt(3) == 0) level.playSound(null, x, y, z, state.getSoundType().getHitSound(), SoundSource.BLOCKS, 0.8f, 0.5f);
+                if (seams < SEAMS && random.nextInt(3) == 0) {
+                    seams++;
+                    ship.setWound(wall, Math.max(0.35f, Math.min(0.8f, ship.woundAt(wall) + 0.2f)));
+                    level.playSound(null, x, y, z, state.getSoundType().getHitSound(), SoundSource.BLOCKS, 0.8f, 0.5f);
+                }
                 continue;
             }
             implode(level, ship, wall, d.getOpposite(), state, x, y, z, random);
@@ -65,20 +72,18 @@ final class Pressure {
         }
     }
 
-    private static void implode(ServerLevel level, Ship ship, BlockPos wall, Direction inward, BlockState state, double x, double y, double z, RandomSource random) {
-        level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, x, y, z, 40, 1, 1, 1, 0.3);
-        level.sendParticles(ParticleTypes.POOF, x, y, z, 12, 0.6, 0.6, 0.6, 0.05);
-        level.playSound(null, x, y, z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, 1.4f, 0.55f);
-        for (Direction side : Direction.values()) {
-            if (side.getAxis() == inward.getAxis()) continue;
-            BlockPos next = wall.relative(side);
-            if (ship.isWall(next)) ship.setWound(next, Math.min(0.95f, ship.woundAt(next) + 0.4f));
+    private void implode(ServerLevel level, Ship ship, BlockPos wall, Direction inward, BlockState state, double x, double y, double z, RandomSource random) {
+        implosions++;
+        quietUntil = level.getGameTime() + 120;
+        level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, x, y, z, 60, 1, 1, 1, 0.4);
+        level.sendParticles(ParticleTypes.POOF, x, y, z, 10, 0.6, 0.6, 0.6, 0.05);
+        level.playSound(null, x, y, z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, 1.6f, 0.5f);
+        // La plancha entera se mete hacia dentro; las de al lado se agrietan.
+        for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+            BlockPos cell = inward.getAxis() == Direction.Axis.X ? wall.offset(0, a, b) : inward.getAxis() == Direction.Axis.Y ? wall.offset(a, 0, b) : wall.offset(a, b, 0);
+            if (!ship.isWall(cell)) continue;
+            if (a == 0 && b == 0 || a * b == 0 && random.nextBoolean()) Breaker.dent(ship, cell, inward);
+            else ship.setWound(cell, Math.max(0.45f, ship.woundAt(cell)));
         }
-        if (state.getSoundType() == SoundType.GLASS) {
-            level.destroyBlock(wall, true);
-            return;
-        }
-        Vector3d in = ship.body.logicalPose().orientation().transform(new Vector3d(inward.getStepX(), inward.getStepY(), inward.getStepZ())).mul(6);
-        Breaker.dropLoose(ship, Breaker.tear(ship, wall, 1 + random.nextInt(3), in, random), in, random);
     }
 }

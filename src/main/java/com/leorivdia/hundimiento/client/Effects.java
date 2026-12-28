@@ -39,6 +39,7 @@ final class Effects {
             if (body == null) continue;
             Cracks.tick(mc, ship, body, ear);
             if (ship.layout == null || ship.sim == null) continue;
+            if (mc.level.getGameTime() % 10 == 0) ship.findSea(mc.level, body);
             Pose3dc pose = body.logicalPose();
             if (ship.jets.length > 0) {
                 ship.updatePose(pose);

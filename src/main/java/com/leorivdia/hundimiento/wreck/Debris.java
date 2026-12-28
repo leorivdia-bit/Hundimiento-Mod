@@ -2,6 +2,7 @@ package com.leorivdia.hundimiento.wreck;
 
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.ship.Rubble;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import dev.ryanhcode.sable.Sable;
@@ -168,11 +169,16 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
         boolean still = onGround() && speed < 0.06;
         rest = still ? rest + 1 : 0;
         if (still != resting && (rest > 3 || !still)) entityData.set(RESTING, still);
-        if (rest < 25) return;
+        // Nada se queda dando vueltas para siempre: lo que sigue flotando se empapa y se va al fondo.
+        if (tickCount > 420 && rest == 0) {
+            dropToBottom(level, random);
+            return;
+        }
+        if (rest < 14) return;
         SubLevel ship = Sable.HELPER.getTrackingSubLevel(this);
         if (ship == null) {
             settle(level, blockPosition());
-        } else if (rest > 160) {
+        } else if (rest > 60) {
             // Sobre una cubierta: se queda como un monton de escombros del propio barco.
             Vector3d local = ship.logicalPose().transformPositionInverse(new Vector3d(getX(), getY() + 0.4, getZ()));
             settle(level, BlockPos.containing(local.x, local.y, local.z));
@@ -189,7 +195,6 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
     private void dropToBottom(ServerLevel level, RandomSource random) {
         BlockPos.MutableBlockPos at = BlockPos.containing(getX() + random.nextInt(9) - 4, getY(), getZ() + random.nextInt(9) - 4).mutable();
         if (!level.isLoaded(at)) at.set(getX(), getY(), getZ());
-        while (at.getY() > level.getMinBuildHeight() && level.getBlockState(at.below()).canBeReplaced()) at.move(0, -1, 0);
         settle(level, at.immutable());
     }
 
@@ -199,24 +204,32 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
         for (Piece p : pieces) low = Math.min(low, p.offset.getY());
         List<Piece> sorted = new ArrayList<>(pieces);
         sorted.sort(Comparator.comparingInt(p -> p.offset.getY()));
+        // En el mundo, los bloques ruedan hasta formar un monton; en la cubierta de un barco se quedan donde caen.
+        boolean aboard = ShipManager.at(level, base) != null;
         for (Piece p : sorted) {
+            if (!aboard) {
+                if (!Rubble.put(level, base.offset(p.offset.getX(), p.offset.getY() - low, p.offset.getZ()), p, random)) drop(level, p);
+                continue;
+            }
             BlockPos.MutableBlockPos at = base.offset(p.offset.getX(), p.offset.getY() - low, p.offset.getZ()).mutable();
             for (int k = 0; k < 6 && !level.getBlockState(at).canBeReplaced(); k++) at.move(0, 1, 0);
             for (int k = 0; k < 24 && level.getBlockState(at).canBeReplaced() && level.getBlockState(at.below()).canBeReplaced()
                     && at.getY() > level.getMinBuildHeight(); k++) at.move(0, -1, 0);
-            if (!place(level, at.immutable(), p)) {
-                ItemStack item = new ItemStack(p.state.getBlock());
-                if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(position()), item);
-            }
+            if (!place(level, at.immutable(), p)) drop(level, p);
         }
         BlockState first = sorted.getFirst().state;
         level.playSound(null, getX(), getY(), getZ(), first.getSoundType().getPlaceSound(), SoundSource.BLOCKS, 0.35f, 0.6f);
         discard();
     }
 
-    private static boolean place(ServerLevel level, BlockPos at, Piece p) {
+    private void drop(ServerLevel level, Piece p) {
+        ItemStack item = new ItemStack(p.state.getBlock());
+        if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(position()), item);
+    }
+
+    public static boolean place(ServerLevel level, BlockPos at, Piece p) {
         BlockState there = level.getBlockState(at);
-        if (!there.canBeReplaced() || !level.isInWorldBounds(at)) return false;
+        if (!there.canBeReplaced() && (there.hasBlockEntity() || !there.getCollisionShape(level, at).isEmpty()) || !level.isInWorldBounds(at)) return false;
         // En la parcela de un barco solo cabe donde ya hay barco.
         Ship ship = ShipManager.at(level, at);
         if (ship != null && !ship.covers(at)) return false;

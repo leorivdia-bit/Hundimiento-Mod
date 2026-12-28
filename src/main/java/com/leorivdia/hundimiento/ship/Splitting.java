@@ -46,6 +46,8 @@ public final class Splitting {
     /** Cuerpos nuevos que aun no son barcos por su cuenta. */
     static final Set<ServerSubLevel> GUESTS = new HashSet<>();
     private static final Set<ServerSubLevel> INVOLVED = new HashSet<>();
+    /** Cascos que se estan arrugando contra el fondo: hasta que acaben no se buscan trozos sueltos. */
+    static final Set<ServerSubLevel> BUSY = new HashSet<>();
 
     /**
      * Parcelas cuyos cambios aun no se cuentan a los jugadores. Si se contaran enseguida, media eslora dejaria de verse hasta que
@@ -88,8 +90,14 @@ public final class Splitting {
         return !INVOLVED.isEmpty() && INVOLVED.contains(body);
     }
 
+    /** Si hay que esperar para buscar trozos sueltos en este cuerpo. */
+    public static boolean unsettled(ServerSubLevel body) {
+        return involves(body) || !BUSY.isEmpty() && BUSY.contains(body);
+    }
+
     static void clear() {
         GUESTS.clear();
+        BUSY.clear();
         INVOLVED.clear();
         SECRET.clear();
         ASKED.clear();
@@ -206,6 +214,25 @@ public final class Splitting {
     public static void drawn(UUID player, int ticket) {
         Splitting splitting = ASKED.get(ticket);
         if (splitting != null) splitting.drawing.remove(player);
+    }
+
+    /** Cambia muchos bloques de un cuerpo de una vez: la caja, la masa y el equilibrio se vuelven a medir una sola vez al final. */
+    static void bulk(ServerLevel level, ServerSubLevel body, Runnable work) {
+        boolean before = SubLevelPhysicsSystem.IN_PHYSICS_STEP;
+        batching = true;
+        SubLevelPhysicsSystem.IN_PHYSICS_STEP = true;
+        try {
+            work.run();
+        } finally {
+            SubLevelPhysicsSystem.IN_PHYSICS_STEP = before;
+            batching = false;
+            for (Shrinkable chunk : TOUCHED) chunk.hundimiento$measure();
+            TOUCHED.clear();
+        }
+        if (body.isRemoved()) return;
+        body.getPlot().updateBoundingBox();
+        body.updateMergedMassData(1);
+        SubLevelPhysicsSystem.require(level).getPipeline().onStatsChanged(body);
     }
 
     private void move() {

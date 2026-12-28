@@ -69,6 +69,8 @@ public final class Impacts {
             Ship a = bodyA == null ? null : ShipManager.get(level, bodyA), b = bodyB == null ? null : ShipManager.get(level, bodyB);
             if (bodyA != null && (a == null || a.isLocked()) || bodyB != null && (b == null || b.isLocked())) continue;
             if (a == null && b == null || (a == null || a.lost <= 0) && (b == null || b.lost <= 0)) continue;
+            // Las mitades de un mismo barco se rozan al separarse, pero no se muelen la una a la otra.
+            if (a != null && b != null && a.family().equals(b.family())) continue;
             Vector3d normalA = new Vector3d(c[k + 3], c[k + 4], c[k + 5]), normalB = new Vector3d(c[k + 6], c[k + 7], c[k + 8]);
             Vector3d pointA = new Vector3d(c[k + 9], c[k + 10], c[k + 11]), pointB = new Vector3d(c[k + 12], c[k + 13], c[k + 14]);
             Vector3d world = new Vector3d(a != null ? pointA : pointB), out = new Vector3d(a != null ? normalA : normalB);
@@ -144,6 +146,8 @@ public final class Impacts {
 
     private static void resolve(ServerLevel level, List<Contact> contacts, Long2FloatOpenHashMap ground) {
         RandomSource random = level.random;
+        contacts = settle(contacts);
+        if (contacts.isEmpty()) return;
         Set<Ship> ships = new HashSet<>();
         Map<Long, Contact> pairs = new HashMap<>();
         for (Contact c : contacts) {
@@ -196,6 +200,30 @@ public final class Impacts {
         ships.removeIf(s -> !s.alive());
         // Lo que no se ha gastado en romper sigue siendo movimiento.
         if (left > 0.02 * energy) giveBack(ships, left);
+    }
+
+    /**
+     * Un barco inundado que toca fondo, o un pecio que roza algo, no se desguaza bloque a bloque: se posa. Devuelve los contactos
+     * que siguen siendo un choque normal.
+     */
+    private static List<Contact> settle(List<Contact> contacts) {
+        Map<Ship, Contact> landed = new HashMap<>();
+        List<Contact> rest = new ArrayList<>();
+        for (Contact c : contacts) {
+            Ship only = c.b == null ? c.a : c.a == null ? c.b : null;
+            if (only != null && only.flooding()) {
+                Vector3d out = only.body.logicalPose().orientation().transform(new Vector3d(only == c.a ? c.inwardA : c.inwardB)).negate();
+                if (out.y < -0.4) {
+                    Contact old = landed.get(only);
+                    if (old == null || old.weight < c.weight) landed.put(only, c);
+                    continue;
+                }
+            }
+            if (c.a != null && c.a.sunk() || c.b != null && c.b.sunk()) continue;
+            rest.add(c);
+        }
+        landed.forEach((ship, c) -> ship.touchdown(c.point, ship.lost));
+        return landed.isEmpty() ? rest : rest.stream().filter(c -> !landed.containsKey(c.a) && !landed.containsKey(c.b)).toList();
     }
 
     private record Failure(BlockPos cell, Vector3d inward, Vector3d point) {
@@ -251,7 +279,7 @@ public final class Impacts {
     private static void damage(ServerLevel level, Ship ship, List<Failure> list, double spare, RandomSource random) {
         List<BlockPos> emptied = new ArrayList<>();
         Vector3d velocity = new Vector3d(), kick = new Vector3d();
-        int budget = 260;
+        int budget = 260, flying = 9;
         for (Failure f : list) {
             if (budget-- <= 0) break;
             BlockState state = level.getBlockState(f.cell);
@@ -266,15 +294,20 @@ public final class Impacts {
                 BlockState next = level.getBlockState(side);
                 if (!next.isAir()) ship.setWound(side, Math.min(0.95f, ship.woundAt(side) + 0.12f + 0.4f * random.nextFloat()));
             }
-            if (random.nextFloat() < 0.72f && Breaker.dent(ship, f.cell, inward)) {
+            // Casi todo se abolla hacia dentro; solo unos pocos trozos salen volando.
+            if ((flying <= 0 || random.nextFloat() < 0.85f) && Breaker.dent(ship, f.cell, inward)) {
                 emptied.add(f.cell);
+                continue;
+            }
+            if (flying-- <= 0) {
+                ship.setWound(f.cell, 0.95f);
                 continue;
             }
             // Sale despedido hacia fuera y hacia los lados, con parte de la velocidad del barco.
             ship.speedBefore(f.point, velocity).mul(0.5);
             ship.body.logicalPose().orientation().transform(kick.set(in).mul(-1.5 - 2.5 * random.nextDouble()));
             kick.add((random.nextDouble() - 0.5) * 3, random.nextDouble() * 2.5, (random.nextDouble() - 0.5) * 3);
-            int size = 1 + random.nextInt(1 + (int) Math.min(9, 1 + spare / (0.3 * strength)));
+            int size = 1 + random.nextInt(1 + (int) Math.min(5, 1 + spare / (0.3 * strength)));
             emptied.addAll(Breaker.tear(ship, f.cell, size, velocity.add(kick), random));
         }
         ship.speedBefore(list.getFirst().point, velocity).mul(0.6);

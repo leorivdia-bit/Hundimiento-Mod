@@ -111,7 +111,11 @@ final class Breaker {
      * Un trocito que Sable ha separado del casco: en lugar de un cuerpo solido mas, pasa a ser un escombro. Tan pequeno y aplastado
      * entre dos mitades de barco, como cuerpo solido saldria disparado sin control.
      */
-    static void crumble(ServerLevel level, ServerSubLevel body, RandomSource random) {
+    static void crumble(ServerLevel level, ServerSubLevel body, RandomSource random, boolean sunk) {
+        if (sunk) {
+            Rubble.bake(level, body);
+            return;
+        }
         List<BlockPos> cells = new ArrayList<>();
         BoundingBox3ic box = body.getPlot().getBoundingBox();
         for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {

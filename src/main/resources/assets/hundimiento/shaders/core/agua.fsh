@@ -42,8 +42,25 @@ vec2 slope(vec2 p, float t, float rough) {
     return s * mix(0.035, 0.16, rough);
 }
 
+// Agua que cae por un hueco entre dos salas, o la pared de mar que asoma por una via: baja con hebras de espuma.
+vec4 curtain(vec3 face, float rough) {
+    vec2 p = vec2(uv.x, uv.y + Seconds * 2.4);
+    vec2 cell = floor(p * 16.0) / 16.0;
+    vec2 dx = dFdx(uv) * SpriteRect.zw, dy = dFdy(uv) * SpriteRect.zw;
+    vec4 texel = textureGrad(Sampler0, SpriteRect.xy + fract(p) * SpriteRect.zw, dx, dy);
+    float strand = noise(vec2(cell.x * 3.1, cell.y * 0.7)) * 0.6 + noise(vec2(cell.x * 8.0 + 5.0, cell.y * 1.7)) * 0.4;
+    float foam = step(0.74 - 0.16 * rough, strand) * 0.32 + step(0.86 - 0.14 * rough, strand) * 0.4;
+    vec3 color = mix(texel.rgb * tint.rgb * light, light * vec3(0.88, 0.94, 1.0), foam);
+    return vec4(color, min(0.96, 0.74 + foam * 0.25));
+}
+
 void main() {
     float rough = tint.a;
+    vec3 face = normalize(cross(dFdx(fromCamera), dFdy(fromCamera)));
+    if (abs(face.y) < 0.55) {
+        fragColor = linear_fog(curtain(face, rough), fogDistance, FogStart, FogEnd, FogColor);
+        return;
+    }
     // Las ondas tambien van en pixeles, para que brillos y reflejos no desentonen.
     vec2 ripple = slope(floor(uv * 16.0) / 16.0, Seconds, rough);
     vec3 normal = normalize(vec3(-ripple.x, 1.0, -ripple.y));
@@ -68,9 +85,9 @@ void main() {
     // Espuma en los bordes y donde cae el agua, dibujada en la rejilla de 16 pixeles por bloque del juego.
     vec2 cell = floor(uv * 16.0) / 16.0;
     float beat = floor(Seconds * 6.0) / 6.0;
-    float pattern = noise(cell * 2.6 + vec2(beat * 0.22, -beat * 0.16)) * 0.6 + noise(cell * 7.0 - vec2(beat * 0.35, beat * 0.2)) * 0.4;
+    float pattern = noise(cell * 4.2 + vec2(beat * 0.22, -beat * 0.16)) * 0.55 + noise(cell * 11.0 - vec2(beat * 0.35, beat * 0.2)) * 0.45;
     float cover = pattern + rough * 0.95;
-    float foam = step(0.98, cover) * 0.55 + step(1.12, cover) * 0.35;
+    float foam = step(0.94, cover) * 0.34 + step(1.06, cover) * 0.38;
     color = mix(color, light * vec3(0.88, 0.94, 1.0), foam);
 
     float alpha = clamp(max(texel.a, 0.72) + fresnel * 0.2 + foam * 0.3, 0.0, 0.97);

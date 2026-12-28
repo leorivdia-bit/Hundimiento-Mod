@@ -172,6 +172,15 @@ public final class HullLayout {
                 }
                 i = j;
             }
+            out.writeInt(openingCount);
+            for (int o = 0; o < openingCount; o++) {
+                out.writeShort(oa[o]);
+                out.writeShort(ob[o]);
+                out.writeByte(axis[o]);
+                out.writeByte(dir[o]);
+                out.writeBoolean(crack[o]);
+                for (float f : new float[]{area[o], px[o], py[o], pz[o], ex[o], ey[o], ez[o]}) out.writeFloat(f);
+            }
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         } finally {
@@ -180,7 +189,7 @@ public final class HullLayout {
         return bytes.toByteArray();
     }
 
-    /** Reconstruye las salas en el cliente. Los huecos no hacen falta para dibujar. */
+    /** Reconstruye las salas en el cliente, con los huecos que las unen. */
     public static HullLayout decode(byte[] data) {
         try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(
                 new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(data)), 8192))) {
@@ -203,8 +212,22 @@ public final class HullLayout {
                 Arrays.fill(labels, i, i + run, label);
                 i += run;
             }
-            return new HullLayout(v[0], v[1], v[2], v[3], v[4], v[5], labels, v[6],
-                    new int[0], new int[0], new float[7][0], new byte[0], new byte[0], new boolean[0], new BitSet(), null);
+            int n = in.readInt();
+            if (n < 0 || n > 4_000_000) throw new java.io.IOException("huecos no validos");
+            int[] a = new int[n], b = new int[n];
+            float[][] shape = new float[7][n];
+            byte[] axis = new byte[n], dir = new byte[n];
+            boolean[] crack = new boolean[n];
+            for (int o = 0; o < n; o++) {
+                a[o] = in.readUnsignedShort();
+                b[o] = in.readUnsignedShort();
+                axis[o] = in.readByte();
+                dir[o] = in.readByte();
+                crack[o] = in.readBoolean();
+                for (int k = 0; k < 7; k++) shape[k][o] = in.readFloat();
+                if (a[o] > v[6] || b[o] > v[6]) throw new java.io.IOException("hueco no valido");
+            }
+            return new HullLayout(v[0], v[1], v[2], v[3], v[4], v[5], labels, v[6], a, b, shape, axis, dir, crack, new BitSet(), null);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
