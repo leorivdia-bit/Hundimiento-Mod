@@ -4,6 +4,10 @@ import com.leorivdia.hundimiento.client.ClientShips;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.net.WoundsPayload;
+import com.leorivdia.hundimiento.net.DrawnPayload;
+import com.leorivdia.hundimiento.client.Drawn;
+import com.leorivdia.hundimiento.ship.Splitting;
+import net.neoforged.neoforge.network.handling.DirectionalPayloadHandler;
 import com.leorivdia.hundimiento.prueba.Prueba;
 import com.leorivdia.hundimiento.ship.Blasts;
 import com.leorivdia.hundimiento.ship.Buckets;
@@ -47,9 +51,11 @@ public final class Hundimiento {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playBidirectional(DrawnPayload.TYPE, DrawnPayload.CODEC, new DirectionalPayloadHandler<>((payload, context) -> Drawn.receive(payload),
+                (payload, context) -> Splitting.drawn(context.player().getUUID(), payload.ticket())));
         registrar.playToClient(WaterPayload.TYPE, WaterPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
     }
 

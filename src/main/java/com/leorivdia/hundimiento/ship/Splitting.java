@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.net.DrawnPayload;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
@@ -15,14 +16,20 @@ import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.block.Rotation;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix3d;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Un barco que se esta separando en dos cuerpos. Mover medio barco enorme de golpe congelaria el juego varios segundos, asi que
@@ -33,8 +40,8 @@ public final class Splitting {
     /** Tiempo por tick para mover bloques: corto en barcos normales, mas largo en los enormes para que no se eternice. */
     private static final long SHORT = 12_000_000, LONG = 26_000_000;
     private static final int BATCH = 96;
-    /** Ticks que las dos mitades siguen juntas despues de que los jugadores dejen de ver la copia vieja. */
-    private static final int REDRAW = 8;
+    /** Ticks que se espera como mucho a que los jugadores terminen de dibujar. */
+    private static final int PATIENCE = 100;
 
     /** Cuerpos nuevos que aun no son barcos por su cuenta. */
     static final Set<ServerSubLevel> GUESTS = new HashSet<>();
@@ -56,6 +63,10 @@ public final class Splitting {
     public static boolean hides(SubLevel body) {
         return !SECRET.isEmpty() && SECRET.contains(body.getPlot());
     }
+
+    /** Separaciones que esperan a que algun jugador termine de dibujar. */
+    private static final Map<Integer, Splitting> ASKED = new HashMap<>();
+    private static int tickets;
 
     private static boolean batching;
     private static final Set<Shrinkable> TOUCHED = new HashSet<>();
@@ -81,6 +92,7 @@ public final class Splitting {
         GUESTS.clear();
         INVOLVED.clear();
         SECRET.clear();
+        ASKED.clear();
         TOUCHED.clear();
         batching = false;
     }
@@ -94,8 +106,9 @@ public final class Splitting {
     private final CompoundTag wounds;
     private final SubLevelAssemblyHelper.AssemblyTransform transform;
     private final long begin = System.nanoTime();
-    private int cursor, wait, settle;
-    private boolean told;
+    private int cursor, wait, ticket, patience;
+    private boolean told, visible;
+    private final Set<UUID> drawing = new HashSet<>();
     private long spent;
 
     // El barco entero como un solo solido, con la masa que tenia antes de empezar.
@@ -129,7 +142,6 @@ public final class Splitting {
         LevelPlot plot = host.body.getPlot();
         for (PlotChunkHolder chunk : List.copyOf(plot.getLoadedChunks())) chunk.broadcastChanges(chunk.getChunk());
         SECRET.add(plot);
-        settle = Math.clamp(12 + moved.size() / 5000, 14, 40);
         cursor = Math.min(BATCH, moved.size());
         guest = SubLevelAssemblyHelper.assembleBlocks(level, anchor, List.copyOf(moved.subList(0, cursor)), bounds);
         GUESTS.add(guest);
@@ -148,12 +160,10 @@ public final class Splitting {
             move();
             return false;
         }
-        if (settle > 0) {
-            settle--;
-            return false;
-        }
         if (!told) {
+            if (!everyoneHasDrawn()) return false;
             told = true;
+            patience = 0;
             // La mitad nueva ya se ve: se borra la copia vieja, la nueva recibe su agua, sus danos y su hueco, y las dos se estudian.
             SECRET.remove(host.body.getPlot());
             guest.setUserDataTag(host.halve(side, anchor, wounds));
@@ -162,8 +172,9 @@ public final class Splitting {
             return false;
         }
         Ship other = ShipManager.get(level, guest);
+        visible = visible || everyoneHasDrawn();
         wait++;
-        if (wait < REDRAW || (other == null || other.sim() == null || !host.studied()) && wait < 600) return false;
+        if ((!visible || other == null || other.sim() == null || !host.studied()) && wait < 600) return false;
         finish();
         host.hurt();
         if (other != null) other.hurt();
@@ -171,6 +182,30 @@ public final class Splitting {
                 (System.nanoTime() - begin) / 1_000_000_000);
         ShipManager.noteSplit(host.body, guest);
         return true;
+    }
+
+    /** Pregunta a quienes ven el barco si ya han dibujado los ultimos cambios, y espera a que contesten. */
+    private boolean everyoneHasDrawn() {
+        PlayerList players = level.getServer().getPlayerList();
+        // Los cambios salen hacia los jugadores en el tick siguiente; la pregunta tiene que ir detras.
+        if (++patience == 2) {
+            ASKED.remove(ticket);
+            ASKED.put(ticket = ++tickets, this);
+            drawing.clear();
+            for (UUID id : host.body.getTrackingPlayers()) {
+                ServerPlayer player = players.getPlayer(id);
+                if (player != null && drawing.add(id)) PacketDistributor.sendToPlayer(player, new DrawnPayload(ticket));
+            }
+        }
+        if (patience < 4) return false;
+        drawing.removeIf(id -> players.getPlayer(id) == null);
+        return drawing.isEmpty() || patience >= PATIENCE;
+    }
+
+    /** Un jugador ha terminado de dibujar. */
+    public static void drawn(UUID player, int ticket) {
+        Splitting splitting = ASKED.get(ticket);
+        if (splitting != null) splitting.drawing.remove(player);
     }
 
     private void move() {
@@ -206,6 +241,7 @@ public final class Splitting {
         INVOLVED.remove(guest);
         GUESTS.remove(guest);
         SECRET.remove(host.body.getPlot());
+        ASKED.remove(ticket);
         host.moving = false;
         if (!host.body.isRemoved()) host.adopt();
     }
