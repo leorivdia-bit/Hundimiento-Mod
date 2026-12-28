@@ -5,11 +5,13 @@
   "minVersion": "0.8",
   "plugin": "com.leorivdia.hundimiento.mixin.Plugin",
   "mixins": [
+    "ActiveSableCompanionMixin",
     "ChunkHolderMixin",
     "EntityMixin",
     "LevelChunkMixin",
     "PlotChunkHolderMixin",
     "RapierPhysicsPipelineMixin",
+    "SubLevelContainerMixin",
     "SubLevelHeatMapManagerMixin",
     "SubLevelTrackingSystemMixin",
     "VoxelColliderBakeryMixin",
