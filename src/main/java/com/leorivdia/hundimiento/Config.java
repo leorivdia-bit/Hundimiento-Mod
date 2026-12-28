@@ -20,7 +20,7 @@ public final class Config {
         CAUDAL = b.comment("Coeficiente de descarga de los huecos. En barcos reales ronda 0.6.")
                 .defineInRange("coeficienteDeDescarga", 0.6, 0.05, 1.0);
         FUGA_DE_AIRE = b.comment("Segundos que tarda en escapar por rendijas el aire atrapado. 0 = salas hermeticas.")
-                .defineInRange("fugaDeAire", 150.0, 0.0, 100000.0);
+                .defineInRange("fugaDeAire", 30.0, 0.0, 100000.0);
         CASCO_SE_EMPAPA = b.comment("Si es verdadero, un casco de madera inundado se empapa y acaba hundiendose.",
                         "Si es falso, la madera inundada se queda flotando a ras de agua.")
                 .define("cascoSeEmpapa", true);

@@ -32,6 +32,7 @@ public final class HundimientoClient {
             Effects.tick();
         });
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientShips.clear());
+        if ("cliente".equals(System.getProperty("hundimiento.prueba"))) PruebaCliente.start();
     }
 
     private static void registerShaders(RegisterShadersEvent event) {

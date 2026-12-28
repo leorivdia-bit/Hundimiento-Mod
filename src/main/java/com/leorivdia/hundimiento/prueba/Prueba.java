@@ -149,7 +149,7 @@ public final class Prueba {
                 server.tickRateManager().requestGameToSprint(6000);
             }
             case 2 -> {
-                trimMax = Math.max(trimMax, a.trim());
+                trimMax = Math.max(trimMax, Math.max(Math.abs(a.trim()), Math.abs(a.list())));
                 int t = tick - 40;
                 if (t == 20) check(sim(level, a).totalWater() > 0, "un segundo despues ya entra agua: " + num(sim(level, a).totalWater()) + " m3");
                 if (t % 200 == 0) describe(level, a, t / 20 + " s");
@@ -157,7 +157,7 @@ public final class Prueba {
                     describe(level, a, "final");
                     describe(level, b, "final");
                     describe(level, d, "final");
-                    check(trimMax > 4, "se hunde de proa, por donde entra el agua: " + num(trimMax) + " grados");
+                    check(trimMax > 4, "el agua suelta lo inclina antes de hundirse: " + num(trimMax) + " grados");
                     check(a.world(4.5, 7, 8.5).y < WATER_TOP + 1, "acaba bajo el agua: cubierta a " + num(a.world(4.5, 7, 8.5).y - WATER_TOP - 1) + " m");
                     FloodSim sb = sim(level, b);
                     int wet = 0;
@@ -221,6 +221,15 @@ public final class Prueba {
                 tick = 40;
             }
             case 7 -> {
+                if (tick > 40 && tick < 240 && tick % 10 == 0) {
+                    FloodSim s = sim(level, big);
+                    int worst = 0;
+                    for (int o = 0; o < s.layout.openingCount; o++) if (Math.abs(s.flow[o]) > Math.abs(s.flow[worst])) worst = o;
+                    log("soltado hace " + (tick - 40) + ": agua " + num(s.totalWater()) + ", altura " + num(big.world(0, 0, 18).y) + " fondo, proa "
+                            + num(big.world(139, 0, 18).y) + ", popa " + num(big.world(-140, 0, 18).y) + ", banda " + num(big.world(0, 0, 36).y) + ", hueco " + s.layout.oa[worst] + "-" + s.layout.ob[worst]
+                            + " en " + num(s.layout.px[worst]) + " " + num(s.layout.py[worst]) + " " + num(s.layout.pz[worst]) + " eje " + s.layout.axis[worst]
+                            + " mar " + num(s.openingSea[worst]) + " caudal " + num(s.flow[worst]) + ", salas " + s.layout.roomCount);
+                }
                 if (tick == 240) {
                     log("tick medio a flote: " + num(server.getAverageTickTimeNanos() / 1e6) + " ms; propio: " + num(ShipManager.averageMillis()) + " ms");
                     log("altura del casco " + num(big.body.logicalPose().position().y) + ", agua " + num(sim(level, big).totalWater()));

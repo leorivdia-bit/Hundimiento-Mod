@@ -51,3 +51,38 @@ jobs:
         run: |
           cat run/servidor/informe.txt || { tail -150 run/servidor/logs/latest.log; exit 1; }
           grep -q 'PRUEBA SUPERADA' run/servidor/informe.txt
+
+  prueba-cliente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        dibujo: [sodium, normal]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.3'
+      - name: Preparar cliente
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils >/dev/null
+          tools/mods-de-prueba.sh run/cliente/mods ${{ matrix.dibujo }}
+          printf 'renderDistance:6\nsimulationDistance:5\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nnarrator:0\nguiScale:2\nmaxFps:30\nhideGui:true\nsoundCategory_master:0.0\n' > run/cliente/options.txt
+      - name: Jugar la escena
+        run: |
+          export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_GL_VERSION_OVERRIDE=4.5
+          timeout 1800 xvfb-run -a -s "-screen 0 1280x720x24" gradle runPruebaCliente || true
+          grep -aE '\[prueba\]|ERROR|Exception' run/cliente/logs/latest.log | cut -c1-300 | head -80
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: capturas-${{ matrix.dibujo }}
+          path: |
+            run/cliente/screenshots/
+            run/cliente/logs/latest.log
+            run/cliente/crash-reports/
