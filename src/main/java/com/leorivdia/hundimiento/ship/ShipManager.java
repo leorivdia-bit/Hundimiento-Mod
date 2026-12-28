@@ -5,10 +5,13 @@ import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.SubLevelObserver;
+import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -101,7 +104,12 @@ public final class ShipManager {
         long begin = System.nanoTime();
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) return;
-        Map<SubLevel, Ship> map = SHIPS.computeIfAbsent(level, l -> new HashMap<>());
+        Map<SubLevel, Ship> map = SHIPS.computeIfAbsent(level, l -> {
+            container.addObserver(HEIR);
+            return new HashMap<>();
+        });
+        inheritance = null;
+        for (Ship ship : map.values()) ship.moving = false;
         map.values().removeIf(ship -> ship.body.isRemoved() || container.getSubLevel(ship.body.getUniqueId()) != ship.body);
         long now = level.getGameTime();
         for (ServerSubLevel body : List.copyOf(container.getAllSubLevels())) {
@@ -152,6 +160,32 @@ public final class ShipManager {
     static boolean touches(ServerLevel level, double x, double y, double z) {
         for (Ship ship : ships(level)) if (ship.occupies(x, y, z)) return true;
         return false;
+    }
+
+    /** Lo que se lleva la parte que se esta separando: su agua, sus danos y el hueco por el que se rompio. */
+    private static @Nullable CompoundTag inheritance;
+
+    static void leave(CompoundTag tag) {
+        inheritance = tag;
+    }
+
+    /** Sable avisa aqui de cada cuerpo nuevo, justo al crearlo y antes de llenarlo de bloques. */
+    private static final SubLevelObserver HEIR = new SubLevelObserver() {
+        @Override
+        public void onSubLevelAdded(SubLevel body) {
+            if (inheritance != null && body instanceof ServerSubLevel server) server.setUserDataTag(inheritance);
+            inheritance = null;
+        }
+    };
+
+    /** Sable separa por su cuenta los trozos que se quedan sueltos; aqui se reparte el agua antes de que lo haga. */
+    public static void onSplit(Level world, BoundingBox3ic bounds, Collection<BlockPos> blocks) {
+        if (!(world instanceof ServerLevel level) || blocks.isEmpty()) return;
+        BlockPos anchor = blocks.iterator().next();
+        Ship ship = at(level, anchor);
+        if (ship == null) return;
+        ship.moving = true;
+        if (blocks.size() >= 60 && ship.sim() != null) leave(ship.halve(blocks, anchor));
     }
 
     /** Cuerpos nacidos al partirse un barco, para poder seguirles la pista en las pruebas. */

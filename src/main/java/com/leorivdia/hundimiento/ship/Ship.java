@@ -898,6 +898,40 @@ public final class Ship {
         return user;
     }
 
+    /** Lo mismo cuando la parte que se va es un monton de bloques: el espacio interior va con la pared que tenga mas cerca. */
+    CompoundTag halve(Collection<BlockPos> moved, BlockPos anchor) {
+        HullGrid g = grid;
+        byte[] owner = new byte[g.mask.length];
+        int[] queue = new int[owner.length];
+        int head = 0, tail = 0;
+        for (BlockPos p : moved) {
+            int i = g.indexOfBlock(p.getX(), p.getY(), p.getZ());
+            if (i < 0 || owner[i] != 0) continue;
+            owner[i] = 2;
+            queue[tail++] = i;
+        }
+        for (int i = 0; i < owner.length; i++) {
+            if (owner[i] != 0 || g.solid[i] == 0) continue;
+            owner[i] = 1;
+            queue[tail++] = i;
+        }
+        int layer = g.nx * g.nz;
+        int[] steps = {1, -1, g.nx, -g.nx, layer, -layer};
+        while (head < tail) {
+            int i = queue[head++];
+            for (int step : steps) {
+                int j = i + step;
+                if (j < 0 || j >= owner.length || owner[j] != 0) continue;
+                owner[j] = owner[i];
+                queue[tail++] = j;
+            }
+        }
+        return halve((x, y, z) -> {
+            int i = g.indexOfBlock(x, y, z);
+            return i >= 0 && owner[i] == 2;
+        }, anchor);
+    }
+
     private void putWounds(CompoundTag data, BlockPos center, Side side) {
         LongArrayList at = new LongArrayList();
         ByteArrayList how = new ByteArrayList();

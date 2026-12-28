@@ -186,19 +186,77 @@ final class PruebaCliente {
             }
             case 1860 -> shot(mc, "17-partiendose");
             case 1900 -> shot(mc, "18-partido");
-            case 2060 -> shot(mc, "19-dos-mitades");
-            case 2400 -> {
-                shot(mc, "20-hundidas");
-                server(level -> {
-                    Vector3d p = crash.world(30, 8, 25), to = crash.world(6, 2, 20);
-                    p.y = Math.min(p.y, Prueba.WATER_TOP - 4);
-                    aim(level, p, to);
-                });
-            }
-            case 2440 -> shot(mc, "21-en-el-fondo");
-            case 2460 -> mc.stop();
+            // Un barco de pasajeros que hace agua por la proa, levanta la popa y se parte.
+            case 1905 -> server(level -> {
+                crash.body().markRemoved();
+                com.leorivdia.hundimiento.ship.ShipManager.SPLITS.keySet().forEach(dev.ryanhcode.sable.sublevel.ServerSubLevel::markRemoved);
+                com.leorivdia.hundimiento.Config.VELOCIDAD.set(3.0);
+                Prueba.pool(level, 140, 0, 200, 150);
+                liner = Prueba.build(level, new net.minecraft.core.BlockPos(162, Prueba.WATER_TOP - 5, 15), 15, 22, 110, PruebaCliente::liner);
+            });
+            case 1990 -> server(level -> {
+                aim(level, liner.world(62, 22, 78), liner.world(7, 7, 52));
+                for (int k : new int[]{100, 101, 88, 89, 76, 77, 64, 65}) for (int y = 1; y < 4; y++) for (int x : new int[]{0, 14, 1, 13}) level.setBlock(liner.inPlot(x, y, k), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            });
+            case 2020 -> shot(mc, "19-titanic-1");
+            case 2200 -> shot(mc, "20-titanic-2");
             default -> {
+                if (tick > 2200 && tick < 5000 && liner != null) titanic(mc);
             }
         }
+    }
+
+    private static int breakTick, shots;
+
+    private static void titanic(Minecraft mc) {
+        if (breakTick == 0) {
+            if (tick % 10 == 0) server(level -> {
+                var ship = com.leorivdia.hundimiento.ship.ShipManager.get(level, liner.body());
+                if (ship == null || ship.sim() == null || broken) return;
+                double trim = liner.trim();
+                if (tick % 200 == 0) Hundimiento.LOG.info("[prueba] trimado {} esfuerzo {} agua {}", trim, ship.backbone().ratio(), ship.sim().totalWater());
+                if (trim > 17 || tick > 4300) {
+                    broken = true;
+                    ship.backbone().force();
+                }
+            });
+            if (broken) {
+                breakTick = tick;
+                shot(mc, "21-titanic-3");
+            }
+            return;
+        }
+        int t = tick - breakTick;
+        for (int moment : new int[]{25, 50, 80, 130, 200, 300}) if (t == moment) shot(mc, "22-titanic-" + (4 + shots++));
+        if (t == 420) server(level -> aim(level, new Vector3d(191, Prueba.FLOOR + 14, 75), new Vector3d(169, Prueba.FLOOR + 6, 70)));
+        if (t == 520) shot(mc, "23-titanic-fondo");
+        if (t == 540) mc.stop();
+    }
+
+    private static volatile boolean broken;
+    private static volatile Prueba.Hull liner;
+
+    /** Transatlantico de 110: casco negro, superestructura blanca y tres chimeneas. */
+    private static BlockState liner(int x, int y, int z) {
+        BlockState black = Blocks.DARK_OAK_PLANKS.defaultBlockState(), red = Blocks.MANGROVE_PLANKS.defaultBlockState(), white = Blocks.BIRCH_PLANKS.defaultBlockState(),
+                deck = Blocks.OAK_PLANKS.defaultBlockState(), glass = Blocks.GLASS.defaultBlockState();
+        double bow = Math.min(1, 0.12 + (109 - z) / 16.0), stern = Math.min(1, 0.45 + z / 14.0), half = 7.4 * bow * stern * Math.min(1, 0.62 + y / 8.0), off = Math.abs(x - 7);
+        if (y < 11) {
+            if (off > half) return null;
+            boolean shell = off > half - 1.25 || y == 0 || z == 0 || z == 109;
+            if (shell) return y < 5 ? red : y == 8 && z % 3 == 1 && off > 2 ? glass : black;
+            if (z % 12 == 0 && y < 8) return black;
+            if (y == 8 || y == 10) return z % 12 > 5 && z % 12 < 8 && off < 2 ? null : deck;
+            return null;
+        }
+        if (z > 26 && z < 86 && off <= 4 && y < 15) {
+            boolean wall = off == 4 || z == 27 || z == 85 || y == 14;
+            return wall ? y == 12 && z % 2 == 0 && y != 14 ? glass : white : null;
+        }
+        for (int c : new int[]{38, 56, 74}) {
+            double d = Math.hypot(x - 7, z - c - (y - 15) * -0.15);
+            if (y >= 15 && y < 22 && d < 2.3 && d > 1.2) return y > 19 ? Blocks.BLACK_WOOL.defaultBlockState() : Blocks.ORANGE_TERRACOTTA.defaultBlockState();
+        }
+        return null;
     }
 }

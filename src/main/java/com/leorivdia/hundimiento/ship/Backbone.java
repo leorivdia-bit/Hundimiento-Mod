@@ -191,6 +191,7 @@ public final class Backbone {
         var tag = ship.halve((x, y, z) -> beyond(x, y, z) == moveFar, anchor);
         ServerSubLevel piece;
         ship.moving = true;
+        ShipManager.leave(tag);
         try {
             BoundingBox3i bounds = BoundingBox3i.from(moved);
             bounds.expand(1, 1, 1);
@@ -198,7 +199,6 @@ public final class Backbone {
         } finally {
             ship.moving = false;
         }
-        piece.setUserDataTag(tag);
         Hundimiento.LOG.info("Barco partido en dos: {} y {} bloques, {} ms", near.size(), far.size(), (System.nanoTime() - begin) / 1_000_000);
         ShipManager.noteSplit(ship.body, piece);
     }

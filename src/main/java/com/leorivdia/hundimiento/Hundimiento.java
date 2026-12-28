@@ -11,6 +11,7 @@ import com.leorivdia.hundimiento.ship.Repairs;
 import com.leorivdia.hundimiento.wreck.Debris;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import com.mojang.logging.LogUtils;
+import dev.ryanhcode.sable.sublevel.plot.heat.SubLevelHeatMapManager;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -40,6 +41,7 @@ public final class Hundimiento {
         NeoForge.EVENT_BUS.addListener(Buckets::onUse);
         NeoForge.EVENT_BUS.addListener(Repairs::onUse);
         NeoForge.EVENT_BUS.addListener(Blasts::onExplosion);
+        SubLevelHeatMapManager.addSplitListener(ShipManager::onSplit);
         if (System.getProperty("hundimiento.prueba") != null) Prueba.start();
     }
 

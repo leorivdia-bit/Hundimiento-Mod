@@ -224,6 +224,8 @@ final class PruebaChoques {
                 if (tick < 60) return false;
                 if (tick == 60) log("intactos: esfuerzo " + num(ship(level, mangled).backbone().ratio()) + " y " + num(ship(level, mined).backbone().ratio()));
                 if (tick == 80) {
+                    START.clear();
+                    START.put(Blocks.MANGROVE_PLANKS, tally(level, Blocks.MANGROVE_PLANKS));
                     // Falta casi toda la seccion central: solo queda la cubierta y un trozo de costado.
                     for (int k = 47; k <= 53; k++) for (int j = 0; j < 9; j++) for (int i = 0; i < 13; i++) {
                         if (j < 6 || i > 3) level.setBlock(mangled.inPlot(i, j, k), Blocks.AIR.defaultBlockState(), 3);
@@ -233,9 +235,14 @@ final class PruebaChoques {
                     log("la mina deja " + ship(level, mined).woundCount() + " bloques agrietados y " + count(mined.body()) + " en su sitio; esfuerzo " + num(ship(level, mined).backbone().ratio()));
                 }
                 if (tick > 80 && tick % 40 == 0 && tick < 400) {
-                    log((tick - 80) / 20 + " s: esfuerzo " + num(ship(level, mangled).backbone().ratio()) + " y " + num(ship(level, mined).backbone().ratio()));
+                    Ship one = ShipManager.get(level, mangled.body()), two = ShipManager.get(level, mined.body());
+                    log((tick - 80) / 20 + " s: " + (one == null ? "-" : num(one.backbone().ratio())) + " y " + (two == null ? "-" : num(two.backbone().ratio())) + ", partes " + ShipManager.SPLITS.size()
+                            + ", cuerpos " + SubLevelContainer.getContainer(level).getAllSubLevels().size());
                 }
                 if (tick == 700) {
+                    int now = tally(level, Blocks.MANGROVE_PLANKS);
+                    check(now == START.get(Blocks.MANGROVE_PLANKS), "la explosion no hace desaparecer bloques: " + START.get(Blocks.MANGROVE_PLANKS) + " -> " + now);
+                    log("cuerpos: " + mangled.body().isRemoved() + " " + mined.body().isRemoved());
                     check(ShipManager.SPLITS.containsValue(mangled.body()), "un barco de 100 con el centro destrozado se parte");
                     check(ShipManager.SPLITS.containsValue(mined.body()), "una mina bajo la quilla parte un barco de 100");
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
