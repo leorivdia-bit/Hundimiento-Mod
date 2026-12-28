@@ -317,7 +317,7 @@ public final class Ship {
             hurt();
         }
         // Si se ha posado tan despacio que nadie ha notado el golpe, su propio peso lo asienta en el barro.
-        if (sunk && landings == 0 && still == 60 && landing == null && grid != null && scan == null && splitting == null && Config.DEFORMACION.get() > 0) {
+        if (sunk && landings == 0 && still == 60 && now % 10 == 0 && landing == null && grid != null && scan == null && splitting == null && Config.DEFORMACION.get() > 0) {
             double weight = body.getMassTracker().getMass();
             landing = Landing.plan(this, new Vector3d(0, -1.6, 0), 1.6, 1.3 * weight);
             if (landing != null) {
@@ -327,8 +327,15 @@ public final class Ship {
         }
         if (mud > 0) mud--;
         double speed = motion().length();
-        still = speed < 0.06 && turning() < 0.012 ? still + 1 : 0;
-        if (asleep && (speed > 0.15 || dirty || landing != null)) asleep = false;
+        // La velocidad de un cuerpo apoyado tiembla en cada paso: se mira cuanto se ha movido de verdad en medio segundo.
+        if (now % 10 == 0) {
+            Pose3dc pose = body.logicalPose();
+            boolean moved = pose.position().distanceSquared(restAt) > 0.0016 || Math.abs(pose.orientation().dot(restTurn)) < 0.9999999;
+            still = moved ? 0 : still + 10;
+            restAt.set(pose.position());
+            restTurn.set(pose.orientation());
+        }
+        if (asleep && (speed > 0.4 || dirty || landing != null)) asleep = false;
         else if (!asleep && sunk && still > 200 && landing == null && !dirty && running == null) {
             asleep = true;
             seaMark = seaHeight();
@@ -354,9 +361,8 @@ public final class Ship {
         return total / Math.max(1, sim.solidTop.length);
     }
 
-    private double turning() {
-        return SubLevelPhysicsSystem.require(level).getPhysicsHandle(body).getAngularVelocity(new Vector3d()).length();
-    }
+    private final Vector3d restAt = new Vector3d();
+    private final org.joml.Quaterniond restTurn = new org.joml.Quaterniond();
 
     /** Si lleva unos segundos quieto en el fondo. */
     public boolean isResting() {
