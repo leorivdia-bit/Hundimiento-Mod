@@ -276,6 +276,11 @@ public final class Prueba {
                     pig.moveTo(in.x, in.y, in.z);
                     level.addFreshEntity(pig);
                 }
+                if (tick > 540 && tick < 559 && tick % 3 == 0) {
+                    Vector3d floor = cabins.world(2.5, 2, 7.5);
+                    log("cerdo a " + num(pig.getX() - floor.x) + " " + num(pig.getY() - floor.y) + " " + num(pig.getZ() - floor.z) + " del suelo, superficie a "
+                            + num(ShipWater.surfaceAt(level, pig.getX(), pig.getY() + 0.05, pig.getZ()) - floor.y) + ", en agua " + pig.isInWater() + ", total " + num(sim(level, cabins).totalWater()));
+                }
                 if (tick == 558) swam = pig.isInWater() && pig.getY() > WATER_TOP + 20;
                 if (tick == 560) {
                     BlockPos wet = cabins.inPlot(2, 2, 7), dryRoom = cabins.inPlot(2, 2, 13);

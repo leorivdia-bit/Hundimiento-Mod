@@ -25,6 +25,9 @@ final class PruebaTuberia {
     }
 
     static int push(ServerLevel level, BlockPos pipe, Direction face) {
-        return open(level, pipe, face).fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+        // Como en el juego, el primer cubo llena la boca de la tuberia y el segundo empuja al anterior.
+        IFluidHandler handler = open(level, pipe, face);
+        handler.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+        return handler.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
     }
 }
