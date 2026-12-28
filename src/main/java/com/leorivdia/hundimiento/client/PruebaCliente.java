@@ -185,24 +185,24 @@ final class PruebaCliente {
                     aim(level, crash.world(34, 14, 25), crash.world(6, 3, 25));
                 });
             }
-            case 1860 -> shot(mc, "17-partiendose");
-            case 1900 -> shot(mc, "18-partido");
+            case 1870 -> shot(mc, "17-partiendose");
+            case 1955 -> shot(mc, "18-partido");
             // Un barco de pasajeros que hace agua por la proa, levanta la popa y se parte.
-            case 1905 -> server(level -> {
+            case 1960 -> server(level -> {
                 crash.body().markRemoved();
                 com.leorivdia.hundimiento.ship.ShipManager.SPLITS.keySet().forEach(dev.ryanhcode.sable.sublevel.ServerSubLevel::markRemoved);
                 com.leorivdia.hundimiento.Config.VELOCIDAD.set(3.0);
                 Prueba.pool(level, 140, 0, 200, 150);
                 liner = Prueba.build(level, new net.minecraft.core.BlockPos(162, Prueba.WATER_TOP - 5, 15), 15, 22, 110, PruebaCliente::liner);
             });
-            case 1990 -> server(level -> {
+            case 2045 -> server(level -> {
                 aim(level, liner.world(62, 22, 78), liner.world(7, 7, 52));
                 for (int k : new int[]{100, 101, 88, 89, 76, 77, 64, 65}) for (int y = 1; y < 4; y++) for (int x : new int[]{0, 14, 1, 13}) level.setBlock(liner.inPlot(x, y, k), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             });
-            case 2020 -> shot(mc, "19-titanic-1");
-            case 2200 -> shot(mc, "20-titanic-2");
+            case 2075 -> shot(mc, "19-titanic-1");
+            case 2250 -> shot(mc, "20-titanic-2");
             default -> {
-                if (tick > 2200 && tick < 5000 && liner != null) titanic(mc);
+                if (tick > 2250 && tick < 5050 && liner != null) titanic(mc);
             }
         }
     }

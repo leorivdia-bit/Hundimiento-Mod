@@ -41,7 +41,7 @@ public final class Splitting {
     private static final long SHORT = 12_000_000, LONG = 26_000_000;
     private static final int BATCH = 96;
     /** Ticks que se espera como mucho a que los jugadores terminen de dibujar. */
-    private static final int PATIENCE = 100;
+    private static final int PATIENCE = 60;
 
     /** Cuerpos nuevos que aun no son barcos por su cuenta. */
     static final Set<ServerSubLevel> GUESTS = new HashSet<>();
