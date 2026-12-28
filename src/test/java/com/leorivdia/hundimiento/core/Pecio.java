@@ -5,7 +5,6 @@ import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 
 /** Posa un barco en el fondo y dibuja como queda, para ver la deformacion sin abrir el juego. */
@@ -88,12 +87,12 @@ public final class Pecio {
             if (c.first[k] < 0) continue;
             long key = Furrow.key((int) Math.floor(wx[k]), (int) Math.floor(wz[k]));
             if (gap[k] < p + 2) covered.add(key);
-            int d = (int) Math.floor(Math.max(0, p - gap[k]) * (1 - share[k]) + 0.6);
+            int d = (int) Math.floor(Math.max(0, p - gap[k]) * (1.25 - share[k]) + 0.6);
             if (d > 0) dug.merge(key, d, Math::max);
         }
-        Map<Long, Integer> rim = Furrow.rim(dug, covered, 1.5, 0, new Random(3));
         int out = 0, up = 0;
         for (int d : dug.values()) out += d;
+        Map<Long, Integer> rim = Furrow.rim(covered, out, 4, 1.5, 0, 3);
         for (int d : rim.values()) up += d;
         System.out.println("excavado " + out + ", amontonado " + up);
         draw(g, a[3], ux, uy, -lowest - p, dug, rim);

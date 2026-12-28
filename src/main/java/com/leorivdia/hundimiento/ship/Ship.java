@@ -249,7 +249,7 @@ public final class Ship {
         return sunk || sim != null && sim.totalWater() > 0.1 * sim.layout.totalRoomCells() && sim.totalWater() > 5;
     }
 
-    private Vector3d motion() {
+    Vector3d motion() {
         return SubLevelPhysicsSystem.require(level).getPhysicsHandle(body).getLinearVelocity(new Vector3d());
     }
 
@@ -494,6 +494,7 @@ public final class Ship {
         SolidBricks solids = layout.solids;
         simVolume = 0;
         for (float v : solids.volume) simVolume += v;
+        roomVolume = layout.totalRoomCells();
         if (solids.count > 0) {
             next.setFallShape(WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length());
             next.alongX = solids.maxX - solids.minX >= solids.maxZ - solids.minZ;
@@ -760,14 +761,17 @@ public final class Ship {
         }
         impulse.set(up).mul(lift * dt);
         double keel = weight * (1 - fall);
-        torque.set(sim.momentX - sim.lift * cx - keel * ballast[0], sim.momentY - sim.lift * cy - keel * ballast[1], sim.momentZ - sim.lift * cz - keel * ballast[2])
+        // Hundido, lo pesado de un barco sigue abajo: tiende a caer derecho.
+        double low = solids && fall > 0 ? fall * weight * Math.min(1.5, 0.012 * Math.max(l.nx, l.nz) + 0.02 * Math.min(l.nx, l.nz)) : 0;
+        torque.set(sim.momentX - sim.lift * cx - keel * ballast[0], sim.momentY - sim.lift * cy - keel * ballast[1] + low, sim.momentZ - sim.lift * cz - keel * ballast[2])
                 .cross(up).mul(dt);
+        if (solids && fall > 0.05) planing(dt);
         if (mud > 0 || landing != null) {
             // El barro agarra: el casco se hunde despacio en el hueco que ha abierto.
             double grip = Math.min(0.5, 3.5 * dt);
             impulse.fma(-grip * mass, linear);
             inertia.transform(angular, tmp);
-            torque.fma(-grip, tmp);
+            torque.fma(-Math.min(0.3, 0.6 * dt), tmp);
         }
         if (solids) {
             // El freno nunca puede invertir el movimiento en un solo paso.
@@ -791,6 +795,21 @@ public final class Ship {
         }
         return impulse.isFinite() && torque.isFinite();
     }
+
+    /**
+     * Un cuerpo alargado que cae de punta no es estable: el agua que arrastra lo va atravesando hasta que baja de plano, como una
+     * hoja (momento de Munk). Por eso los barcos hundidos no se clavan de pie.
+     */
+    private void planing(double dt) {
+        SolidBricks s = sim.layout.solids;
+        double x = s.maxX - s.minX + 1, y = s.maxY - s.minY + 1, z = s.maxZ - s.minZ + 1;
+        double water = WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length() * (simVolume + roomVolume);
+        double ax = 0.9 * (y + z) / (y + z + 2 * x), ay = 0.9 * (x + z) / (x + z + 2 * y), az = 0.9 * (x + y) / (x + y + 2 * z);
+        tmp.set(ax * linear.x, ay * linear.y, az * linear.z).mul(water);
+        torque.fma(-1.5 * fall * dt, linear.cross(tmp, new Vector3d()));
+    }
+
+    private double roomVolume;
 
     /** Mar de fondo: dos trenes de olas de aguas profundas. En un barco largo se compensan solas a lo largo del casco. */
     private void updateWaves(Pose3dc pose) {
@@ -881,6 +900,18 @@ public final class Ship {
         for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
             BlockPos next = at.offset(dx, dy, dz);
             if (isWall(next) || roomAt(next) != 0) return true;
+        }
+        return false;
+    }
+
+    /** Si un bloque del mundo se meteria dentro de la chapa. */
+    boolean overlaps(double x, double y, double z) {
+        if (grid == null || !body.boundingBox().contains(x, y, z)) return false;
+        for (int k = 0; k < 9; k++) {
+            double r = k == 8 ? 0 : 0.38;
+            body.logicalPose().transformPositionInverse(work.set(x + ((k & 1) == 0 ? r : -r), y + ((k & 2) == 0 ? r : -r), z + ((k & 4) == 0 ? r : -r)));
+            int i = grid.indexOfBlock((int) Math.floor(work.x), (int) Math.floor(work.y), (int) Math.floor(work.z));
+            if (i >= 0 && grid.solid[i] != 0) return true;
         }
         return false;
     }

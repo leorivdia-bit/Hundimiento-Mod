@@ -227,10 +227,20 @@ final class PruebaCliente {
             }
             return;
         }
-        int t = tick - breakTick;
+        int since = tick - breakTick, t = since;
         for (int moment : new int[]{8, 20, 32, 44, 56, 70, 90, 130, 200, 300}) if (t == moment) shot(mc, "22-titanic-" + (char) ('a' + shots++));
         // Ya en el fondo, se vacia la piscina para ver bien como ha quedado.
-        if (t == 1300) server(level -> Prueba.deep(level, 130, 0, 210, 150, 0, false));
+        if (drained == 0 && t > 600 && t % 20 == 0) server(level -> {
+            int down = 0;
+            for (var ship : com.leorivdia.hundimiento.ship.ShipManager.ships(level)) if (ship.landings() > 0 && !ship.isLanding() && ship.body.logicalPose().position().y() < Prueba.FLOOR + 30) down++;
+            if (down >= 2 && ++calm > 20 || since > 6000) {
+                Prueba.deep(level, 130, 0, 210, 150, 0, false);
+                drained = -1;
+            }
+        });
+        if (drained == -1) drained = t;
+        if (drained <= 0) return;
+        t = t - drained + 1300;
         for (int k = 0; k < 6; k++) {
             int view = k;
             if (t == 1400 + k * 60) server(level -> wreck(level, view));
@@ -238,6 +248,8 @@ final class PruebaCliente {
         }
         if (t == 1780) mc.stop();
     }
+
+    private static volatile int drained, calm;
 
     /** Vistas de las dos mitades posadas en el fondo. */
     private static void wreck(net.minecraft.server.level.ServerLevel level, int view) {

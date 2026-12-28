@@ -140,7 +140,7 @@ public final class ShipManager {
             gone |= ship.body.isRemoved();
         }
         // Si se guarda la partida con cuerpos deshechos pendientes de retirar, Sable falla y el mundo se queda sin guardar.
-        if (gone || crumbled) container.processSubLevelRemovals();
+        if (gone || crumbled) flush(container);
         crumbled = false;
         spent += System.nanoTime() - begin;
         if (level.dimension() == Level.OVERWORLD) {
@@ -157,11 +157,21 @@ public final class ShipManager {
         spent += System.nanoTime() - begin;
     }
 
+    /** Sable se salta algunos cuerpos cuando hay que retirar varios a la vez: se repite hasta que no quede ninguno. */
+    private static void flush(ServerSubLevelContainer container) {
+        for (int k = 0; k < 64; k++) {
+            container.processSubLevelRemovals();
+            boolean left = false;
+            for (SubLevel body : container.getAllSubLevels()) left |= body.isRemoved();
+            if (!left) return;
+        }
+    }
+
     /** Antes de guardar al salir se retiran los cuerpos deshechos, que harian fallar el guardado. */
     public static void onServerStopping(ServerStoppingEvent event) {
         for (ServerLevel level : event.getServer().getAllLevels()) {
             ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
-            if (container != null) container.processSubLevelRemovals();
+            if (container != null) flush(container);
         }
     }
 

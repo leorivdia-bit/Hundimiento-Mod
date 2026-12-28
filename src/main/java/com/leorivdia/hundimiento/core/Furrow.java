@@ -5,11 +5,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 
 /**
- * El terreno que aparta un casco al clavarse: lo que sale del surco se amontona alrededor en un reborde, mas alto por el lado hacia
+ * El terreno que aparta un casco al clavarse: lo que sale del surco se amontona contra el casco en un reborde, mas alto por el lado hacia
  * el que resbalaba el barco. Es lo que se ve en el fondo junto a la proa del Titanic.
  */
 public final class Furrow {
@@ -29,76 +28,73 @@ public final class Furrow {
     }
 
     /**
-     * Reparte el volumen excavado. dug son las columnas excavadas con su profundidad, covered las que tienen casco encima y
-     * (sx, sz) la velocidad con la que resbalaba. Devuelve cuantos bloques sube cada columna de alrededor.
+     * Amontona un volumen de tierra contra el casco. hull son las columnas que tienen casco encima y (sx, sz) la velocidad con la que
+     * resbalaba. Devuelve cuantos bloques sube cada columna de alrededor: mas junto al casco y suavemente hacia fuera.
      */
-    public static Map<Long, Integer> rim(Map<Long, Integer> dug, Set<Long> covered, double sx, double sz, Random random) {
+    public static Map<Long, Integer> rim(Set<Long> hull, int volume, double peak, double sx, double sz, long seed) {
         Map<Long, Integer> out = new HashMap<>();
-        int volume = 0, deepest = 0;
+        if (volume <= 0 || hull.isEmpty()) return out;
         double mx = 0, mz = 0;
-        for (Map.Entry<Long, Integer> e : dug.entrySet()) {
-            volume += e.getValue();
-            deepest = Math.max(deepest, e.getValue());
-            mx += x(e.getKey());
-            mz += z(e.getKey());
+        for (long k : hull) {
+            mx += x(k);
+            mz += z(k);
         }
-        if (volume == 0) return out;
-        mx /= dug.size();
-        mz /= dug.size();
-        double slide = Math.hypot(sx, sz), pull = Math.min(0.9, slide * 0.35);
-        // Distancia de cada columna de alrededor al borde del surco.
-        Map<Long, Integer> far = new HashMap<>();
+        mx /= hull.size();
+        mz /= hull.size();
+        double slide = Math.hypot(sx, sz), pull = Math.min(0.8, slide * 0.3);
+        // Distancia de cada columna al casco: se propaga cual es la columna de casco mas cercana.
+        int reach = 11;
+        Map<Long, Long> nearest = new HashMap<>();
         ArrayDeque<Long> queue = new ArrayDeque<>();
-        for (long k : dug.keySet()) {
-            far.put(k, 0);
+        for (long k : hull) {
+            nearest.put(k, k);
             queue.add(k);
         }
-        int reach = 10;
         List<Long> free = new ArrayList<>();
         while (!queue.isEmpty()) {
-            long k = queue.poll();
-            int d = far.get(k);
-            if (d >= reach) continue;
-            for (int s = 0; s < 4; s++) {
-                long next = key(x(k) + (s == 0 ? 1 : s == 1 ? -1 : 0), z(k) + (s == 2 ? 1 : s == 3 ? -1 : 0));
-                if (far.containsKey(next)) continue;
-                // Bajo el casco no se puede amontonar nada, pero el reborde sale por el otro lado.
-                boolean under = covered.contains(next);
-                far.put(next, under ? d : d + 1);
+            long k = queue.poll(), from = nearest.get(k);
+            for (int s = 0; s < 8; s++) {
+                int dx = s == 0 || s == 4 || s == 5 ? 1 : s == 1 || s == 6 || s == 7 ? -1 : 0, dz = s == 2 || s == 4 || s == 6 ? 1 : s == 3 || s == 5 || s == 7 ? -1 : 0;
+                long next = key(x(k) + dx, z(k) + dz);
+                if (nearest.containsKey(next) || Math.hypot(x(next) - x(from), z(next) - z(from)) > reach) continue;
+                nearest.put(next, from);
                 queue.add(next);
-                if (!under) free.add(next);
+                free.add(next);
             }
         }
-        if (free.isEmpty()) return out;
-        double most = 1.6 + 0.7 * deepest;
-        double[] want = new double[free.size()];
-        for (double width = 4; ; width += 1.5) {
-            double sum = 0;
-            for (int i = 0; i < want.length; i++) {
-                long k = free.get(i);
-                double w = Math.max(0, 1 - (far.get(k) - 1) / width), dx = x(k) - mx, dz = z(k) - mz, r = Math.max(1, Math.hypot(dx, dz));
+        double[] shape = new double[free.size()];
+        int[] height = new int[free.size()];
+        for (double width = 3.5; ; width += 1) {
+            for (int i = 0; i < shape.length; i++) {
+                long k = free.get(i), from = nearest.get(k);
+                double d = Math.hypot(x(k) - x(from), z(k) - z(from)) - 0.8, dx = x(k) - mx, dz = z(k) - mz, r = Math.max(1, Math.hypot(dx, dz));
+                double w = Math.pow(Math.max(0, 1 - d / width), 1.3);
                 if (slide > 0.2) w *= 1 + pull * (dx * sx + dz * sz) / (r * slide);
-                want[i] = w * w;
-                sum += want[i];
+                shape[i] = w * (0.7 + 0.6 * wave(x(k), z(k), seed));
             }
-            double scale = volume / Math.max(1e-6, sum), peak = 0, kept = 0;
-            for (int i = 0; i < want.length; i++) {
-                want[i] = Math.min(most, want[i] * scale);
-                peak = Math.max(peak, want[i]);
-                kept += want[i];
+            // Se busca la altura con la que cuadra el volumen.
+            double low = 0, high = peak;
+            for (int it = 0; it < 14; it++) {
+                double h = (low + high) / 2;
+                if (fill(shape, h, height) > volume) high = h;
+                else low = h;
             }
-            if (kept > 0.93 * volume || width > reach) break;
+            int total = fill(shape, low, height);
+            if (total > 0.9 * volume || width >= reach - 1) break;
         }
-        double carry = 0;
-        for (int i = 0; i < want.length; i++) {
-            double w = want[i] + carry + (random.nextDouble() - 0.5) * 0.5 * Math.min(1, want[i]);
-            int h = (int) Math.floor(w + 0.5);
-            h = Math.max(0, Math.min(h, volume));
-            carry = Math.max(-1, Math.min(1, want[i] + carry - h));
-            if (h == 0) continue;
-            out.put(free.get(i), h);
-            volume -= h;
-        }
+        for (int i = 0; i < height.length; i++) if (height[i] > 0) out.put(free.get(i), height[i]);
         return out;
+    }
+
+    private static int fill(double[] shape, double h, int[] height) {
+        int total = 0;
+        for (int i = 0; i < shape.length; i++) total += height[i] = (int) Math.floor(shape[i] * h + 0.45);
+        return total;
+    }
+
+    /** Ondulacion suave de 0 a 1, para que el monton no salga recortado a compas. */
+    private static double wave(int x, int z, long seed) {
+        double p = seed & 1023;
+        return 0.5 + 0.2 * Math.sin(x * 0.55 + z * 0.21 + p) + 0.2 * Math.sin(z * 0.47 - x * 0.18 + p * 1.7) + 0.1 * Math.sin((x + z) * 0.9 + p * 0.3);
     }
 }

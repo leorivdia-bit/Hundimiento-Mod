@@ -42,7 +42,7 @@ final class Landing {
     private record Hole(int x, int z, int top, int depth, double order) {
     }
 
-    private record Heap(int x, int z, int height) {
+    private record Heap(int x, int z, int from, int height) {
     }
 
     private final Ship ship;
@@ -51,7 +51,6 @@ final class Landing {
     private final int ox, oy, oz, nx, layer;
     private final List<Hole> holes = new ArrayList<>();
     private final Map<Long, Integer> dug = new HashMap<>();
-    private final Set<Long> covered = new HashSet<>();
     private final ArrayDeque<BlockState> spoil = new ArrayDeque<>();
     private final double slideX, slideZ, power;
     private @Nullable List<Heap> heaps;
@@ -78,6 +77,7 @@ final class Landing {
         HullGrid g = ship.grid();
         RandomSource random = level.random;
         double strength = Config.DEFORMACION.get();
+        speed = Math.min(12, speed);
         Pose3dc pose = ship.body.logicalPose();
         Vector3d up = pose.orientation().transformInverse(new Vector3d(0, 1, 0));
         Crumple c = new Crumple(g, up.x, up.y, up.z, random.nextLong());
@@ -159,8 +159,7 @@ final class Landing {
         double sx = Furrow.x(column[start]), sz = Furrow.z(column[start]);
         for (int k = 0; k < n; k++) {
             if (gap[k] > depth + 2) continue;
-            l.covered.add(column[k]);
-            int down = digs ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.15 - share[k]) + 0.5) : 0;
+            int down = digs ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.6 - share[k]) + 0.6) : 0;
             if (down <= 0) continue;
             l.dug.merge(column[k], down, Math::max);
             where.put(column[k], tops[k]);
@@ -169,8 +168,12 @@ final class Landing {
         l.holes.sort(Comparator.comparingDouble(Hole::order));
         l.thud(sx, tops[start], sz);
         Hundimiento.LOG.info("El casco {} toca fondo a {} m/s: se clava {} bloques, {} columnas de casco y {} de terreno", ship.body.getUniqueId(),
-                Math.round(speed * 10) / 10.0, Math.round(depth * 10) / 10.0, c.groups(), l.holes.size());
+                num(speed), num(depth), c.groups(), l.holes.size());
         return l;
+    }
+
+    private static double num(double v) {
+        return Math.round(v * 10) / 10.0;
     }
 
     /** Centro de la cara de abajo de una celda. */
@@ -229,18 +232,18 @@ final class Landing {
         long end = System.nanoTime() + 4_000_000;
         int most = Math.max(30, holes.size() / 30);
         for (int k = 0; k < most && hole < holes.size() && System.nanoTime() < end; k++) dig(holes.get(hole++));
-        if (hole == holes.size()) {
-            if (heaps == null) {
-                heaps = new ArrayList<>();
-                Furrow.rim(dug, covered, slideX, slideZ, new java.util.Random(level.random.nextLong())).forEach((key, h) -> heaps.add(new Heap(Furrow.x(key), Furrow.z(key), h)));
-                java.util.Collections.shuffle(heaps, new java.util.Random(age));
-            }
+        // La tierra se amontona contra el casco cuando este ya se ha asentado en su hueco.
+        if (heaps == null && hole == holes.size() && group >= crumple.groups() && age > 20 && (ship.motion().length() < 0.25 || age > 260)) {
+            heaps = new ArrayList<>();
+            settled();
+        }
+        if (heaps != null) {
             int some = Math.max(20, heaps.size() / 25);
             for (int k = 0; k < some && heap < heaps.size() && System.nanoTime() < end; k++) pile(heaps.get(heap++));
         }
         if (age < 70) dust();
         boolean done = group >= crumple.groups() && heaps != null && heap >= heaps.size();
-        if (done && age > 40 || age > 1200) {
+        if (done && age > 40 || age > 1500) {
             stop();
             Hundimiento.LOG.info("El casco {} queda posado: {} bloques recolocados, {} agrietados, {} de terreno", ship.body.getUniqueId(), moved, cracked, heaps == null ? 0 : heaps.size());
             return true;
@@ -317,17 +320,56 @@ final class Landing {
         return state;
     }
 
+    /** Mira donde ha quedado el casco y prepara el reborde: rellena lo que asoma por debajo y amontona el resto alrededor. */
+    private void settled() {
+        HullGrid g = ship.grid();
+        Pose3dc pose = ship.body.logicalPose();
+        Vector3d up = pose.orientation().transformInverse(new Vector3d(0, 1, 0)), p = new Vector3d();
+        Crumple now = new Crumple(g, up.x, up.y, up.z, 0);
+        Map<Long, Double> bottoms = new HashMap<>();
+        double lowest = Double.MAX_VALUE;
+        for (int k = 0; k < now.first.length; k++) {
+            if (now.first[k] < 0) continue;
+            int i = now.index(k, now.first[k]);
+            BlockPos c = cell(g, i);
+            half(p.set(c.getX() + 0.5, c.getY() + 0.5, c.getZ() + 0.5), now);
+            pose.transformPosition(p);
+            lowest = Math.min(lowest, p.y);
+            bottoms.merge(Furrow.key((int) Math.floor(p.x), (int) Math.floor(p.z)), p.y, Math::min);
+        }
+        Set<Long> hull = new HashSet<>();
+        int budget = (int) (spoil.size() * 1.25), base = (int) Math.floor(lowest);
+        for (Map.Entry<Long, Double> e : bottoms.entrySet()) {
+            if (e.getValue() > lowest + 9) continue;
+            int x = Furrow.x(e.getKey()), z = Furrow.z(e.getKey()), y = (int) Math.floor(e.getValue()), top = ground(level, x, z, y + 1, y - 8);
+            if (top == Integer.MIN_VALUE) continue;
+            double clear = e.getValue() - top;
+            if (clear > 5) continue;
+            hull.add(e.getKey());
+            // El barro rellena lo que queda hueco bajo la curva del casco.
+            int under = (int) Math.floor(Math.min(3, clear) + 0.2);
+            if (under > 0 && clear < 4) {
+                heaps.add(new Heap(x, z, y + 1, under));
+                budget -= under;
+            }
+        }
+        double peak = Math.min(5, 1.5 + 0.6 * holes.stream().mapToInt(Hole::depth).max().orElse(0));
+        Furrow.rim(hull, budget, peak, slideX, slideZ, level.random.nextInt(1024)).forEach((key, h) -> heaps.add(new Heap(Furrow.x(key), Furrow.z(key), base + 9, h)));
+        java.util.Collections.shuffle(heaps, new java.util.Random(age));
+    }
+
+    private BlockState last = Blocks.SAND.defaultBlockState();
+
     private void pile(Heap h) {
-        Vector3dc p = ship.body.logicalPose().position();
-        int from = (int) Math.floor(ship.body.boundingBox().minY()) + 8;
-        int top = ground(level, h.x, h.z, from, from - 40);
+        int top = ground(level, h.x, h.z, h.from, h.from - 40);
         if (top == Integer.MIN_VALUE) return;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
-        for (int k = 0; k < h.height && !spoil.isEmpty(); k++) {
+        for (int k = 0; k < h.height; k++) {
             at.set(h.x, top + k, h.z);
             if (!level.getBlockState(at).canBeReplaced() && !level.getBlockState(at).getCollisionShape(level, at).isEmpty()) return;
-            if (ship.occupies(h.x + 0.5, top + k + 0.5, h.z + 0.5)) return;
-            level.setBlock(at, spoil.poll(), SOFT);
+            if (ship.overlaps(h.x + 0.5, top + k + 0.5, h.z + 0.5)) return;
+            if (!spoil.isEmpty()) last = spoil.poll();
+            level.setBlock(at, last, SOFT);
         }
     }
 

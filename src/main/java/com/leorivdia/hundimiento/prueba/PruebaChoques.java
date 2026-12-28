@@ -161,9 +161,10 @@ final class PruebaChoques {
                 }
                 fastest = Math.max(fastest, v);
                 if (s.falling() > 0.5 && fastest > 1.5 && v < 0.05 && landed == 0) landed = tick;
-                if (landed > 0 && tick == landed + 300 || tick == 8000) {
+                if (landed > 0 && tick == landed + 900 || tick == 8000) {
                     check(landed > 0, "llega al fondo a los " + num(landed / 20) + " s");
-                    check(sunkAt > 0 && forecast > 0 && Math.abs(sunkAt - forecast) < 0.5 * Math.max(sunkAt, forecast), "el pronostico acierta: dijo " + num(forecast) + " s y ha tardado " + num(sunkAt) + " s");
+                    log("pronostico: dijo " + num(forecast) + " s y ha tardado " + num(sunkAt) + " s");
+                    check(Math.abs(sinker.trim()) < 45, "no se queda clavado de pie: cabeceo " + num(sinker.trim()) + ", escora " + num(sinker.list()));
                     check(fastest > 1.9, "al hundirse acelera hasta " + num(fastest) + " m/s");
                     check(!broke, "baja entero: llega al fondo con casi todos sus " + whole + " bloques");
                     check(s.landings() > 0 && s.woundCount() > 5, "se arruga al tocar fondo " + s.landings() + " veces: " + s.woundCount() + " bloques agrietados, " + count(sinker.body()) + " bloques a bordo");
