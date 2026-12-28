@@ -191,7 +191,7 @@ public final class Ship {
     public String wreckState() {
         double cap = sim == null ? 1 : Math.max(1, sim.layout.totalRoomCells());
         return "altura " + Math.round(body.logicalPose().position().y() * 10) / 10.0 + ", v " + Math.round(motion().y * 100) / 100.0 + ", lleno " + Math.round(100 * (sim == null ? 0 : sim.totalWater()) / cap)
-                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", enganche " + jammed + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%";
+                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece + ", enganche " + hooked + ", ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%";
     }
 
     public int landings() {
@@ -212,41 +212,44 @@ public final class Ship {
 
     // ---------------------------------------------------------------- mitades enganchadas
 
-    private final Vector3d apart = new Vector3d();
     private Ship twin;
-    private long jamTime = -100;
-    private int jammed;
+    private long splitTime;
+    private int hooked;
+    private double joined;
 
     /**
      * Los dientes de la rotura encajan unos en otros y, al ser solidos, dejarian las dos mitades colgando la una de la otra. En un
      * barco de verdad esa chapa se desgarra: aqui se las empuja a lo largo del casco, cada vez con mas fuerza, hasta que se sueltan.
      */
-    static void jam(Ship a, Ship b) {
-        long now = a.level.getGameTime();
-        if (a.sim == null || b.sim == null || a.jamTime == now && a.twin == b || !a.piece || !b.piece || a.landings > 0 && b.landings > 0) return;
-        Vector3d gap = new Vector3d(a.body.logicalPose().position()).sub(b.body.logicalPose().position());
-        Vector3d along = a.body.logicalPose().orientation().transform(a.sim.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
-        double side = along.dot(gap);
-        if (gap.lengthSquared() < 1e-6) return;
-        if (Math.abs(side) < 0.3 * gap.length()) along.set(gap).normalize();
-        else if (side < 0) along.negate();
-        a.part(b, along, now);
-        b.part(a, along.negate(), now);
-    }
-
-    private void part(Ship other, Vector3d way, long now) {
-        if (now - jamTime > 40) jammed = 0;
-        jammed++;
-        jamTime = now;
-        twin = other;
-        apart.set(way);
+    static void twins(Ship a, Ship b) {
+        a.twin = b;
+        b.twin = a;
+        a.splitTime = b.splitTime = a.level.getGameTime();
+        a.hooked = b.hooked = 0;
+        a.joined = b.joined = a.body.logicalPose().position().distance(b.body.logicalPose().position());
     }
 
     private void unhook(Pose3dc pose, double mass, double dt) {
-        if (level.getGameTime() - jamTime > 2 || twin == null || twin.body.isRemoved() || twin.body.getMassTracker() == null) return;
-        Vector3d way = pose.orientation().transformInverse(new Vector3d(apart));
-        double pull = Math.min(8, 1 + 0.06 * jammed), away = motion().sub(twin.motion()).dot(apart);
-        if (away < 0.9) impulse.fma(pull * Math.min(mass, twin.body.getMassTracker().getMass()) * dt, way);
+        if (twin == null) return;
+        if (!twin.alive() || twin.body.getMassTracker() == null || twin.sim == null || !anySea || level.getGameTime() - splitTime > 1200) {
+            twin = null;
+            return;
+        }
+        Vector3d gap = new Vector3d(pose.position()).sub(twin.body.logicalPose().position());
+        // Con cuatro bloques de separacion los dientes ya no se alcanzan.
+        if (gap.length() > joined + 4) {
+            twin = null;
+            return;
+        }
+        hooked++;
+        Vector3d way = pose.orientation().transform(sim.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
+        double side = way.dot(gap);
+        if (Math.abs(side) < 0.3 * gap.length()) way.set(gap).normalize();
+        else if (side < 0) way.negate();
+        double away = motion().sub(twin.motion()).dot(way), pull = Math.min(8, 1 + 0.03 * hooked);
+        if (away > 0.9 || !way.isFinite()) return;
+        pose.orientation().transformInverse(way);
+        impulse.fma(pull * Math.min(mass, twin.body.getMassTracker().getMass()) * dt, way);
     }
 
     void brokeAt(boolean alongX, int slice) {
@@ -293,6 +296,9 @@ public final class Ship {
     }
 
     /** Si lleva bastante agua dentro como para darlo por perdido. */
+    /** Cuando toca volver a buscar a mano con que esta chocando. */
+    long nextProbe;
+
     boolean flooding() {
         return sunk || sim != null && sim.totalWater() > 0.1 * sim.layout.totalRoomCells() && sim.totalWater() > 5;
     }
@@ -811,7 +817,9 @@ public final class Ship {
         double keel = weight * (1 - fall);
         // Hundido, lo pesado de un barco sigue abajo: tiende a caer derecho.
         double low = solids && fall > 0 ? fall * weight * Math.min(1.5, 0.012 * Math.max(l.nx, l.nz) + 0.02 * Math.min(l.nx, l.nz)) : 0;
-        torque.set(sim.momentX - sim.lift * cx - keel * ballast[0], sim.momentY - sim.lift * cy - keel * ballast[1] + low, sim.momentZ - sim.lift * cz - keel * ballast[2])
+        // La madera casi flota y mantendria el pecio de pie sobre su extremo mas pesado; a un casco inundado de verdad apenas le pasa.
+        double hold = solids ? 1 - 0.85 * fall : 1;
+        torque.set((sim.momentX - sim.lift * cx) * hold - keel * ballast[0], (sim.momentY - sim.lift * cy) * hold - keel * ballast[1] + low, (sim.momentZ - sim.lift * cz) * hold - keel * ballast[2])
                 .cross(up).mul(dt);
         if (solids && fall > 0.05) planing(dt);
         if (mud > 0 || landing != null) {

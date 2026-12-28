@@ -2,6 +2,7 @@ package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -63,6 +64,7 @@ public final class Impacts {
         List<Contact> list = PENDING.computeIfAbsent(level, l -> new ArrayList<>());
         int count = c.length / 15, step = Math.max(1, count / MAX_CONTACTS);
         Vector3d rel = new Vector3d(), tmp = new Vector3d();
+        Set<Ship> known = new HashSet<>();
         for (int i = 0; i < count; i += step) {
             int k = i * 15;
             ServerSubLevel bodyA = bodies.apply((int) c[k]), bodyB = bodies.apply((int) c[k + 1]);
@@ -70,10 +72,7 @@ public final class Impacts {
             if (bodyA != null && (a == null || a.isLocked()) || bodyB != null && (b == null || b.isLocked())) continue;
             if (a == null && b == null || (a == null || a.lost <= 0) && (b == null || b.lost <= 0)) continue;
             // Las mitades de un mismo barco se rozan al separarse, pero no se muelen la una a la otra.
-            if (a != null && b != null && a.family().equals(b.family())) {
-                Ship.jam(a, b);
-                continue;
-            }
+            if (a != null && b != null && a.family().equals(b.family())) continue;
             Vector3d normalA = new Vector3d(c[k + 3], c[k + 4], c[k + 5]), normalB = new Vector3d(c[k + 6], c[k + 7], c[k + 8]);
             Vector3d pointA = new Vector3d(c[k + 9], c[k + 10], c[k + 11]), pointB = new Vector3d(c[k + 12], c[k + 13], c[k + 14]);
             Vector3d world = new Vector3d(a != null ? pointA : pointB), out = new Vector3d(a != null ? normalA : normalB);
@@ -92,7 +91,53 @@ public final class Impacts {
             if (cellA == null || cellB == null) continue;
             double weight = Math.max(Math.max(0, closing), 0.25 * total);
             list.add(new Contact(a, b, cellA, cellB, normalA.negate(), normalB.negate(), world, weight * weight));
+            if (a != null) known.add(a);
+            if (b != null) known.add(b);
         }
+        // El motor solo cuenta los primeros 100 puntos de contacto de todo el mundo: un pecio apoyado en el fondo los gasta todos y
+        // los demas barcos chocarian sin que nadie se enterase. A esos se les busca el contacto a mano.
+        if (count >= ENGINE_LIMIT) for (Ship ship : ShipManager.ships(level)) if (!known.contains(ship)) probe(level, ship, list);
+    }
+
+    private static final int ENGINE_LIMIT = 100, LOOKUPS = 20_000;
+
+    /** Busca que bloques del terreno tiene delante un barco que se ha frenado sin que el motor diga contra que. */
+    private static void probe(ServerLevel level, Ship ship, List<Contact> list) {
+        HullGrid g = ship.grid();
+        long now = level.getGameTime();
+        if (g == null || ship.lost <= 0 || ship.isLocked() || now < ship.nextProbe) return;
+        Pose3dc pose = ship.body.logicalPose();
+        Vector3d way = ship.speedBefore(pose.position(), new Vector3d());
+        double speed = way.length();
+        if (ship.flooding() ? speed < 0.2 || ship.landings() > 0 && speed < 0.7 : speed < 1 || ship.lost < 15) return;
+        ship.nextProbe = now + (ship.flooding() ? 4 : 2);
+        way.div(speed);
+        Vector3d local = pose.orientation().transformInverse(new Vector3d(way)), p = new Vector3d(), v = new Vector3d();
+        int layer = g.nx * g.nz;
+        Direction face = Direction.getNearest(local.x, local.y, local.z);
+        int ahead = face.getStepX() + face.getStepY() * layer + face.getStepZ() * g.nx, surface = 0;
+        for (int i = 0; i < g.solid.length; i++) if (front(g, i, ahead)) surface++;
+        int step = 1 + surface / LOOKUPS, seen = 0;
+        Vector3d inward = new Vector3d(-face.getStepX(), -face.getStepY(), -face.getStepZ()), out = pose.orientation().transform(new Vector3d(inward)).negate();
+        List<Contact> found = new ArrayList<>();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < g.solid.length && found.size() < MAX_CONTACTS; i++) {
+            if (!front(g, i, ahead) || seen++ % step != 0) continue;
+            int x = g.ox + i % layer % g.nx, y = g.oy + i / layer, z = g.oz + i % layer / g.nx;
+            pose.transformPosition(p.set(x + 0.5, y + 0.5, z + 0.5)).fma(0.95, way);
+            at.set((int) Math.floor(p.x), (int) Math.floor(p.y), (int) Math.floor(p.z));
+            if (!solid(level, at)) continue;
+            double closing = Math.max(0, ship.speedBefore(p, v).dot(out)), weight = Math.max(closing, 0.25 * v.length());
+            found.add(new Contact(ship, null, new BlockPos(x, y, z), at.immutable(), new Vector3d(inward), new Vector3d(out), new Vector3d(p), weight * weight));
+        }
+        list.addAll(found);
+    }
+
+    /** Bloque del casco que da al lado hacia el que se mueve. */
+    private static boolean front(HullGrid g, int i, int ahead) {
+        if (g.solid[i] == 0) return false;
+        int next = i + ahead;
+        return next < 0 || next >= g.solid.length || g.solid[next] == 0;
     }
 
     /** Bloque que recibe el golpe: el que queda justo detras de la superficie de contacto. */

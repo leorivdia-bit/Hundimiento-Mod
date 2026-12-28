@@ -262,6 +262,8 @@ public final class ShipManager {
 
     static void noteSplit(ServerSubLevel from, ServerSubLevel piece) {
         SPLITS.put(piece, from);
+        Ship one = get((ServerLevel) from.getLevel(), from), two = get((ServerLevel) piece.getLevel(), piece);
+        if (one != null && two != null) Ship.twins(one, two);
     }
 
     /** Barco con una sala en ese punto del mundo. */
