@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento.client;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.HullLayout;
+import com.leorivdia.hundimiento.net.FlotsamPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
 import com.leorivdia.hundimiento.net.StatePayload;
@@ -97,6 +98,10 @@ public final class ClientShips {
 
     public static void receive(StatePayload p) {
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
+    }
+
+    public static void receive(FlotsamPayload p) {
+        Flotsam.receive(p);
     }
 
     public static void receive(SmokePayload p) {

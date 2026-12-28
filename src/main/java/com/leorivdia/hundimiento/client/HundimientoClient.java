@@ -30,9 +30,11 @@ public final class HundimientoClient {
         modBus.addListener(HundimientoClient::registerShaders);
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
         NeoForge.EVENT_BUS.addListener(WaterRenderer::onRenderStage);
+        NeoForge.EVENT_BUS.addListener(Flotsam::onRenderStage);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             ClientShips.tick();
             Effects.tick();
+            Flotsam.tick();
         });
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientShips.clear());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> Drawn.clear());
@@ -50,6 +52,8 @@ public final class HundimientoClient {
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.jetShader = shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("humo"),
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.smokeShader = shader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("mancha"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> Flotsam.slickShader = shader);
         } catch (IOException e) {
             Hundimiento.LOG.error("No se pueden cargar los shaders del agua interior", e);
         }

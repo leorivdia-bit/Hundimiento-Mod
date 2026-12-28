@@ -10,6 +10,7 @@ import com.leorivdia.hundimiento.core.HullAnalyzer;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.core.SolidBricks;
+import com.leorivdia.hundimiento.net.FlotsamPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
 import com.leorivdia.hundimiento.net.StatePayload;
@@ -148,6 +149,10 @@ public final class Ship {
         piece = data.getBoolean("trozo") || mother != null;
         for (long b : data.getLongArray("roturas")) loadedBreaks.add(b);
         for (long p : data.getLongArray("reventadas")) spent.add(p);
+        // Un pecio ya posado no vuelve a arrugarse ni a soltar restos cada vez que se entra en el mundo.
+        landings = data.getInt("posado");
+        grown = data.getInt("algas");
+        mourned = data.getBoolean("llorado") || data.getBoolean("trozo");
         if (data.contains("lastre")) {
             ListTag list = data.getList("lastre", Tag.TAG_DOUBLE);
             wanted = new double[]{list.getDouble(0), list.getDouble(1), list.getDouble(2)};
@@ -675,6 +680,33 @@ public final class Ship {
     /** Una celda de cada sala cuya bolsa de aire ya ha reventado, respecto al centro de la parcela. */
     private final LongArrayList spent = new LongArrayList();
 
+    /** Plantas que han crecido ya sobre el pecio, y si ya ha dejado sus restos en la superficie. */
+    private int grown;
+    private boolean mourned;
+
+    /** Al desaparecer bajo el agua suben tablas y aceite. */
+    private void mourn() {
+        mourned = true;
+        double blocks = 0;
+        for (float b : sim.layout.solids.blocks) blocks += b;
+        if (!Config.RESTOS.get() || blocks < 150) return;
+        BoundingBox3dc box = body.boundingBox();
+        double x = (box.minX() + box.maxX()) / 2, z = (box.minZ() + box.maxZ()) / 2, top = seaOver(x, z);
+        if (top <= SeaMap.DRY / 2) return;
+        // Tablas de lo mismo de lo que esta hecho el barco; lo que no flota no sube.
+        Set<Integer> kinds = new java.util.LinkedHashSet<>();
+        for (int k = 0; k < 60 && kinds.size() < 5; k++) {
+            int b = level.random.nextInt(sim.layout.solids.count);
+            BlockState state = level.getBlockState(BlockPos.containing(sim.layout.ox + sim.layout.solids.x[b], sim.layout.oy + sim.layout.solids.y[b], sim.layout.oz + sim.layout.solids.z[b]));
+            if (state.is(net.minecraft.tags.BlockTags.PLANKS) || state.is(net.minecraft.tags.BlockTags.LOGS) || state.is(net.minecraft.tags.BlockTags.WOOL)) kinds.add(net.minecraft.world.level.block.Block.getId(state.getBlock().defaultBlockState()));
+        }
+        boolean oil = !power.isEmpty() || isMetal();
+        if (kinds.isEmpty()) kinds.add(net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState()));
+        float radius = (float) Math.min(45, 3 + 0.28 * Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()));
+        FlotsamPayload payload = new FlotsamPayload(x, top, z, radius, oil, kinds.stream().mapToInt(i -> i).toArray(), (int) Math.min(90, 8 + Math.sqrt(blocks) * 0.6), level.random.nextLong());
+        PacketDistributor.sendToPlayersNear(level, null, x, top, z, 260, payload);
+    }
+
     /** La bolsa de aire de una sala se ha escapado. */
     void spend(int room) {
         HullLayout l = sim.layout;
@@ -727,7 +759,7 @@ public final class Ship {
     }
 
     /** Altura del mar en un punto; muy baja si no hay. */
-    private double seaOver(double x, double z) {
+    double seaOver(double x, double z) {
         BoundingBox3dc box = body.boundingBox();
         return sea.at(level, x, z, box.minY(), box.maxY(), level.getGameTime()).height;
     }
@@ -796,6 +828,9 @@ public final class Ship {
         for (int k = 0; k < 3; k++) if (wanted != null) ballast[k] += (wanted[k] - ballast[k]) * 0.04;
         if (now % 20 == 7) breathe();
         if (!gushes.isEmpty()) tickGushes(now);
+        if (sunk && !mourned) mourn();
+        int pause = isResting() && sunk ? Overgrowth.pause() : 0;
+        if (pause > 0 && Math.floorMod(now + body.getUniqueId().hashCode(), pause) == 0) grown += Overgrowth.grow(level, this, grown);
         if (asleep && now % 40 != 0) {
             if (now % 5 == 0) sync();
             return;
@@ -1921,6 +1956,9 @@ public final class Ship {
         }
         data.put("salas", rooms);
         if (!spent.isEmpty()) data.putLongArray("reventadas", spent.toLongArray());
+        if (landings > 0) data.putInt("posado", landings);
+        if (grown > 0) data.putInt("algas", grown);
+        if (mourned) data.putBoolean("llorado", true);
         putWounds(data, center, null);
         data.putUUID("familia", family);
         data.putBoolean("trozo", piece);

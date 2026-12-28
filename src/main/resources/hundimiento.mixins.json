@@ -6,6 +6,7 @@
   "plugin": "com.leorivdia.hundimiento.mixin.Plugin",
   "mixins": [
     "AbstractFurnaceBlockEntityMixin",
+    "BaseCoralPlantTypeBlockMixin",
     "ActiveSableCompanionMixin",
     "ChunkHolderMixin",
     "EntityMixin",

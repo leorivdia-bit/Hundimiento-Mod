@@ -41,6 +41,8 @@ public final class Power {
 
     private final Long2ByteOpenHashMap machines = new Long2ByteOpenHashMap();
     private final LongOpenHashSet stopped = new LongOpenHashSet();
+    /** Calderas a punto de reventar y cuando. */
+    private final Map<Object, Long> hot = new HashMap<>();
     private int cursor, dark;
     private byte state;
 
@@ -69,6 +71,10 @@ public final class Power {
 
     byte state() {
         return state;
+    }
+
+    boolean isEmpty() {
+        return machines.isEmpty();
     }
 
     void track(ServerLevel level, BlockPos pos, BlockState state) {
@@ -110,6 +116,7 @@ public final class Power {
             for (long key : wet) toggle(level, ship, BlockPos.of(key), machines.get(key), true);
             for (long key : dry) toggle(level, ship, BlockPos.of(key), machines.get(key), false);
         }
+        if (!hot.isEmpty()) boil(level, ship);
         double water = ship.sim().totalWater() / Math.max(1, ship.sim().layout.totalRoomCells());
         boolean out = ship.sunk() || ship.isPiece() || (machines.isEmpty() ? water > 0.5 : stopped.size() * 3 >= machines.size() * 2);
         dark = out ? dark + 1 : Math.max(0, Math.min(dark, 3) - 1);
@@ -121,6 +128,24 @@ public final class Power {
         state = next;
     }
 
+    private void boil(ServerLevel level, Ship ship) {
+        for (var it = hot.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            Machines.Boiler b = (Machines.Boiler) e.getKey();
+            if (!Machines.isTank(level, b.corner())) {
+                it.remove();
+                continue;
+            }
+            Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(b.corner().getX() + b.width() / 2.0, b.corner().getY() + b.height() / 2.0, b.corner().getZ() + b.width() / 2.0));
+            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 12, b.width() * 0.6, b.height() * 0.4, b.width() * 0.6, 0.12);
+            level.playSound(null, p.x, p.y, p.z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1.4f, 0.5f);
+            if (level.getGameTime() < e.getValue()) continue;
+            it.remove();
+            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 160, 2, 2, 2, 0.5);
+            Blasts.inside(level, ship, p, Math.min(5, 1.7 + 0.35 * Math.cbrt(b.volume())));
+        }
+    }
+
     private void toggle(ServerLevel level, Ship ship, BlockPos pos, byte kind, boolean off) {
         long key = pos.asLong();
         if (off) {
@@ -130,8 +155,13 @@ public final class Power {
             stopped.remove(key);
             resume(level, key);
         }
-        if (kind == BURNER) Machines.burner(level, pos);
-        else if (kind == MOTOR) Machines.motor(level, pos);
+        if (kind == BURNER) {
+            // Agua fria sobre una caldera al rojo: silba, y a los pocos segundos puede reventar.
+            Machines.Boiler boiler = off && Config.CALDERAS.get() ? Machines.boiler(level, pos) : null;
+            if (boiler != null && level.random.nextInt(3) > 0) hot.putIfAbsent(boiler, level.getGameTime() + 60 + level.random.nextInt(120));
+            Machines.burner(level, pos);
+        }
+        if (kind == MOTOR) Machines.motor(level, pos);
         if (!off) return;
         Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5));
         level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8f, 0.6f + 0.2f * level.random.nextFloat());

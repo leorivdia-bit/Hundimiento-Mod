@@ -124,6 +124,7 @@ final class PruebaNovedades {
             server.tickRateManager().requestGameToSprint(2500);
             return false;
         }
+        if (tick <= 760) return false;
         Ship w = Prueba.ship(level, wreck);
         if (tick > 760 && tick < 2000 && bell != null && !bell.body().isRemoved()) {
             Vector3d p = new Vector3d(bell.body().logicalPose().position());

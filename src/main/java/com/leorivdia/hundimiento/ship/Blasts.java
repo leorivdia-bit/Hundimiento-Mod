@@ -24,7 +24,21 @@ public final class Blasts {
     private Blasts() {
     }
 
+    private static boolean inside;
+
+    /** Algo revienta dentro del casco, como una caldera: rompe lo de alrededor, pero no levanta el barco entero. */
+    static void inside(ServerLevel level, Ship ship, Vector3d at, double power) {
+        inside = true;
+        try {
+            level.explode(null, at.x, at.y, at.z, (float) power, net.minecraft.world.level.Level.ExplosionInteraction.NONE);
+        } finally {
+            inside = false;
+        }
+        if (ship.sim() != null && !ship.isLocked()) strike(level, ship, new Vec3(at.x, at.y, at.z), power, false);
+    }
+
     public static void onExplosion(ExplosionEvent.Detonate event) {
+        if (inside) return;
         if (!(event.getLevel() instanceof ServerLevel level) || !Config.CHOQUES.get()) return;
         Vec3 at = event.getExplosion().center();
         double power = event.getExplosion().radius();
@@ -37,7 +51,7 @@ public final class Blasts {
             BoundingBox3dc box = ship.body.boundingBox();
             double dx = Math.max(0, Math.max(box.minX() - at.x, at.x - box.maxX())), dy = Math.max(0, Math.max(box.minY() - at.y, at.y - box.maxY())),
                     dz = Math.max(0, Math.max(box.minZ() - at.z, at.z - box.maxZ()));
-            if (dx * dx + dy * dy + dz * dz < 9 * power * power) strike(level, ship, at, power);
+            if (dx * dx + dy * dy + dz * dz < 9 * power * power) strike(level, ship, at, power, true);
         }
         // Columna de agua que levanta la burbuja al llegar a la superficie.
         BlockPos.MutableBlockPos top = center.mutable();
@@ -47,7 +61,7 @@ public final class Blasts {
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, at.x, at.y, at.z, (int) (30 * power), power * 0.5, power * 0.5, power * 0.5, 0.3);
     }
 
-    private static void strike(ServerLevel level, Ship ship, Vec3 at, double power) {
+    private static void strike(ServerLevel level, Ship ship, Vec3 at, double power, boolean bubble) {
         RandomSource random = level.random;
         Vector3d local = ship.body.logicalPose().transformPositionInverse(new Vector3d(at.x, at.y, at.z));
         int reach = (int) Math.ceil(2.2 * power);
@@ -78,7 +92,7 @@ public final class Blasts {
         if (hit == 0) return;
         ship.hurt();
         Breaker.dropLoose(ship, emptied, new Vector3d(0, 3, 0), random);
-        if (slices == null) return;
+        if (slices == null || !bubble) return;
         for (int i = 0; i < slices.length; i++) slices[i] /= hit;
         // La burbuja empuja el casco hacia arriba y lo deja sin apoyo al deshacerse: el latigazo que rompe la quilla.
         double whip = 9000 * power * power * Math.min(1, power / Math.max(1, Math.abs(local.y - closest(ship, middle))));
