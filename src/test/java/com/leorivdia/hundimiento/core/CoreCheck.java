@@ -1,0 +1,219 @@
+package com.leorivdia.hundimiento.core;
+
+import java.util.Random;
+
+/** Comprobaciones del motor de inundacion; se ejecuta como programa normal y falla con una excepcion. */
+public final class CoreCheck {
+    static HullGrid box(int lx, int ly, int lz) {
+        HullGrid g = new HullGrid(0, 0, 0, lx + 2, ly + 2, lz + 2);
+        for (int y = 1; y <= ly; y++) for (int z = 1; z <= lz; z++) for (int x = 1; x <= lx; x++) {
+            if (x == 1 || x == lx || y == 1 || y == ly || z == 1 || z == lz) g.mask[g.index(x, y, z)] = 0;
+        }
+        return g;
+    }
+
+    static void solid(HullGrid g, int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) g.mask[g.index(x, y, z)] = 0;
+    }
+
+    static void open(HullGrid g, int x, int y, int z) {
+        g.mask[g.index(x, y, z)] = HullGrid.OPEN;
+    }
+
+    static void breach(HullGrid g, int x, int y, int z) {
+        open(g, x, y, z);
+        g.breaches.set(g.index(x, y, z));
+    }
+
+    static void check(boolean ok, String what) {
+        System.out.println((ok ? "  ok  " : " FALLO ") + what);
+        if (!ok) throw new AssertionError(what);
+    }
+
+    static FloodSim sim(HullGrid g, double sea) {
+        FloodSim s = new FloodSim(HullAnalyzer.analyze(g));
+        s.setAllSea(sea);
+        s.airLeakTime = 0;
+        return s;
+    }
+
+    static void run(FloodSim s, double seconds) {
+        for (int i = 0; i < seconds * 20; i++) s.step(0.05);
+        s.solveLevels();
+    }
+
+    public static void main(String[] a) {
+        HullGrid g = box(12, 8, 10);
+        HullLayout l = HullAnalyzer.analyze(g);
+        check(l.roomCount == 1 && l.roomCells[1] == 10 * 6 * 8 && l.openingCount == 0, "caja cerrada: una sala, sin huecos");
+
+        // Torricelli: hueco lateral con respiradero arriba.
+        g = box(12, 12, 10);
+        breach(g, 1, 3, 5);
+        breach(g, 6, 12, 5);
+        FloodSim s = sim(g, 8.5);
+        check(s.layout.roomCount == 1 && s.layout.openingCount == 2, "un hueco lateral y otro en el techo: " + s.layout.openingCount);
+        s.step(0.05);
+        double expected = 0.6 * Math.sqrt(2 * 9.81 * (8.5 - 3.5)) * 0.05;
+        check(Math.abs(s.water[1] - expected) < 0.05 * expected, "caudal inicial de Torricelli: " + s.water[1] + " frente a " + expected);
+        run(s, 600);
+        check(Math.abs(s.level[1] - 8.5) < 0.05, "con el tiempo se iguala al nivel del mar: " + s.level[1]);
+
+        // Campana: hueco en el fondo, sin salida de aire.
+        g = box(12, 12, 10);
+        breach(g, 6, 1, 5);
+        s = sim(g, 20);
+        run(s, 600);
+        double p = 20 - s.level[1];
+        double boyle = FloodSim.ATM * 800 / (800 - s.water[1]) - FloodSim.ATM;
+        check(s.fill(1) > 0.3 && s.fill(1) < 0.7 && Math.abs(p - boyle) < 0.15, "campana: el aire atrapado aguanta la presion, lleno al " + s.fill(1));
+
+        // Hueco lateral sin salida: el aire sale en burbujas y el agua llega hasta el borde superior del hueco.
+        g = box(12, 12, 10);
+        breach(g, 1, 6, 5);
+        s = sim(g, 20);
+        run(s, 900);
+        check(s.level[1] > 6 && s.level[1] < 10.5 && s.fill(1) < 0.95, "hueco lateral: queda una bolsa de aire, nivel " + s.level[1]);
+
+        // Hueco en cubierta: entra a golpes hasta llenarse.
+        g = box(8, 8, 8);
+        breach(g, 4, 8, 4);
+        s = sim(g, 20);
+        run(s, 900);
+        check(s.fill(1) > 0.98, "hueco en cubierta: se llena entera, " + s.fill(1));
+
+        // Mamparos que no llegan al techo (Titanic).
+        g = box(32, 14, 10);
+        for (int x = 9; x <= 25; x += 8) solid(g, x, 2, 2, x, 9, 9);
+        l = HullAnalyzer.analyze(g);
+        check(l.roomCount == 5, "cuatro bodegas y el espacio de arriba: " + l.roomCount);
+        breach(g, 1, 4, 5);
+        breach(g, 16, 14, 5);
+        s = sim(g, 11.5);
+        double[] first = new double[6];
+        for (int t = 1; t < 4000; t++) {
+            run(s, 1);
+            for (int r = 1; r <= 5; r++) if (first[r] == 0 && s.water[r] > 5) first[r] = t;
+        }
+        int r1 = s.layout.roomAtBlock(4, 3, 5), r2 = s.layout.roomAtBlock(12, 3, 5), r3 = s.layout.roomAtBlock(20, 3, 5), r4 = s.layout.roomAtBlock(28, 3, 5);
+        check(first[r1] < first[r2] && first[r2] <= first[r3] && first[r3] <= first[r4], "el agua rebosa de bodega en bodega: "
+                + first[r1] + " " + first[r2] + " " + first[r3] + " " + first[r4] + " s");
+
+        // Puerta cerrada y abierta.
+        g = box(20, 6, 8);
+        solid(g, 10, 2, 2, 10, 5, 7);
+        g.mask[g.index(10, 2, 4)] = (byte) (HullGrid.DOOR | HullGrid.OPEN & ~1);
+        g.mask[g.index(10, 3, 4)] = (byte) (HullGrid.DOOR | HullGrid.OPEN & ~1);
+        breach(g, 1, 3, 4);
+        s = sim(g, 20);
+        run(s, 300);
+        int left = s.layout.roomAtBlock(4, 3, 4), right = s.layout.roomAtBlock(15, 3, 4);
+        check(left != right && s.water[left] > 5 && s.water[right] == 0, "la puerta cerrada contiene el agua");
+        g.mask[g.index(10, 2, 4)] = HullGrid.DOOR | HullGrid.OPEN;
+        g.mask[g.index(10, 3, 4)] = HullGrid.DOOR | HullGrid.OPEN;
+        FloodSim s2 = new FloodSim(HullAnalyzer.analyze(g));
+        s2.setAllSea(20);
+        s2.inherit(s, new FloodSim.Transfer(s.layout, s2.layout));
+        check(Math.abs(s2.totalWater() - s.totalWater()) < 1, "al reanalizar se conserva el agua: " + s.totalWater() + " -> " + s2.totalWater());
+        run(s2, 60);
+        check(s2.water[s2.layout.roomAtBlock(15, 3, 4)] > 5, "la puerta abierta deja pasar el agua");
+
+        HullLayout d = HullLayout.decode(s2.layout.encode());
+        check(java.util.Arrays.equals(d.labels, s2.layout.labels) && java.util.Arrays.equals(d.roomCells, s2.layout.roomCells)
+                && java.util.Arrays.equals(d.bn, s2.layout.bn), "la forma de las salas llega igual al cliente");
+
+        // Casco abierto: flota hasta que el mar supera la borda.
+        g = box(16, 6, 9);
+        for (int z = 2; z <= 8; z++) for (int x = 2; x <= 15; x++) open(g, x, 6, z);
+        s = sim(g, 5);
+        run(s, 60);
+        check(s.layout.roomCount >= 1 && s.totalWater() == 0, "casco abierto seco con el mar por debajo de la borda");
+        s.setPose(0, 1, 0, 0);
+        s.computeForces(1);
+        double dry = 14 * 7 * 3;
+        check(Math.abs(s.lift - dry) < 1e-3 * dry, "empuje de Arquimedes: " + s.lift + " de " + dry);
+        s.setAllSea(7.5);
+        run(s, 30);
+        check(s.fill(1) > 0.99, "el mar entra por encima de la borda");
+
+        // Superficie libre: al escorar, el agua embarcada tira hacia la banda baja.
+        g = box(12, 10, 12);
+        s = sim(g, -100);
+        s.water[1] = 300;
+        double ang = Math.toRadians(10);
+        s.setPose(Math.sin(ang), Math.cos(ang), 0, 0);
+        s.computeForces(1);
+        check(s.momentX / s.lift < 6.9, "el centro del agua se va a la banda baja: x=" + s.momentX / s.lift + " (centro 7.0)");
+        double before = s.water[1];
+        for (int i = 0; i < 200; i++) s.step(0.05);
+        check(s.water[1] == before, "sin huecos no cambia el agua");
+
+        // Conservacion del agua entre salas.
+        g = box(24, 12, 10);
+        solid(g, 12, 2, 2, 12, 11, 9);
+        breach(g, 12, 2, 5);
+        s = sim(g, -100);
+        s.water[1] = 500;
+        run(s, 600);
+        check(Math.abs(s.totalWater() - 500) < 1e-6 && Math.abs(s.level[1] - s.level[2]) < 0.6, "vasos comunicantes: niveles "
+                + s.level[1] + " y " + s.level[2]);
+
+        bench(Integer.getInteger("largo", 500));
+    }
+
+    static void bench(int length) {
+        int beam = Math.max(12, length / 8), depth = Math.max(10, length / 10);
+        long t0 = System.nanoTime();
+        HullGrid g = new HullGrid(0, 0, 0, length + 2, depth + 2, beam + 2);
+        java.util.Random rnd = new Random(1);
+        for (int y = 1; y <= depth; y++) for (int z = 1; z <= beam; z++) for (int x = 1; x <= length; x++) {
+            double w = beam / 2.0 * Math.min(1, Math.min(x, length - x + 1) / (length * 0.15) + 0.05) * Math.min(1, 0.35 + y / (depth * 0.6));
+            double off = Math.abs(z - (beam + 1) / 2.0);
+            if (off > w) continue;
+            boolean shell = off > w - 1.6 || y == 1;
+            boolean deck = y % 5 == 0;
+            boolean bulk = x % 25 == 0 && y < depth * 0.8;
+            boolean hatch = deck && x % 25 > 10 && x % 25 < 14 && off < 2;
+            if (shell || (deck || bulk) && !hatch) g.mask[g.index(x, y, z)] = 0;
+        }
+        long blocks = 0;
+        for (byte m : g.mask) if (m == 0) blocks++;
+        long t1 = System.nanoTime();
+        HullLayout l = HullAnalyzer.analyze(g);
+        long t2 = System.nanoTime();
+        l = HullAnalyzer.analyze(g);
+        long t3 = System.nanoTime();
+        System.out.printf("barco de %d: %,d celdas, %,d bloques, %d salas, %,d m3 interiores, %d grupos, %d huecos%n", length,
+                g.mask.length, blocks, l.roomCount, l.totalRoomCells(), l.brickCount, l.openingCount);
+        long e0 = System.nanoTime();
+        byte[] packed = l.encode();
+        System.out.printf("  envio al cliente: %,d bytes, %d ms%n", packed.length, (System.nanoTime() - e0) / 1000000);
+        System.out.printf("  analisis: %d ms la primera vez, %d ms despues (segundo plano)%n", (t2 - t1) / 1000000, (t3 - t2) / 1000000);
+        for (int x = 60; x < 75; x++) for (int y = 5; y < 9; y++) for (int z = 1; z < beam / 2; z++) {
+            if (g.mask[g.index(x, y, z)] == 0 && y % 5 != 0) {
+                breach(g, x, y, z);
+                breach(g, x, y, z + 1);
+                break;
+            }
+        }
+        l = HullAnalyzer.analyze(g);
+        FloodSim s = new FloodSim(l);
+        s.setAllSea(depth * 0.55);
+        for (int i = 0; i < 400; i++) {
+            s.step(0.05);
+            s.computeForces(1);
+        }
+        long t4 = System.nanoTime();
+        int ticks = 1000;
+        for (int i = 0; i < ticks; i++) {
+            double ang = Math.sin(i * 0.01) * 0.1;
+            s.setPose(0, Math.cos(ang), Math.sin(ang), 0);
+            s.step(0.05);
+            s.computeForces(1);
+            s.computeForces(1);
+        }
+        long t5 = System.nanoTime();
+        System.out.printf("  simulacion: %.2f ms por tick de 50; agua a bordo %,.0f m3%n", (t5 - t4) / 1e6 / ticks, s.totalWater());
+        for (double w : s.water) if (!(w >= 0)) throw new AssertionError("agua no valida");
+    }
+}

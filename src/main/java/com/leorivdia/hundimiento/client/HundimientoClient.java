@@ -1,0 +1,47 @@
+package com.leorivdia.hundimiento.client;
+
+import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.DrySpaces;
+import com.leorivdia.hundimiento.Hundimiento;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.io.IOException;
+
+@Mod(value = Hundimiento.MOD_ID, dist = Dist.CLIENT)
+public final class HundimientoClient {
+    public HundimientoClient(IEventBus modBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.CLIENT, Config.CLIENT);
+        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        DrySpaces.client = ClientShips::isDry;
+        modBus.addListener(HundimientoClient::registerShaders);
+        NeoForge.EVENT_BUS.addListener(WaterRenderer::onRenderStage);
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
+            ClientShips.tick();
+            Effects.tick();
+        });
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientShips.clear());
+    }
+
+    private static void registerShaders(RegisterShadersEvent event) {
+        try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("agua"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.waterShader = shader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("chorro"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.jetShader = shader);
+        } catch (IOException e) {
+            Hundimiento.LOG.error("No se pueden cargar los shaders del agua interior", e);
+        }
+    }
+}

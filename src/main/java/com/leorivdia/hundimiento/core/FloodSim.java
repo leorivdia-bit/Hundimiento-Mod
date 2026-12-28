@@ -1,0 +1,505 @@
+package com.leorivdia.hundimiento.core;
+
+/**
+ * Inundacion progresiva y flotabilidad de un barco.
+ * <p>
+ * Sigue el metodo habitual en ingenieria naval: cada sala tiene una superficie de agua horizontal, el caudal por cada
+ * hueco sale de la ecuacion de Bernoulli con un coeficiente de descarga, y el aire atrapado se comprime segun la ley de
+ * Boyle. Las presiones se miden en metros de columna de agua. No depende de Minecraft.
+ */
+public final class FloodSim {
+    /** Presion atmosferica en metros de agua. */
+    public static final double ATM = 10.33;
+    private static final double G = 9.81;
+    private static final double[] QUANTILES = {-0.75, -0.25, 0.25, 0.75};
+    private static final double DRY = -1e9;
+
+    public final HullLayout layout;
+    private final int n;
+
+    /** Agua (m3) y aire (presion absoluta por volumen) de cada sala. */
+    public final double[] water, air;
+    /** Altura del agua en el mundo, o un valor muy bajo si la sala esta seca. */
+    public final double[] level;
+    /** Presion del aire por encima de la atmosferica. */
+    public final double[] gauge;
+    public final boolean[] vented;
+    private final double[] surface, bottom, top, head, stiff, escape, escapeArea, groupVolume, groupAir;
+    private final int[] group, escapeTo;
+
+    // Datos por hueco que se envian al jugador.
+    public final float[] flow, airFlow, speed;
+    /** Nivel del mar en cada hueco y en cada grupo de celdas; muy bajo donde no hay agua. */
+    public final double[] openingSea, brickSea;
+
+    /** Vertical del mundo vista desde el barco, y altura del origen de la rejilla. */
+    private double ux = 0, uy = 1, uz = 0, h0 = 0;
+
+    public double dischargeCoefficient = 0.6;
+    /** Segundos que tarda en escapar el aire atrapado por rendijas; 0 para salas hermeticas. */
+    public double airLeakTime = 150;
+
+    // Resultado de computeForces: fuerza vertical neta y su momento respecto al origen de la rejilla.
+    public double lift, momentX, momentY, momentZ;
+    /** Volumen de casco sumergido que sigue desplazando agua. */
+    public double displaced;
+
+    public FloodSim(HullLayout layout) {
+        this.layout = layout;
+        this.n = layout.roomCount + 1;
+        water = new double[n];
+        air = new double[n];
+        level = new double[n];
+        gauge = new double[n];
+        vented = new boolean[n];
+        surface = new double[n];
+        bottom = new double[n];
+        top = new double[n];
+        head = new double[n];
+        stiff = new double[n];
+        escape = new double[n];
+        escapeArea = new double[n];
+        groupVolume = new double[n];
+        groupAir = new double[n];
+        group = new int[n];
+        escapeTo = new int[n];
+        flow = new float[layout.openingCount];
+        airFlow = new float[layout.openingCount];
+        speed = new float[layout.openingCount];
+        openingSea = new double[layout.openingCount];
+        brickSea = new double[layout.brickCount];
+        java.util.Arrays.fill(openingSea, DRY);
+        java.util.Arrays.fill(brickSea, DRY);
+        for (int r = 1; r < n; r++) air[r] = ATM * capacity(r);
+    }
+
+    public double capacity(int room) {
+        return layout.roomCells[room];
+    }
+
+    public double fill(int room) {
+        return Math.min(1, water[room] / capacity(room));
+    }
+
+    public double totalWater() {
+        double sum = 0;
+        for (int r = 1; r < n; r++) sum += Math.min(water[r], capacity(r));
+        return sum;
+    }
+
+    public void setAllSea(double height) {
+        java.util.Arrays.fill(openingSea, height);
+        java.util.Arrays.fill(brickSea, height);
+    }
+
+    /** Orientacion del barco: la vertical del mundo en ejes del barco y la altura de la esquina de la rejilla. */
+    public void setPose(double upX, double upY, double upZ, double originHeight) {
+        ux = upX;
+        uy = upY;
+        uz = upZ;
+        h0 = originHeight;
+    }
+
+    // ---------------------------------------------------------------- niveles
+
+    private double brickHeight(int b) {
+        return h0 + ux * layout.bx[b] + uy * layout.by[b] + uz * layout.bz[b];
+    }
+
+    /** Media altura del grupo de celdas en la direccion vertical. */
+    private double brickHalf(int b) {
+        HullLayout l = layout;
+        double var = ux * ux * l.cxx[b] + uy * uy * l.cyy[b] + uz * uz * l.czz[b]
+                + 2 * (ux * uy * l.cxy[b] + ux * uz * l.cxz[b] + uy * uz * l.cyz[b]);
+        return Math.sqrt(3 * Math.max(var, 0.02));
+    }
+
+    /** Calcula la altura de la superficie del agua de una sala a partir de su volumen. */
+    private void solveLevel(int r) {
+        int from = layout.brickStart[r], to = layout.brickStart[r + 1];
+        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+        for (int b = from; b < to; b++) {
+            double c = brickHeight(b), w = brickHalf(b);
+            lo = Math.min(lo, c - w);
+            hi = Math.max(hi, c + w);
+        }
+        bottom[r] = lo;
+        top[r] = hi;
+        double cap = capacity(r), v = water[r];
+        double extraArea = 0.5 + cap * 0.002;
+        if (v >= cap) {
+            level[r] = hi;
+            surface[r] = extraArea;
+            head[r] = hi + (v - cap) / extraArea;
+            return;
+        }
+        double a = lo, b = hi, h = level[r];
+        if (!(h > a && h < b)) h = a + (b - a) * v / cap;
+        double area = 1;
+        for (int it = 0; it < 40; it++) {
+            double sum = 0;
+            area = 0;
+            for (int k = from; k < to; k++) {
+                double w = brickHalf(k), f = (h - brickHeight(k) + w) / (2 * w);
+                if (f <= 0) continue;
+                if (f >= 1) sum += layout.bn[k];
+                else {
+                    sum += layout.bn[k] * f;
+                    area += layout.bn[k] / (2 * w);
+                }
+            }
+            double err = sum - v;
+            if (Math.abs(err) < 1e-4 * cap + 1e-6) break;
+            if (err > 0) b = h;
+            else a = h;
+            double nextH = area > 1e-6 ? h - err / area : 0.5 * (a + b);
+            h = nextH > a && nextH < b ? nextH : 0.5 * (a + b);
+        }
+        level[r] = h;
+        surface[r] = Math.max(area, extraArea);
+        head[r] = h;
+    }
+
+    private boolean wet(int r) {
+        return water[r] > 1e-3;
+    }
+
+    private double airVolume(int r) {
+        return Math.max(0, capacity(r) - water[r]);
+    }
+
+    public void solveLevels() {
+        for (int r = 1; r < n; r++) {
+            solveLevel(r);
+            if (!wet(r)) head[r] = level[r] = bottom[r];
+        }
+    }
+
+    // ---------------------------------------------------------------- flujo
+
+    private double openingHeight(int o) {
+        return h0 + ux * layout.px[o] + uy * layout.py[o] + uz * layout.pz[o];
+    }
+
+    private double openingHalf(int o) {
+        return Math.abs(ux) * layout.ex[o] + Math.abs(uy) * layout.ey[o] + Math.abs(uz) * layout.ez[o];
+    }
+
+    private int root(int r) {
+        while (group[r] != r) {
+            group[r] = group[group[r]];
+            r = group[r];
+        }
+        return r;
+    }
+
+    /** Avanza la inundacion. Los pasos largos se dividen para que el resultado siga siendo estable. */
+    public void step(double dt) {
+        int parts = Math.max(1, (int) Math.ceil(dt / 0.05));
+        for (int i = 0; i < parts; i++) subStep(dt / parts);
+    }
+
+    private void subStep(double dt) {
+        solveLevels();
+        shareAir(dt);
+        for (int r = 1; r < n; r++) {
+            escape[r] = Double.MAX_VALUE;
+            escapeArea[r] = 0;
+            escapeTo[r] = 0;
+            double k = water[r] >= capacity(r) ? 1 / (0.5 + capacity(r) * 0.002) : 1 / surface[r];
+            if (!vented[r] && air[r] > 1e-6) k += (gauge[r] + ATM) / Math.max(airVolume(r), 1e-3);
+            stiff[r] = k;
+        }
+        HullLayout l = layout;
+        for (int from = 0; from < l.openingCount; ) {
+            int to = from + 1;
+            while (to < l.openingCount && l.oa[to] == l.oa[from] && l.ob[to] == l.ob[from]) to++;
+            exchange(from, to, dt);
+            from = to;
+        }
+        releaseAir(dt);
+    }
+
+    /** Las salas que comparten aire por encima del agua quedan a la misma presion; si dan al exterior, a la atmosferica. */
+    private void shareAir(double dt) {
+        for (int r = 0; r < n; r++) {
+            group[r] = r;
+            vented[r] = false;
+        }
+        HullLayout l = layout;
+        for (int o = 0; o < l.openingCount; o++) {
+            int a = l.oa[o], b = l.ob[o];
+            double upper = openingHeight(o) + 0.75 * openingHalf(o);
+            double ha = a == 0 ? openingSea[o] : wet(a) ? level[a] : DRY;
+            double hb = wet(b) ? level[b] : DRY;
+            if (upper > ha && upper > hb && airVolume(b) > 1e-3 && (a == 0 || airVolume(a) > 1e-3)) {
+                int ra = root(a), rb = root(b);
+                // La raiz del exterior es siempre 0.
+                if (ra != rb) group[Math.max(ra, rb)] = Math.min(ra, rb);
+            }
+        }
+        double[] vol = groupVolume, amount = groupAir;
+        java.util.Arrays.fill(vol, 0);
+        java.util.Arrays.fill(amount, 0);
+        for (int r = 1; r < n; r++) {
+            int g = root(r);
+            vol[g] += airVolume(r);
+            amount[g] += air[r];
+        }
+        double keep = airLeakTime > 0 ? Math.exp(-dt / airLeakTime) : 1;
+        for (int r = 1; r < n; r++) {
+            int g = root(r);
+            double v = airVolume(r);
+            if (g == 0) {
+                vented[r] = true;
+                gauge[r] = 0;
+                air[r] = ATM * v;
+            } else if (v <= 1e-3 || vol[g] <= 1e-3) {
+                gauge[r] = 0;
+                air[r] = 0;
+            } else {
+                double p = (amount[g] / vol[g] - ATM) * keep;
+                gauge[r] = Math.max(p, -ATM * 0.9);
+                air[r] = (gauge[r] + ATM) * v;
+            }
+        }
+    }
+
+    private void exchange(int from, int to, double dt) {
+        HullLayout l = layout;
+        int a = l.oa[from], b = l.ob[from];
+        double net = 0, maxDrive = 0, lowest = Double.MAX_VALUE;
+        boolean submerged = false;
+        for (int o = from; o < to; o++) {
+            double ha = a == 0 ? openingSea[o] : wet(a) ? level[a] : DRY;
+            double hb = wet(b) ? level[b] : DRY;
+            double ea = a == 0 ? ha : head[a] + gauge[a];
+            double eb = head[b] + gauge[b];
+            double ga = a == 0 ? 0 : gauge[a], gb = gauge[b];
+            double z = openingHeight(o), w = openingHalf(o), part = l.area[o] / QUANTILES.length;
+            double q = 0, bubbles = 0, fastest = 0;
+            for (double t : QUANTILES) {
+                double zq = z + t * w;
+                boolean wa = zq < ha, wb = zq < hb;
+                if (!wa && !wb) continue;
+                lowest = Math.min(lowest, zq);
+                double drive;
+                if (wa && wb) {
+                    drive = ea - eb;
+                    submerged = true;
+                } else if (wa) {
+                    drive = ea - zq - gb;
+                    if (drive < 0) {
+                        noteEscape(b, a, ea - zq, part);
+                        bubbles += part;
+                        continue;
+                    }
+                } else {
+                    drive = -(eb - zq - ga);
+                    if (drive > 0) {
+                        if (a != 0) noteEscape(a, b, eb - zq, part);
+                        bubbles += part;
+                        continue;
+                    }
+                }
+                double v = Math.sqrt(2 * G * Math.abs(drive));
+                q += Math.signum(drive) * dischargeCoefficient * part * v;
+                fastest = Math.max(fastest, v);
+                maxDrive = Math.max(maxDrive, Math.abs(drive));
+            }
+            q += glug(o, z, w, a, b, ha, hb, dt);
+            flow[o] = (float) q;
+            airFlow[o] = (float) bubbles;
+            speed[o] = (float) fastest;
+            net += q;
+        }
+        if (net == 0) return;
+        double volume = net * dt;
+        int source = net > 0 ? a : b, target = net > 0 ? b : a;
+        double k = target == 0 ? 0 : submerged || !vented[target] ? stiff[target] : 0;
+        if (source != 0) k += stiff[source];
+        double limit = k > 0 ? 0.5 * Math.max(maxDrive, 0.02) / k : Double.MAX_VALUE;
+        double scale = Math.min(1, limit / Math.abs(volume));
+        if (source != 0) {
+            double available = Math.max(0, Math.min(water[source],
+                    submerged ? water[source] : (head[source] - lowest) * surface[source]));
+            scale = Math.min(scale, available / Math.abs(volume));
+        }
+        volume *= scale;
+        if (scale < 1) for (int o = from; o < to; o++) flow[o] *= (float) scale;
+        if (a != 0) addWater(a, -volume);
+        addWater(b, volume);
+    }
+
+    /** Con agua encima de una sala llena de aire, el agua cae a golpes mientras el aire sube por el mismo hueco. */
+    private double glug(int o, double z, double w, int a, int b, double ha, double hb, double dt) {
+        HullLayout l = layout;
+        double up = (l.axis[o] == 0 ? ux : l.axis[o] == 1 ? uy : uz) * l.dir[o];
+        if (Math.abs(up) < 0.5) return 0;
+        // up > 0: b esta encima de a.
+        int above = up > 0 ? b : a, below = up > 0 ? a : b;
+        double hAbove = up > 0 ? hb : ha, hBelow = up > 0 ? ha : hb;
+        if (below == 0 || vented[below] || z >= hAbove || z <= hBelow || airVolume(below) < 1e-2) return 0;
+        double size = Math.sqrt(l.area[o]);
+        double q = 0.2 * l.area[o] * Math.sqrt(G * Math.min(size, 3));
+        q = Math.min(q, 0.25 * airVolume(below) / dt);
+        double amount = Math.min(air[below], q * dt * (gauge[below] + ATM));
+        air[below] -= amount;
+        if (above != 0) air[above] += amount;
+        return below == b ? q : -q;
+    }
+
+    private void noteEscape(int room, int towards, double pressure, double area) {
+        if (vented[room] || airVolume(room) < 1e-3) return;
+        if (pressure < escape[room]) {
+            escape[room] = pressure;
+            escapeTo[room] = towards;
+        }
+        escapeArea[room] += area;
+    }
+
+    private void addWater(int r, double dv) {
+        water[r] = Math.max(0, water[r] + dv);
+        // Correccion local para que los siguientes huecos de esta sala ya vean el cambio.
+        double rise = dv / surface[r];
+        head[r] += rise;
+        if (water[r] < capacity(r)) level[r] = Math.min(top[r], Math.max(bottom[r], level[r] + rise));
+        if (!vented[r]) {
+            double v = airVolume(r);
+            gauge[r] = v > 1e-3 && air[r] > 1e-6 ? air[r] / v - ATM : 0;
+        }
+    }
+
+    /** El aire con mas presion que el agua del hueco sale en burbujas. */
+    private void releaseAir(double dt) {
+        for (int r = 1; r < n; r++) {
+            if (escapeArea[r] <= 0 || gauge[r] <= escape[r]) continue;
+            double v = airVolume(r);
+            double excess = gauge[r] - escape[r];
+            double rate = 0.6 * escapeArea[r] * Math.sqrt(2 * G * excess * 800) * dt;
+            double target = (Math.max(escape[r], -ATM * 0.9) + ATM) * v;
+            double amount = Math.min(air[r] - target, rate * (gauge[r] + ATM));
+            if (amount <= 0) continue;
+            air[r] -= amount;
+            if (escapeTo[r] != 0) air[escapeTo[r]] += amount;
+        }
+    }
+
+    // ---------------------------------------------------------------- fuerzas
+
+    /**
+     * Empuje del mar sobre el volumen de las salas menos el peso del agua embarcada, cada uno aplicado en su centro.
+     * La superficie libre aparece sola: al escorar, el centro del agua embarcada se desplaza hacia la banda baja.
+     */
+    public void computeForces(double waterWeight) {
+        computeForces(waterWeight, waterWeight);
+    }
+
+    /** Permite que el agua embarcada pese mas que la desplazada, para imitar el casco que se empapa y se lastra. */
+    public void computeForces(double seaWeight, double floodWeight) {
+        lift = momentX = momentY = momentZ = displaced = 0;
+        HullLayout l = layout;
+        for (int r = 1; r < n; r++) {
+            boolean wet = wet(r);
+            boolean full = water[r] >= capacity(r);
+            if (wet && !full) solveLevel(r);
+            double h = level[r];
+            for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
+                double w = brickHalf(b), c = brickHeight(b);
+                double sea = brickSea[b] <= DRY / 2 ? 0 : clamp((brickSea[b] - c + w) / (2 * w));
+                double in = full ? 1 : wet ? clamp((h - c + w) / (2 * w)) : 0;
+                if (sea == 0 && in == 0 || sea == 1 && in == 1 && seaWeight == floodWeight) continue;
+                addColumn(b, w, sea, l.bn[b] * sea * seaWeight);
+                addColumn(b, w, in, -l.bn[b] * in * floodWeight);
+                displaced += l.bn[b] * (sea - in);
+            }
+        }
+    }
+
+    private void addColumn(int b, double w, double fraction, double force) {
+        if (fraction <= 0) return;
+        HullLayout l = layout;
+        double x = l.bx[b], y = l.by[b], z = l.bz[b];
+        if (fraction < 1) {
+            // Centro de la parte mojada del grupo.
+            double shift = w * (fraction - 1) * 3 / (w * w);
+            x += shift * (ux * l.cxx[b] + uy * l.cxy[b] + uz * l.cxz[b]);
+            y += shift * (ux * l.cxy[b] + uy * l.cyy[b] + uz * l.cyz[b]);
+            z += shift * (ux * l.cxz[b] + uy * l.cyz[b] + uz * l.czz[b]);
+        }
+        lift += force;
+        momentX += force * x;
+        momentY += force * y;
+        momentZ += force * z;
+    }
+
+    private static double clamp(double v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+
+    /** Celdas que comparten las salas de dos analisis. Se calcula en segundo plano. */
+    public static final class Transfer {
+        private final HullLayout from;
+        private final int[] a, b, cells;
+
+        public Transfer(HullLayout old, HullLayout now) {
+            this.from = old;
+            java.util.HashMap<Long, int[]> shared = new java.util.HashMap<>();
+            int dx = now.ox - old.ox, dy = now.oy - old.oy, dz = now.oz - old.oz;
+            long lastKey = -1;
+            int[] last = null;
+            int x0 = Math.max(0, dx), x1 = Math.min(old.nx, now.nx + dx);
+            for (int y = Math.max(0, dy); y < Math.min(old.ny, now.ny + dy); y++) {
+                for (int z = Math.max(0, dz); z < Math.min(old.nz, now.nz + dz); z++) {
+                    int i = x0 + old.nx * (z + old.nz * y);
+                    int j = x0 - dx + now.nx * (z - dz + now.nz * (y - dy));
+                    for (int x = x0; x < x1; x++, i++, j++) {
+                        int ra = old.labels[i] & 0xFFFF, rb = now.labels[j] & 0xFFFF;
+                        if (ra == 0 || rb == 0) continue;
+                        long key = (long) ra << 32 | rb;
+                        if (key != lastKey) {
+                            last = shared.computeIfAbsent(key, k -> new int[1]);
+                            lastKey = key;
+                        }
+                        last[0]++;
+                    }
+                }
+            }
+            a = new int[shared.size()];
+            b = new int[a.length];
+            cells = new int[a.length];
+            int k = 0;
+            for (var e : shared.entrySet()) {
+                a[k] = (int) (e.getKey() >> 32);
+                b[k] = (int) (long) e.getKey();
+                cells[k++] = e.getValue()[0];
+            }
+        }
+    }
+
+    /** Recibe el agua y el aire de la simulacion anterior segun las celdas que comparten. */
+    public void inherit(FloodSim old, Transfer t) {
+        if (t.from != old.layout) throw new IllegalArgumentException("el traspaso es de otro analisis");
+        double[] total = new double[old.n], known = new double[n];
+        for (int k = 0; k < t.a.length; k++) total[t.a[k]] += t.cells[k];
+        java.util.Arrays.fill(water, 0);
+        java.util.Arrays.fill(air, 0);
+        for (int k = 0; k < t.a.length; k++) {
+            int ra = t.a[k], rb = t.b[k];
+            double part = t.cells[k] / total[ra];
+            water[rb] += Math.min(old.water[ra], old.capacity(ra)) * part;
+            air[rb] += old.air[ra] * part;
+            known[rb] += t.cells[k];
+        }
+        for (int r = 1; r < n; r++) {
+            water[r] = Math.min(water[r], capacity(r));
+            air[r] += ATM * Math.max(0, capacity(r) - known[r]);
+        }
+    }
+
+    /** Fija el agua de una sala, por ejemplo al cargar la partida o al achicar. */
+    public void setWater(int room, double volume) {
+        water[room] = Math.max(0, Math.min(capacity(room), volume));
+        air[room] = ATM * airVolume(room);
+    }
+}

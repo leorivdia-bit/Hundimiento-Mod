@@ -1,0 +1,118 @@
+package com.leorivdia.hundimiento.client;
+
+import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.core.HullLayout;
+import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.WaterPayload;
+import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+
+import java.io.ByteArrayOutputStream;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/** Barcos conocidos por el cliente. Solo se usa desde el hilo principal. */
+public final class ClientShips {
+    private static final Map<UUID, ClientShip> SHIPS = new HashMap<>();
+    private static ClientLevel level;
+    private static int orphanTicks;
+
+    private ClientShips() {
+    }
+
+    static Collection<ClientShip> all() {
+        return SHIPS.values();
+    }
+
+    static @Nullable ClientSubLevel body(ClientShip ship) {
+        ClientLevel current = Minecraft.getInstance().level;
+        if (current == null) return null;
+        ClientSubLevelContainer container = SubLevelContainer.getContainer(current);
+        SubLevel body = container == null ? null : container.getSubLevel(ship.id);
+        return body instanceof ClientSubLevel client && !client.isRemoved() ? client : null;
+    }
+
+    public static void receive(LayoutPayload p) {
+        if (p.parts() < 1 || p.parts() > 1024 || p.part() < 0 || p.part() >= p.parts()) return;
+        ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        if (ship.partVersion != p.version() || ship.parts == null || ship.parts.length != p.parts()) {
+            ship.partVersion = p.version();
+            ship.parts = new byte[p.parts()][];
+        }
+        ship.parts[p.part()] = p.data();
+        for (byte[] part : ship.parts) if (part == null) return;
+        ByteArrayOutputStream joined = new ByteArrayOutputStream();
+        for (byte[] part : ship.parts) joined.writeBytes(part);
+        ship.parts = null;
+        int version = p.version();
+        CompletableFuture.supplyAsync(() -> {
+            HullLayout layout = HullLayout.decode(joined.toByteArray());
+            LongOpenHashSet full = new LongOpenHashSet();
+            int size = HullLayout.BRICK;
+            for (int r = 1; r <= layout.roomCount; r++) {
+                for (int b = layout.brickStart[r]; b < layout.brickStart[r + 1]; b++) {
+                    if (layout.bn[b] == size * size * size) {
+                        full.add(ClientShip.brickKey(r, (int) layout.bx[b] / size, (int) layout.by[b] / size, (int) layout.bz[b] / size));
+                    }
+                }
+            }
+            MaskMesh mask = MaskMesh.build(layout);
+            return (Runnable) () -> {
+                if (SHIPS.get(ship.id) == ship && ship.partVersion == version) ship.setLayout(version, layout, full, mask);
+            };
+        }).whenComplete((task, error) -> {
+            if (error != null) Hundimiento.LOG.error("Forma de barco no valida", error);
+            else Minecraft.getInstance().execute(task);
+        });
+    }
+
+    public static void receive(WaterPayload p) {
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new).setWater(p);
+    }
+
+    static void tick() {
+        ClientLevel current = Minecraft.getInstance().level;
+        if (current != level) {
+            level = current;
+            clear();
+        }
+        // Un barco puede tardar un momento en aparecer en el cliente; solo se olvida si sigue faltando.
+        if (current != null && ++orphanTicks % 100 == 0) {
+            SHIPS.values().removeIf(ship -> {
+                if (body(ship) != null || ship.layout == null) return false;
+                ship.close();
+                return true;
+            });
+        }
+    }
+
+    static void clear() {
+        SHIPS.values().forEach(ClientShip::close);
+        SHIPS.clear();
+        SeaMask.disable();
+    }
+
+    public static boolean isDry(Level world, Vec3 point) {
+        Vector3d tmp = new Vector3d();
+        for (ClientShip ship : SHIPS.values()) {
+            if (ship.layout == null || ship.layout.roomCount == 0) continue;
+            ClientSubLevel body = body(ship);
+            if (body == null || body.getLevel() != world || !body.boundingBox().contains(point.x, point.y, point.z)) continue;
+            int room = ship.roomAt(body, body.logicalPose(), point.x, point.y, point.z, tmp);
+            if (room != 0 && (ship.sim.water[room] <= 1e-3 || point.y > ship.sim.level[room])) return true;
+        }
+        return false;
+    }
+}

@@ -1,0 +1,121 @@
+package com.leorivdia.hundimiento.ship;
+
+import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Lleva la cuenta de los barcos de cada dimension. Todo ocurre en el hilo del servidor salvo el analisis. */
+public final class ShipManager {
+    static final ExecutorService WORKERS = Executors.newFixedThreadPool(2, task -> {
+        Thread thread = new Thread(task, "Hundimiento-analisis");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    });
+    private static final Map<ServerLevel, Map<SubLevel, Ship>> SHIPS = new HashMap<>();
+
+    private static long spent;
+    private static double average;
+
+    private ShipManager() {
+    }
+
+    /** Tiempo medio que gasta el mod en cada tick del servidor, en milisegundos. */
+    public static double averageMillis() {
+        return average;
+    }
+
+    public static Collection<Ship> ships(ServerLevel level) {
+        Map<SubLevel, Ship> map = SHIPS.get(level);
+        return map == null ? List.of() : map.values();
+    }
+
+    public static @Nullable Ship get(ServerLevel level, SubLevel body) {
+        Map<SubLevel, Ship> map = SHIPS.get(level);
+        return map == null ? null : map.get(body);
+    }
+
+    public static @Nullable Ship nearest(ServerLevel level, Vec3 point) {
+        Ship best = null;
+        double distance = Double.MAX_VALUE;
+        for (Ship ship : ships(level)) {
+            if (ship.sim() == null || ship.sim().layout.roomCount == 0) continue;
+            var box = ship.body.boundingBox();
+            double dx = Math.max(0, Math.max(box.minX() - point.x, point.x - box.maxX()));
+            double dy = Math.max(0, Math.max(box.minY() - point.y, point.y - box.maxY()));
+            double dz = Math.max(0, Math.max(box.minZ() - point.z, point.z - box.maxZ()));
+            double d = dx * dx + dy * dy + dz * dz;
+            if (d < distance) {
+                distance = d;
+                best = ship;
+            }
+        }
+        return best;
+    }
+
+    public static void onLevelTick(LevelTickEvent.Post event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        long begin = System.nanoTime();
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) return;
+        Map<SubLevel, Ship> map = SHIPS.computeIfAbsent(level, l -> new HashMap<>());
+        map.values().removeIf(ship -> ship.body.isRemoved() || container.getSubLevel(ship.body.getUniqueId()) != ship.body);
+        long now = level.getGameTime();
+        for (ServerSubLevel body : container.getAllSubLevels()) {
+            if (!body.isRemoved()) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);
+        }
+        spent += System.nanoTime() - begin;
+        if (level.dimension() == Level.OVERWORLD) {
+            average += (spent / 1e6 - average) * 0.05;
+            spent = 0;
+        }
+    }
+
+    public static void onPhysicsTick(ForgeSablePrePhysicsTickEvent event) {
+        long begin = System.nanoTime();
+        for (Ship ship : ships(event.getPhysicsSystem().getLevel())) {
+            ship.physicsTick(event.getPhysicsSystem(), event.getTimeStep());
+        }
+        spent += System.nanoTime() - begin;
+    }
+
+    public static void onServerStopped(ServerStoppedEvent event) {
+        SHIPS.clear();
+    }
+
+    public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        Map<SubLevel, Ship> map = SHIPS.get(level);
+        if (map == null || map.isEmpty()) return;
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !container.inBounds(pos)) return;
+        var plot = container.getPlot(pos.getX() >> 4, pos.getZ() >> 4);
+        if (plot == null) return;
+        Ship ship = map.get(plot.getSubLevel());
+        if (ship != null) ship.onBlockChanged(pos, before, after);
+    }
+
+    public static boolean isDry(Level level, Vec3 point) {
+        if (!(level instanceof ServerLevel server)) return false;
+        for (Ship ship : ships(server)) {
+            if (ship.isDry(point)) return true;
+        }
+        return false;
+    }
+}

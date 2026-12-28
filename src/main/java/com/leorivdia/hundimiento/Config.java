@@ -1,0 +1,48 @@
+package com.leorivdia.hundimiento;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+public final class Config {
+    public static final ModConfigSpec SERVER, CLIENT;
+
+    public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION;
+    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA;
+    public static final ModConfigSpec.IntValue MAX_CELDAS;
+
+    public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
+    public static final ModConfigSpec.DoubleValue VOLUMEN;
+    public static final ModConfigSpec.IntValue DISTANCIA;
+
+    static {
+        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
+        VELOCIDAD = b.comment("Velocidad de la inundacion. 1 = tiempo real; 5 = cinco veces mas rapido.")
+                .defineInRange("velocidad", 1.0, 0.0, 100.0);
+        CAUDAL = b.comment("Coeficiente de descarga de los huecos. En barcos reales ronda 0.6.")
+                .defineInRange("coeficienteDeDescarga", 0.6, 0.05, 1.0);
+        FUGA_DE_AIRE = b.comment("Segundos que tarda en escapar por rendijas el aire atrapado. 0 = salas hermeticas.")
+                .defineInRange("fugaDeAire", 150.0, 0.0, 100000.0);
+        CASCO_SE_EMPAPA = b.comment("Si es verdadero, un casco de madera inundado se empapa y acaba hundiendose.",
+                        "Si es falso, la madera inundada se queda flotando a ras de agua.")
+                .define("cascoSeEmpapa", true);
+        DENSIDAD_HUNDIDO = b.comment("Densidad de un casco empapado e inundado del todo, comparada con la del agua.")
+                .defineInRange("densidadCascoEmpapado", 1.12, 1.0, 3.0);
+        AMORTIGUACION = b.comment("Freno del agua al balanceo y al cabeceo.")
+                .defineInRange("amortiguacion", 1.0, 0.0, 10.0);
+        MAX_CELDAS = b.comment("Tamano maximo de la caja que envuelve al barco, en millones de bloques.")
+                .defineInRange("maximoMillonesDeCeldas", 100, 1, 150);
+        SERVER = b.build();
+
+        b = new ModConfigSpec.Builder();
+        SUPERFICIE = b.comment("Dibujar el agua dentro del barco.").define("aguaInterior", true);
+        OCULTAR_MAR = b.comment("No dibujar el mar dentro de las salas secas.").define("ocultarMar", true);
+        CHORROS = b.comment("Dibujar los chorros de agua que entran por los huecos.").define("chorros", true);
+        PARTICULAS = b.comment("Salpicaduras, burbujas y espuma.").define("particulas", true);
+        VOLUMEN = b.comment("Volumen de los sonidos de inundacion.").defineInRange("volumen", 1.0, 0.0, 1.0);
+        DISTANCIA = b.comment("Distancia maxima a la que se dibuja el agua interior, en bloques.")
+                .defineInRange("distancia", 256, 32, 1024);
+        CLIENT = b.build();
+    }
+
+    private Config() {
+    }
+}

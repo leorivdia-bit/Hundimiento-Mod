@@ -1,0 +1,104 @@
+package com.leorivdia.hundimiento.client;
+
+import com.leorivdia.hundimiento.core.FloodSim;
+import com.leorivdia.hundimiento.core.HullLayout;
+import com.leorivdia.hundimiento.net.WaterPayload;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+
+import java.util.UUID;
+
+/** Lo que el cliente sabe de un barco: la forma de sus salas y cuanta agua lleva cada una. */
+final class ClientShip {
+    final UUID id;
+    int version = -1;
+    HullLayout layout;
+    FloodSim sim;
+    MaskMesh mask;
+    /** Grupos completos de 8x8x8 celdas de una misma sala. */
+    LongOpenHashSet fullBricks = new LongOpenHashSet();
+    float[] target = new float[0];
+    WaterPayload.Jet[] jets = new WaterPayload.Jet[0];
+    /** Agitacion de cada sala segun el agua que le cae. */
+    float[] turbulence = new float[0];
+    private WaterPayload early;
+    boolean fresh;
+    final Vector3d up = new Vector3d(0, 1, 0);
+
+    // Recepcion por partes.
+    int partVersion = -1;
+    byte[][] parts;
+
+    ClientShip(UUID id) {
+        this.id = id;
+    }
+
+    static long brickKey(int room, int x, int y, int z) {
+        return (long) room << 48 | (long) x << 32 | (long) y << 16 | z;
+    }
+
+    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask) {
+        if (this.mask != null) this.mask.close();
+        this.version = version;
+        this.layout = layout;
+        this.sim = new FloodSim(layout);
+        this.fullBricks = full;
+        this.mask = mask;
+        target = new float[layout.roomCount + 1];
+        turbulence = new float[layout.roomCount + 1];
+        jets = new WaterPayload.Jet[0];
+        fresh = true;
+        if (early != null && early.version() == version) setWater(early);
+        early = null;
+    }
+
+    void setWater(WaterPayload p) {
+        if (p.version() != version) {
+            // El agua puede llegar antes de terminar de preparar la forma nueva.
+            if (p.version() > version) early = p;
+            return;
+        }
+        if (p.water().length != target.length) return;
+        target = p.water();
+        jets = p.jets();
+        for (WaterPayload.Jet jet : jets) if (jet.room() > layout.roomCount || jet.from() > layout.roomCount) jets = new WaterPayload.Jet[0];
+        float[] flow = new float[turbulence.length];
+        for (WaterPayload.Jet jet : jets) flow[jet.room()] += jet.flow() * (1 + jet.speed() * 0.2f);
+        for (int r = 1; r < flow.length; r++) {
+            float goal = Math.min(1, flow[r] / (4 + (float) Math.pow(layout.roomCells[r], 2 / 3.0) * 0.5f));
+            turbulence[r] += (goal - turbulence[r]) * 0.4f;
+        }
+        if (fresh) {
+            for (int r = 1; r < target.length; r++) sim.water[r] = target[r];
+            fresh = false;
+        }
+    }
+
+    /** Acerca el agua dibujada a la recibida para que suba sin saltos. */
+    void animate(float seconds) {
+        if (sim == null) return;
+        double k = 1 - Math.exp(-seconds * 5);
+        for (int r = 1; r < target.length; r++) sim.water[r] += (target[r] - sim.water[r]) * k;
+    }
+
+    void updatePose(Pose3dc pose) {
+        pose.orientation().transformInverse(up.set(0, 1, 0));
+        Vector3dc c = pose.rotationPoint();
+        sim.setPose(up.x, up.y, up.z, pose.position().y()
+                + up.x * (layout.ox - c.x()) + up.y * (layout.oy - c.y()) + up.z * (layout.oz - c.z()));
+        sim.solveLevels();
+    }
+
+    int roomAt(ClientSubLevel body, Pose3dc pose, double x, double y, double z, Vector3d tmp) {
+        pose.transformPositionInverse(tmp.set(x, y, z));
+        return layout.roomAtBlock((int) Math.floor(tmp.x), (int) Math.floor(tmp.y), (int) Math.floor(tmp.z));
+    }
+
+    void close() {
+        if (mask != null) mask.close();
+        mask = null;
+    }
+}

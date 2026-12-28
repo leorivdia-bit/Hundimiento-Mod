@@ -4,9 +4,15 @@ license = "All Rights Reserved"
 
 [[mods]]
 modId = "hundimiento"
-version = "0.0.1"
+version = "${version}"
 displayName = "Hundimiento"
-description = "Inundacion y hundimiento realista de barcos hechos con Sable."
+description = '''
+Inundacion y hundimiento realistas para los barcos de Sable y Create Aeronautics: compartimentos estancos,
+aire atrapado, escora, superficie libre y agua visible dentro del casco.
+'''
+
+[[mixins]]
+config = "hundimiento.mixins.json"
 
 [[dependencies.hundimiento]]
 modId = "neoforge"
@@ -25,13 +31,20 @@ side = "BOTH"
 [[dependencies.hundimiento]]
 modId = "sable"
 type = "required"
-versionRange = "[2.0,)"
+versionRange = "[2.0.4,3.0)"
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.hundimiento]]
-modId = "create"
-type = "required"
-versionRange = "[6.0,)"
+modId = "simulated"
+type = "optional"
+versionRange = "[1.0,)"
 ordering = "AFTER"
 side = "BOTH"
+
+[[dependencies.hundimiento]]
+modId = "sodium"
+type = "optional"
+versionRange = "[0.6,)"
+ordering = "AFTER"
+side = "CLIENT"

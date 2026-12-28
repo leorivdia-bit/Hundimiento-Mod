@@ -1,0 +1,7 @@
+{
+  "agua_entrando": { "subtitle": "subtitles.hundimiento.agua_entrando", "sounds": [ { "name": "hundimiento:agua_entrando", "attenuation_distance": 40 } ] },
+  "casco_cruje": { "subtitle": "subtitles.hundimiento.casco_cruje", "sounds": [
+    { "name": "hundimiento:crujido1", "attenuation_distance": 96 },
+    { "name": "hundimiento:crujido2", "attenuation_distance": 96 },
+    { "name": "hundimiento:crujido3", "attenuation_distance": 96 } ] }
+}

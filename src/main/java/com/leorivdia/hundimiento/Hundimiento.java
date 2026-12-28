@@ -1,39 +1,44 @@
 package com.leorivdia.hundimiento;
 
-import com.mojang.brigadier.context.CommandContext;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
-import net.neoforged.fml.ModList;
+import com.leorivdia.hundimiento.client.ClientShips;
+import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.WaterPayload;
+import com.leorivdia.hundimiento.prueba.Prueba;
+import com.leorivdia.hundimiento.ship.ShipManager;
+import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import org.slf4j.Logger;
 
 @Mod(Hundimiento.MOD_ID)
-public class Hundimiento {
+public final class Hundimiento {
     public static final String MOD_ID = "hundimiento";
+    public static final Logger LOG = LogUtils.getLogger();
 
-    public Hundimiento() {
-        NeoForge.EVENT_BUS.addListener(this::registerCommands);
+    public Hundimiento(IEventBus modBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.SERVER, Config.SERVER);
+        DrySpaces.server = ShipManager::isDry;
+        modBus.addListener(Hundimiento::registerPayloads);
+        NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
+        NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(Commands::register);
+        if (System.getProperty("hundimiento.prueba") != null) Prueba.start();
     }
 
-    private void registerCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal(MOD_ID).executes(this::status));
+    private static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(WaterPayload.TYPE, WaterPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
     }
 
-    /** Fase 0: confirma que el mod carga y que ve a los demas. */
-    private int status(CommandContext<CommandSourceStack> context) {
-        String message = "Hundimiento " + version(MOD_ID)
-                + " | Sable " + version("sable")
-                + " | Create " + version("create")
-                + " | Aeronautics " + version("aeronautics");
-        context.getSource().sendSuccess(() -> Component.literal(message), false);
-        return 1;
-    }
-
-    private static String version(String modId) {
-        return ModList.get().getModContainerById(modId)
-                .map(mod -> mod.getModInfo().getVersion().toString())
-                .orElse("no encontrado");
+    public static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
     }
 }
