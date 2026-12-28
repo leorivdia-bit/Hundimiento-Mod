@@ -140,6 +140,7 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
             return;
         }
         Vec3 v = getDeltaMovement();
+        if (!(v.lengthSqr() < 9)) v = v.lengthSqr() < 1e6 ? v.normalize().scale(1.5) : Vec3.ZERO;
         double wet = 0;
         if (isInWater()) {
             double height = getFluidHeight(FluidTags.WATER);

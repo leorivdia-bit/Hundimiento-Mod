@@ -2,7 +2,10 @@ package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.wreck.Debris;
 import com.leorivdia.hundimiento.wreck.Toughness;
+import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
@@ -80,8 +83,11 @@ final class Breaker {
 
     /** Convierte unas celdas del barco en un escombro suelto, conservando el contenido de cofres y maquinas. */
     static void launch(Ship ship, List<BlockPos> cells, Vector3d velocity, RandomSource random) {
+        launch(ship.level(), ship.body, cells, velocity, random);
+    }
+
+    private static void launch(ServerLevel level, ServerSubLevel body, List<BlockPos> cells, Vector3d velocity, RandomSource random) {
         if (cells.isEmpty()) return;
-        ServerLevel level = ship.level();
         double mx = 0, my = 0, mz = 0;
         for (BlockPos p : cells) {
             mx += p.getX();
@@ -96,9 +102,25 @@ final class Breaker {
             if (state.isAir()) continue;
             pieces.add(new Debris.Piece(p.subtract(middle), state, lift(level, p)));
         }
-        Pose3dc pose = ship.body.logicalPose();
+        Pose3dc pose = body.logicalPose();
         Vector3d center = pose.transformPosition(new Vector3d(mx / n + 0.5, my / n + 0.5, mz / n + 0.5));
         Debris.spawn(level, pieces, center, new Quaternionf(pose.orientation()), velocity, random);
+    }
+
+    /**
+     * Un trocito que Sable ha separado del casco: en lugar de un cuerpo solido mas, pasa a ser un escombro. Tan pequeno y aplastado
+     * entre dos mitades de barco, como cuerpo solido saldria disparado sin control.
+     */
+    static void crumble(ServerLevel level, ServerSubLevel body, RandomSource random) {
+        List<BlockPos> cells = new ArrayList<>();
+        BoundingBox3ic box = body.getPlot().getBoundingBox();
+        for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+            if (!level.getBlockState(p).isAir()) cells.add(p.immutable());
+        }
+        Vector3d velocity = SubLevelPhysicsSystem.require(level).getPhysicsHandle(body).getLinearVelocity(new Vector3d());
+        if (!velocity.isFinite() || velocity.length() > 12) velocity.zero();
+        launch(level, body, cells, velocity, random);
+        if (!body.isRemoved()) body.markRemoved();
     }
 
     /** Quita un bloque sin que suelte nada y devuelve los datos que guardaba. */

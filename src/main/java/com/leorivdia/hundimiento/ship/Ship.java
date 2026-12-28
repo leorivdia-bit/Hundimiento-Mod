@@ -472,7 +472,33 @@ public final class Ship {
         // Velocidad con la que entra en el calculo de choques de este paso.
         handle.getLinearVelocity(pre).fma(dt, DimensionPhysicsData.getGravity(level));
         handle.getAngularVelocity(preSpin);
+        if (recentlyHurt()) calm(handle);
         tracked = true;
+    }
+
+    private long hurtUntil;
+
+    /** Apunta que el casco acaba de recibir un golpe o de partirse. */
+    void hurt() {
+        hurtUntil = level.getGameTime() + 400;
+    }
+
+    boolean recentlyHurt() {
+        return level.getGameTime() < hurtUntil;
+    }
+
+    /** Dos piezas encajadas pueden empujarse con una fuerza absurda: ningun trozo de barco gira ni sale volando asi. */
+    private void calm(RigidBodyHandle handle) {
+        BoundingBox3ic box = body.getPlot().getBoundingBox();
+        double reach = 0.5 * Math.max(box.maxX() - box.minX() + 1, Math.max(box.maxY() - box.minY() + 1, box.maxZ() - box.minZ() + 1));
+        double turn = preSpin.length(), most = 25 / Math.max(1, reach), speed = pre.length();
+        if (!(turn > most) && !(speed > 60)) return;
+        Vector3d slow = speed > 60 ? new Vector3d(pre).mul(60 / speed - 1) : new Vector3d();
+        Vector3d still = turn > most ? new Vector3d(preSpin).mul(most / turn - 1) : new Vector3d();
+        if (!slow.isFinite() || !still.isFinite()) return;
+        handle.addLinearAndAngularVelocity(slow, still);
+        pre.add(slow);
+        preSpin.add(still);
     }
 
     private void applyForces(RigidBodyHandle handle, MassData mass, double dt) {
@@ -825,6 +851,7 @@ public final class Ship {
 
     /** Un golpe: dobla el casco y, si es fuerte, derrumba cubiertas y estructuras altas. */
     void hit(double energy, double[] slices, double force, boolean broke, Vector3dc point) {
+        if (broke) hurt();
         if (sim == null) return;
         double change = before.distance(after);
         if (slices != null && change > 1e-6) {

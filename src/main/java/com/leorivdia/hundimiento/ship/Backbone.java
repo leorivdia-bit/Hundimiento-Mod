@@ -108,6 +108,7 @@ public final class Backbone {
         this.slice = slice + (alongX ? l.ox : l.oz);
         low = l.oy + s.minY;
         high = l.oy + s.maxY;
+        ship.hurt();
         front = 0;
         pieces = 0;
         seed = ship.level().random.nextLong();

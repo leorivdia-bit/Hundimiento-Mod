@@ -76,6 +76,7 @@ public final class Blasts {
             emptied.addAll(Breaker.tear(ship, cell, 1 + random.nextInt(3), out, random));
         }
         if (hit == 0) return;
+        ship.hurt();
         Breaker.dropLoose(ship, emptied, new Vector3d(0, 3, 0), random);
         if (slices == null) return;
         for (int i = 0; i < slices.length; i++) slices[i] /= hit;

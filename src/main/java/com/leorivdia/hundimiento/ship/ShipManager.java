@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento.ship;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
+import com.leorivdia.hundimiento.wreck.Debris;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelObserver;
@@ -21,6 +22,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -109,6 +111,9 @@ public final class ShipManager {
             return new HashMap<>();
         });
         inheritance = null;
+        crumb = false;
+        for (ServerSubLevel body : CRUMBS) if (!body.isRemoved() && body.getLevel() == level) Breaker.crumble(level, body, level.random);
+        CRUMBS.removeIf(body -> body.isRemoved() || body.getLevel() == level);
         for (Ship ship : map.values()) ship.moving = ship.isSplitting();
         map.values().removeIf(ship -> ship.body.isRemoved() || container.getSubLevel(ship.body.getUniqueId()) != ship.body);
         long now = level.getGameTime();
@@ -136,6 +141,7 @@ public final class ShipManager {
         SHIPS.clear();
         Impacts.clear();
         Splitting.clear();
+        CRUMBS.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
@@ -166,6 +172,10 @@ public final class ShipManager {
     /** Lo que se lleva la parte que se esta separando: su agua, sus danos y el hueco por el que se rompio. */
     private static @Nullable CompoundTag inheritance;
 
+    /** Trocitos que se acaban de separar de un barco danado y que pasan a ser escombros. */
+    private static final List<ServerSubLevel> CRUMBS = new ArrayList<>();
+    private static boolean crumb;
+
     static void leave(CompoundTag tag) {
         inheritance = tag;
     }
@@ -174,8 +184,11 @@ public final class ShipManager {
     private static final SubLevelObserver HEIR = new SubLevelObserver() {
         @Override
         public void onSubLevelAdded(SubLevel body) {
-            if (inheritance != null && body instanceof ServerSubLevel server) server.setUserDataTag(inheritance);
+            if (!(body instanceof ServerSubLevel server)) return;
+            if (inheritance != null) server.setUserDataTag(inheritance);
+            if (crumb) CRUMBS.add(server);
             inheritance = null;
+            crumb = false;
         }
     };
 
@@ -186,6 +199,7 @@ public final class ShipManager {
         Ship ship = at(level, anchor);
         if (ship == null) return;
         ship.moving = true;
+        crumb = blocks.size() <= Debris.MAX_PIECES && ship.recentlyHurt();
         if (blocks.size() >= 60 && ship.sim() != null) leave(ship.halve(blocks, anchor));
     }
 

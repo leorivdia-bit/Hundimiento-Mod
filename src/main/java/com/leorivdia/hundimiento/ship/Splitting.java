@@ -127,6 +127,8 @@ public final class Splitting {
         Ship other = ShipManager.get(level, guest);
         if ((other == null || other.sim() == null || !host.studied()) && ++wait < 600) return false;
         finish();
+        host.hurt();
+        if (other != null) other.hurt();
         Hundimiento.LOG.info("Barco partido en dos: {} bloques trasladados en {} ms de trabajo, {} s en total", moved.size(), spent / 1_000_000,
                 (System.nanoTime() - begin) / 1_000_000_000);
         ShipManager.noteSplit(host.body, guest);
