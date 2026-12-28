@@ -187,6 +187,13 @@ public final class Ship {
         return sunk;
     }
 
+    /** Resumen para las pruebas. */
+    public String wreckState() {
+        double cap = sim == null ? 1 : Math.max(1, sim.layout.totalRoomCells());
+        return "altura " + Math.round(body.logicalPose().position().y() * 10) / 10.0 + ", v " + Math.round(motion().y * 100) / 100.0 + ", lleno " + Math.round(100 * (sim == null ? 0 : sim.totalWater()) / cap)
+                + "%, caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", hundido " + sunk + ", trozo " + piece;
+    }
+
     public int landings() {
         return landings;
     }
@@ -236,6 +243,8 @@ public final class Ship {
         Vector3d v = speedBefore(point, new Vector3d());
         double speed = Math.max(-v.y, 0.4 * v.length());
         nextLanding = now + 5;
+        // Aunque baje despacio pesa miles de toneladas: la primera vez que apoya, el barro cede y el casco se resiente.
+        if (landings == 0 && speed > 0.2) speed = Math.max(speed, 1.6);
         if (speed < 0.7 || landings >= 6) return true;
         landing = Landing.plan(this, v, speed, energy);
         if (landing == null) return true;
@@ -749,16 +758,15 @@ public final class Ship {
 
         // Con todo el casco bajo el agua y mas peso que empuje deja de ser un barco: cae cada vez mas deprisa hasta su velocidad limite.
         double weight = DimensionPhysicsData.getGravity(level).length() * mass;
-        boolean falling = solids && sim.wetSolids > 0.97 * simVolume && sim.lift < weight;
-        fall = Math.max(0, Math.min(0.97, fall + (falling ? dt / 2 : -dt)));
-        sunk = solids && sim.wetSolids > (sunk ? 0.85 : 0.95) * simVolume && sim.lift < weight * (sunk ? 1.02 : 1);
-
         // Un trozo suelto de madera se va empapando y acaba en el fondo: no se queda flotando para siempre.
         double lift = sim.lift;
         if (scrap() && anySea) {
             soaked = Math.min(1, soaked + dt / 40);
             lift = Math.min(lift, weight * (1.3 - 0.45 * soaked));
         }
+        boolean falling = solids && sim.wetSolids > 0.97 * simVolume && lift < weight;
+        fall = Math.max(0, Math.min(0.97, fall + (falling ? dt / 2 : -dt)));
+        sunk = solids && sim.wetSolids > (sunk ? 0.85 : 0.95) * simVolume && lift < weight * (sunk ? 1.02 : 1);
         impulse.set(up).mul(lift * dt);
         double keel = weight * (1 - fall);
         // Hundido, lo pesado de un barco sigue abajo: tiende a caer derecho.

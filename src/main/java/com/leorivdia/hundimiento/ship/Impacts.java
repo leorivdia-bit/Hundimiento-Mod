@@ -83,7 +83,8 @@ public final class Impacts {
             if (b != null) rel.sub(b.speedBefore(world, tmp));
             if (a == null) rel.negate();
             double closing = rel.dot(out), total = rel.length();
-            if (closing < 0.6 && total < 2.5) continue;
+            boolean heavy = a != null && b == null && a.flooding() || b != null && a == null && b.flooding();
+            if (closing < (heavy ? 0.15 : 0.6) && total < 2.5) continue;
             BlockPos cellA = cell(level, a, pointA, normalA), cellB = cell(level, b, pointB, normalB);
             if (cellA == null || cellB == null) continue;
             double weight = Math.max(Math.max(0, closing), 0.25 * total);
@@ -222,7 +223,7 @@ public final class Impacts {
             if (c.a != null && c.a.sunk() || c.b != null && c.b.sunk()) continue;
             rest.add(c);
         }
-        landed.forEach((ship, c) -> ship.touchdown(c.point, ship.lost));
+        landed.forEach((ship, c) -> ship.touchdown(c.point, Math.max(0, ship.lost)));
         return landed.isEmpty() ? rest : rest.stream().filter(c -> !landed.containsKey(c.a) && !landed.containsKey(c.b)).toList();
     }
 
