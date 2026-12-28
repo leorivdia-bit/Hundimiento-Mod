@@ -278,7 +278,7 @@ public final class Prueba {
                 }
                 if (tick == 558) swam = pig.isInWater() && pig.getY() > WATER_TOP + 20;
                 if (tick == 560) {
-                    BlockPos wet = cabins.inPlot(2, 2, 7), dryRoom = cabins.inPlot(2, 2, 12);
+                    BlockPos wet = cabins.inPlot(2, 2, 7), dryRoom = cabins.inPlot(2, 2, 13);
                     double was = sim(level, cabins).totalWater();
                     int out = PruebaTuberia.pull(level, wet.east(), Direction.WEST), none = PruebaTuberia.pull(level, dryRoom.east(), Direction.WEST);
                     double after = sim(level, cabins).totalWater();

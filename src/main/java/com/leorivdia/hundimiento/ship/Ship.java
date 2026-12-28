@@ -315,7 +315,7 @@ public final class Ship {
             jets = collectJets();
             sync();
         }
-        if (now % 10 == 0 && sim.totalWater() > 0) fittings.tick(level, this);
+        if (now % 10 == 0 && (anySea || sim.totalWater() > 0)) fittings.tick(level, this);
         if (now % 100 == 0) save();
     }
 

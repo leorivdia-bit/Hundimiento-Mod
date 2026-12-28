@@ -73,9 +73,12 @@ final class Fittings {
         }
         for (long key : sponges.toLongArray()) {
             BlockPos pos = BlockPos.of(key);
-            if (underwater(ship, sim, pos) && ship.takeWater(pos, 65, false)) {
+            for (Direction side : Direction.values()) {
+                BlockPos next = pos.relative(side);
+                if (!underwater(ship, sim, next) || !ship.takeWater(next, 65, false)) continue;
                 level.setBlock(pos, Blocks.WET_SPONGE.defaultBlockState(), Block.UPDATE_ALL);
                 level.playSound(null, pos, SoundEvents.SPONGE_ABSORB, SoundSource.BLOCKS, 1, 1);
+                break;
             }
         }
         if (Config.PUERTAS_CEDEN.get()) doors(level, ship, sim);
