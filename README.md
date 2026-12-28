@@ -1,5 +1,30 @@
 # Hundimiento
 
-Mod de Minecraft 1.21.1 (NeoForge) para inundar y hundir barcos de Sable.
+Mod para Minecraft 1.21.1 (NeoForge) que hace que los barcos de Sable y Create Aeronautics floten, naveguen, se inunden y se hundan como los de verdad.
 
-El `.jar` se compila solo: pestaña **Actions** > ultima ejecucion > **Artifacts**.
+## Que hace
+
+- **Navegar**: el casco corta el agua de proa, no resbala de lado, conserva la arrancada y se tumba un poco en las curvas.
+- **Inundarse**: el agua solo entra por los huecos y pasa de sala en sala. Las puertas aguantan un rato y ceden, y con agua detras no se pueden abrir.
+- **Averias**: choques, icebergs, minas, torpedos, incendios con humo y calderas que revientan con el agua fria.
+- **Hundirse**: se apagan las maquinas y despues las luces, el casco se dobla antes de partirse y las salas cerradas revientan por la presion.
+- **Pecios**: el barco se arruga al tocar fondo, deja su huella en la arena, suelta tablas y aceite, y con el tiempo se cubre de coral.
+
+## Ordenes
+
+| Orden | Para que sirve |
+| --- | --- |
+| `/hundimiento` | Estado del barco mas cercano |
+| `/hundimiento panel` | Cuadro de control de averias en pantalla |
+| `/hundimiento pronostico` | Si se hunde, y en cuanto tiempo |
+| `/hundimiento huecos` / `salas` | Por donde entra el agua y como va cada sala |
+| `/hundimiento averia iceberg\|torpedo\|mina\|roca\|fuego` | Provoca una averia |
+| `/hundimiento partir` / `reparar` / `achicar` | Parte el barco, lo repara o le saca el agua |
+| `/hundimiento velocidad <n>` | Velocidad de la inundacion: 1 es la real |
+| `/hundimiento ayuda` | Lista completa |
+
+Todo se puede ajustar en Mods > Hundimiento > Configuracion.
+
+## Compilar
+
+El `.jar` se compila solo: pestana **Actions** > ultima ejecucion > **Artifacts**. Con una etiqueta en el mensaje del commit se elige que probar: `[compilar]`, `[servidor]`, `[choques]`, `[nuevas]`, `[grandes]` o `[vista]`.
