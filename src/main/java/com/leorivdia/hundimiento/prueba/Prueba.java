@@ -35,6 +35,8 @@ import java.util.UUID;
 /** Pruebas dentro del juego: construye barcos en una piscina, les abre huecos y mide lo que pasa. Solo se activa en desarrollo. */
 public final class Prueba {
     public static final int FLOOR = -60, WATER_TOP = -34;
+    /** todo, corta (sin los barcos mas grandes) o choques (solo las pruebas de golpes). */
+    private static final String GUION = System.getProperty("hundimiento.guion", "todo");
     private static final List<String> REPORT = new ArrayList<>();
     private static int tick, step;
     private static boolean failed;
@@ -150,6 +152,17 @@ public final class Prueba {
         ServerLevel level = server.overworld();
         tick++;
         if (tick < 40) return;
+        if (step == 0 && GUION.equals("choques")) step = 50;
+        if (step == 50) {
+            Config.OLEAJE.set(0.0);
+            if (!PruebaChoques.run(server, level)) return;
+            if (GUION.equals("choques")) {
+                finish(server, !failed);
+                return;
+            }
+            step = 5;
+            tick = 40;
+        }
         BlockState planks = Blocks.OAK_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
         switch (step) {
             case 0 -> {
@@ -325,7 +338,7 @@ public final class Prueba {
             case 4 -> {
                 check(lockedDry(level), "con las fisicas paradas no entra agua");
                 toggleLock(level, c);
-                step = 5;
+                step = 50;
                 tick = 40;
             }
             case 5 -> {
@@ -401,7 +414,7 @@ public final class Prueba {
                 if (tick == 2240) {
                     check(sim(level, big).totalWater() > 1000, "el barco grande se inunda");
                     check(ShipManager.averageMillis() < 8, "el mod gasta poco: " + num(ShipManager.averageMillis()) + " ms por tick");
-                    if (++round < SIZES.length && !Boolean.getBoolean("hundimiento.corta")) {
+                    if (++round < SIZES.length && !GUION.equals("corta")) {
                         toggleLock(level, big);
                         big.body.markRemoved();
                         size = SIZES[round];
@@ -433,7 +446,7 @@ public final class Prueba {
         return !ship(level, c).isLocked() || dry(level, c) && level.getBlockState(c.inPlot(5, 0, 12)).isAir();
     }
 
-    private static boolean toggleLock(ServerLevel level, Hull hull) {
+    static boolean toggleLock(ServerLevel level, Hull hull) {
         try {
             Class<?> type = Class.forName("dev.simulated_team.simulated.content.physics_staff.PhysicsStaffServerHandler");
             type.getMethod("toggleLock", UUID.class).invoke(type.getMethod("get", ServerLevel.class).invoke(null, level), hull.body.getUniqueId());
@@ -449,7 +462,7 @@ public final class Prueba {
         return ship;
     }
 
-    private static FloodSim sim(ServerLevel level, Hull hull) {
+    static FloodSim sim(ServerLevel level, Hull hull) {
         return ship(level, hull).sim();
     }
 
@@ -463,16 +476,16 @@ public final class Prueba {
                 s.totalWater(), s.layout.totalRoomCells(), h.world(h.lx / 2.0, 0, h.lz / 2.0).y - WATER_TOP - 1, h.trim(), h.list(), s.layout.openingCount));
     }
 
-    private static String num(double v) {
+    static String num(double v) {
         return String.format(Locale.ROOT, "%.2f", v);
     }
 
-    private static void check(boolean ok, String what) {
+    static void check(boolean ok, String what) {
         if (!ok) failed = true;
         log((ok ? "ok    " : "FALLO ") + what);
     }
 
-    private static void log(String line) {
+    static void log(String line) {
         REPORT.add(line);
         Hundimiento.LOG.info("[prueba] {}", line);
     }

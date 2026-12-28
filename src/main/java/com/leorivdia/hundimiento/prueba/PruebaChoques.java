@@ -1,0 +1,299 @@
+package com.leorivdia.hundimiento.prueba;
+
+import com.leorivdia.hundimiento.core.FloodSim;
+import com.leorivdia.hundimiento.core.Forecast;
+import com.leorivdia.hundimiento.prueba.Prueba.Hull;
+import com.leorivdia.hundimiento.ship.Ship;
+import com.leorivdia.hundimiento.ship.ShipManager;
+import com.leorivdia.hundimiento.wreck.Debris;
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
+import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import org.joml.Vector3d;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.leorivdia.hundimiento.prueba.Prueba.FLOOR;
+import static com.leorivdia.hundimiento.prueba.Prueba.WATER_TOP;
+import static com.leorivdia.hundimiento.prueba.Prueba.box;
+import static com.leorivdia.hundimiento.prueba.Prueba.build;
+import static com.leorivdia.hundimiento.prueba.Prueba.check;
+import static com.leorivdia.hundimiento.prueba.Prueba.log;
+import static com.leorivdia.hundimiento.prueba.Prueba.num;
+import static com.leorivdia.hundimiento.prueba.Prueba.pool;
+import static com.leorivdia.hundimiento.prueba.Prueba.sim;
+
+/** Golpes, rotura en dos y caida al fondo: que se rompa lo que toca y que no se pierda ningun bloque. */
+final class PruebaChoques {
+    private static final int DEEP_TOP = 30;
+    private static int tick, phase;
+    private static Hull crash, gentle, ram, target, sinker, liner;
+    private static final Map<Block, Integer> START = new HashMap<>();
+    private static double fastest, landed, deepest, forecast = -1, sunkAt = -1, contactSpeed;
+    private static boolean broke;
+    private static long slowest;
+
+    private PruebaChoques() {
+    }
+
+    /** Devuelve true al terminar. */
+    static boolean run(MinecraftServer server, ServerLevel level) {
+        tick++;
+        switch (phase) {
+            case 0 -> {
+                pool(level, 0, -160, 40, -10);
+                for (int x = 0; x <= 40; x++) for (int z = -60; z <= -56; z++) for (int y = FLOOR; y <= WATER_TOP + 8; y++) set(level, x, y, z, Blocks.STONE);
+                int y = WATER_TOP - 2;
+                crash = hull(level, new BlockPos(3, y, -103), 9, 8, 41, Blocks.OAK_PLANKS, 10);
+                gentle = hull(level, new BlockPos(18, y, -84), 7, 6, 21, Blocks.CHERRY_PLANKS, 10);
+                target = hull(level, new BlockPos(6, y, -40), 31, 8, 9, Blocks.BIRCH_PLANKS, 10);
+                ram = hull(level, new BlockPos(17, y, -24), 7, 7, 14, Blocks.SPRUCE_PLANKS, 7);
+                phase = 1;
+                tick = 0;
+                sprint(server, 460);
+            }
+            case 1 -> {
+                if (tick == 60) {
+                    for (Block b : List.of(Blocks.OAK_PLANKS, Blocks.CHERRY_PLANKS, Blocks.BIRCH_PLANKS, Blocks.SPRUCE_PLANKS)) START.put(b, tally(level, b));
+                    log("--- choques ---");
+                }
+                if (tick > 60 && tick <= 72) {
+                    if (ship(level, crash).woundCount() == 0) push(level, crash.body(), 0, 0, 9);
+                    push(level, gentle.body(), 0, 0, 0.9);
+                    if (ship(level, target).woundCount() == 0) push(level, ram.body(), 0, 0, -9);
+                    for (Hull h : List.of(crash, ram)) contactSpeed = Math.max(contactSpeed, velocity(level, h.body()).length());
+                }
+                if (tick > 60 && tick < 100 && tick % 4 == 0) {
+                    log("t " + (tick - 60) + ": v " + num(velocity(level, crash.body()).z) + " danos " + ship(level, crash).woundCount() + ", bloques " + count(crash.body())
+                            + ", escombros " + debris(level) + " | embestida v " + num(velocity(level, ram.body()).z) + " danos " + ship(level, ram).woundCount() + "/" + ship(level, target).woundCount());
+                }
+                if (tick == 160) {
+                    check(ship(level, crash).woundCount() > 0, "a 9 m/s contra la roca, el casco se dana: " + ship(level, crash).woundCount() + " bloques agrietados");
+                    check(ship(level, gentle).woundCount() == 0 && count(gentle.body()) == START.get(Blocks.CHERRY_PLANKS), "tocar el muelle despacio no le hace nada");
+                    check(ship(level, target).woundCount() > 0, "el barco embestido tambien sufre: " + ship(level, target).woundCount() + " bloques agrietados");
+                }
+                if (tick == 440) {
+                    log("el barco estrellado conserva " + count(crash.body()) + " de " + START.get(Blocks.OAK_PLANKS) + " bloques; quedan " + debris(level) + " trozos moviendose");
+                    check(sim(level, crash).totalWater() > 0 || sim(level, target).totalWater() > 0, "por los danos entra agua: " + num(sim(level, crash).totalWater()) + " y " + num(sim(level, target).totalWater()) + " m3");
+                    for (Map.Entry<Block, Integer> e : START.entrySet()) {
+                        int now = tally(level, e.getKey());
+                        check(now == e.getValue(), "no se pierde ningun bloque de " + e.getKey().getDescriptionId() + ": " + e.getValue() + " -> " + now);
+                    }
+                    phase = 2;
+                    tick = 0;
+                }
+            }
+            case 2 -> {
+                log("--- caida al fondo ---");
+                deepPool(level, 60, -170, 110, -20);
+                BlockPos at = new BlockPos(70, DEEP_TOP - 3, -140);
+                BlockState planks = Blocks.DARK_OAK_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
+                sinker = build(level, at, 11, 9, 61, (i, j, k) -> {
+                    if (k > 50 && k < 60 && j == 8 && i == 5 && k % 3 == 0) return null;
+                    if (j == 1 && i > 0 && i < 10 && k > 0 && k < 60) return k > 30 ? iron : planks;
+                    if (k % 10 == 0 && j < 6 && i > 0 && i < 10) return planks;
+                    if (j == 6 && k % 10 != 5) return planks;
+                    return box(i, j, k, 11, 9, 61, planks);
+                });
+                phase = 3;
+                tick = 0;
+                sprint(server, 9000);
+            }
+            case 3 -> {
+                if (tick == 100) {
+                    START.clear();
+                    for (int k : new int[]{54, 44, 34}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 0, k), Blocks.AIR.defaultBlockState(), 3);
+                    for (int k : new int[]{54, 44, 34}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 1, k), Blocks.AIR.defaultBlockState(), 3);
+                    START.put(Blocks.DARK_OAK_PLANKS, tally(level, Blocks.DARK_OAK_PLANKS));
+                }
+                if (tick == 140) {
+                    level.getServer().tickRateManager().stopSprinting();
+                    ship(level, sinker).forecast().thenAccept(r -> server.execute(() -> {
+                        forecast = r == null ? -1 : r.seconds();
+                        log("pronostico: " + (r == null ? "nada" : r.outcome() + " en " + num(r.seconds()) + " s, cabeceo " + num(r.trim())));
+                    }));
+                }
+                if (tick == 200) sprint(server, 9000);
+                double y = sinker.body().logicalPose().position().y(), v = -velocity(level, sinker.body()).y;
+                Ship s = ship(level, sinker);
+                if (sunkAt < 0 && s.falling() > 0.05) sunkAt = (tick - 140) / 20.0;
+                if (tick % 100 == 0 && tick < 3000 || s.falling() > 0.3 && landed == 0 && tick % 10 == 0) {
+                    log(tick / 20 + " s: altura " + num(y) + ", cae a " + num(v) + " m/s, caida " + num(s.falling()) + ", trimado " + num(sinker.trim()) + ", agua " + num(s.sim().totalWater())
+                            + ", danos " + s.woundCount() + ", esfuerzo " + num(s.backbone().ratio()));
+                }
+                fastest = Math.max(fastest, v);
+                if (fastest > 1 && v < 0.05 && landed == 0 && y < DEEP_TOP - 30) landed = tick;
+                if (landed > 0 && tick == landed + 300 || tick == 8000) {
+                    check(landed > 0, "llega al fondo a los " + num(landed / 20) + " s");
+                    check(sunkAt > 0 && forecast > 0 && Math.abs(sunkAt - forecast) < 0.5 * Math.max(sunkAt, forecast), "el pronostico acierta: dijo " + num(forecast) + " s y ha tardado " + num(sunkAt) + " s");
+                    check(fastest > 2.5, "al hundirse acelera hasta " + num(fastest) + " m/s");
+                    check(s.woundCount() > 5, "el golpe con el fondo lo deforma: " + s.woundCount() + " bloques agrietados, " + count(sinker.body()) + " bloques a bordo");
+                    int now = tally(level, Blocks.DARK_OAK_PLANKS);
+                    check(now == START.get(Blocks.DARK_OAK_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.DARK_OAK_PLANKS) + " -> " + now);
+                    sinker.body().markRemoved();
+                    phase = 4;
+                    tick = 0;
+                }
+            }
+            case 4 -> {
+                log("--- partirse en dos ---");
+                BlockState planks = Blocks.ACACIA_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
+                liner = build(level, new BlockPos(75, DEEP_TOP - 6, -160), 15, 13, 121, (i, j, k) -> {
+                    if (k % 12 == 0 && j < 9 && i > 0 && i < 14) return planks;
+                    if (j == 1 && k % 3 == 0 && i > 3 && i < 11) return iron;
+                    if (j == 9 && k % 12 != 6) return planks;
+                    return box(i, j, k, 15, 13, 121, planks);
+                });
+                START.clear();
+                phase = 5;
+                tick = 0;
+                broke = false;
+                ShipManager.SPLITS.clear();
+                sprint(server, 9000);
+            }
+            case 5 -> {
+                Ship s = ship(level, liner);
+                if (tick == 60) log("intacto: esfuerzo " + num(s.backbone().ratio()));
+                if (tick == 100) {
+                    // Se abre toda la mitad de proa.
+                    for (int c = 0; c < 5; c++) for (int i = 5; i <= 9; i++) for (int j = 0; j < 2; j++) level.setBlock(liner.inPlot(i, j, 114 - c * 12), Blocks.AIR.defaultBlockState(), 3);
+                    START.put(Blocks.ACACIA_PLANKS, tally(level, Blocks.ACACIA_PLANKS));
+                }
+                if (tick > 100 && tick % 100 == 0 && !broke) {
+                    log(tick / 20 + " s: agua " + num(s.sim().totalWater()) + ", trimado " + num(liner.trim()) + ", esfuerzo " + num(s.backbone().ratio()));
+                }
+                if (tick == 2400 && !broke) {
+                    log("no se ha partido solo; se parte a la fuerza");
+                    s.backbone().force();
+                }
+                if (!broke && !ShipManager.SPLITS.isEmpty()) {
+                    broke = true;
+                    deepest = tick;
+                    log("se parte a los " + num(tick / 20.0) + " s");
+                }
+                if (broke && tick == deepest + 40) {
+                    ServerSubLevel piece = ShipManager.SPLITS.keySet().iterator().next();
+                    Ship half = ShipManager.get(level, piece);
+                    check(half != null && half.sim() != null && count(piece) > 500 && count(liner.body()) > 500, "quedan dos mitades de " + count(liner.body()) + " y " + count(piece) + " bloques");
+                    if (half != null && half.sim() != null) {
+                        FloodSim h = half.sim();
+                        log("agua en cada mitad: " + num(s.sim().totalWater()) + " y " + num(h.totalWater()) + " m3; huecos " + s.sim().layout.openingCount + " y " + h.layout.openingCount);
+                        check(s.sim().totalWater() + h.totalWater() > 10, "las mitades conservan el agua");
+                    }
+                }
+                if (broke && tick == deepest + 900 || tick == 6000) {
+                    check(broke, "el barco se parte en dos");
+                    int now = tally(level, Blocks.ACACIA_PLANKS);
+                    check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now);
+                    for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));
+                    log("propio " + num(ShipManager.averageMillis()) + " ms por tick");
+                    ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
+                    liner.body().markRemoved();
+                    return true;
+                }
+            }
+            default -> {
+            }
+        }
+        return false;
+    }
+
+    /** Casco cerrado con mamparos y una cubierta intermedia. */
+    private static Hull hull(ServerLevel level, BlockPos corner, int lx, int ly, int lz, Block block, int bulkheads) {
+        BlockState b = block.defaultBlockState();
+        boolean alongZ = lz >= lx;
+        return build(level, corner, lx, ly, lz, (i, j, k) -> {
+            BlockState shell = box(i, j, k, lx, ly, lz, b);
+            if (shell != null) return shell;
+            return (alongZ ? k : i) % bulkheads == 0 && j < ly - 2 ? b : null;
+        });
+    }
+
+    private static void deepPool(ServerLevel level, int x0, int z0, int x1, int z1) {
+        for (int cx = x0 - 2 >> 4; cx <= x1 + 2 >> 4; cx++) for (int cz = z0 - 2 >> 4; cz <= z1 + 2 >> 4; cz++) level.setChunkForced(cx, cz, true);
+        for (int x = x0 - 1; x <= x1 + 1; x++) for (int z = z0 - 1; z <= z1 + 1; z++) {
+            boolean wall = x < x0 || x > x1 || z < z0 || z > z1;
+            for (int y = FLOOR; y <= DEEP_TOP; y++) set(level, x, y, z, wall ? Blocks.STONE : y < FLOOR + 5 ? Blocks.SAND : Blocks.WATER);
+        }
+    }
+
+    private static final BlockPos.MutableBlockPos P = new BlockPos.MutableBlockPos();
+
+    private static void set(ServerLevel level, int x, int y, int z, Block block) {
+        level.setBlock(P.set(x, y, z), block.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+    }
+
+    private static void sprint(MinecraftServer server, int ticks) {
+        server.tickRateManager().requestGameToSprint(ticks);
+    }
+
+    private static Ship ship(ServerLevel level, Hull h) {
+        return Prueba.ship(level, h);
+    }
+
+    private static void push(ServerLevel level, ServerSubLevel body, double x, double y, double z) {
+        RigidBodyHandle handle = SubLevelPhysicsSystem.require(level).getPhysicsHandle(body);
+        Vector3d v = handle.getLinearVelocity(new Vector3d());
+        handle.addLinearAndAngularVelocity(new Vector3d(x - v.x, 0, z - v.z), new Vector3d());
+    }
+
+    private static Vector3d velocity(ServerLevel level, ServerSubLevel body) {
+        return SubLevelPhysicsSystem.require(level).getPhysicsHandle(body).getLinearVelocity(new Vector3d());
+    }
+
+    private static int debris(ServerLevel level) {
+        return level.getEntities(EntityTypeTest.forClass(Debris.class), e -> true).size();
+    }
+
+    static int count(ServerSubLevel body) {
+        return count(body, null);
+    }
+
+    private static int count(ServerSubLevel body, Block only) {
+        int n = 0;
+        for (PlotChunkHolder holder : body.getPlot().getLoadedChunks()) {
+            for (LevelChunkSection section : holder.getChunk().getSections()) {
+                if (section == null || section.hasOnlyAir()) continue;
+                for (int i = 0; i < 4096; i++) {
+                    BlockState state = section.getBlockState(i & 15, i >> 8, i >> 4 & 15);
+                    if (only == null ? !state.isAir() : state.is(only)) n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** Todos los bloques de un tipo, esten donde esten: en barcos, en el mundo, volando o en el suelo como objeto. */
+    private static int tally(ServerLevel level, Block block) {
+        int n = 0;
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        for (ServerSubLevel body : container.getAllSubLevels()) if (!body.isRemoved()) n += count(body, block);
+        for (Debris d : level.getEntities(EntityTypeTest.forClass(Debris.class), e -> !e.isRemoved())) {
+            for (Debris.Piece p : d.pieces()) if (p.state().is(block)) n++;
+        }
+        for (ItemEntity item : level.getEntities(EntityTypeTest.forClass(ItemEntity.class), e -> !e.isRemoved())) {
+            if (item.getItem().is(block.asItem())) n += item.getItem().getCount();
+        }
+        for (int cx = -2; cx <= 9; cx++) for (int cz = -13; cz <= 1; cz++) {
+            for (LevelChunkSection section : level.getChunk(cx, cz).getSections()) {
+                if (section == null || section.hasOnlyAir() || !section.maybeHas(s -> s.is(block))) continue;
+                for (int i = 0; i < 4096; i++) if (section.getBlockState(i & 15, i >> 8, i >> 4 & 15).is(block)) n++;
+            }
+        }
+        return n;
+    }
+}

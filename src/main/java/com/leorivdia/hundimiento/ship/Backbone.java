@@ -83,6 +83,13 @@ public final class Backbone {
 
     // ---------------------------------------------------------------- rotura
 
+    /** Parte el barco por el centro, para las pruebas. */
+    public void force() {
+        SolidBricks s = ship.sim().layout.solids;
+        boolean x = ship.sim().alongX;
+        start(x ? (s.minX + s.maxX) / 2 : (s.minZ + s.maxZ) / 2, x, true);
+    }
+
     void start(int slice, boolean alongX, boolean fromTop) {
         SolidBricks s = ship.sim().layout.solids;
         var l = ship.sim().layout;
