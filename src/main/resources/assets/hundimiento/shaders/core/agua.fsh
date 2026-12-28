@@ -44,7 +44,8 @@ vec2 slope(vec2 p, float t, float rough) {
 
 void main() {
     float rough = tint.a;
-    vec2 ripple = slope(uv, Seconds, rough);
+    // Las ondas tambien van en pixeles, para que brillos y reflejos no desentonen.
+    vec2 ripple = slope(floor(uv * 16.0) / 16.0, Seconds, rough);
     vec3 normal = normalize(vec3(-ripple.x, 1.0, -ripple.y));
     vec3 view = normalize(fromCamera);
     if (view.y > 0.0) normal.y = -normal.y;

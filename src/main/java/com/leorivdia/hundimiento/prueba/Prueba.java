@@ -129,6 +129,17 @@ public final class Prueba {
     private static Hull a, b, c, d, big, raft, block, stone, cabins;
     private static double before, trimMax, start, saved;
     private static Pig pig;
+    private static boolean swam;
+    private static Hull vaultWood, vaultIron;
+
+    /** Caja de hierro con una puerta en el costado: se va al fondo. */
+    private static Hull vault(ServerLevel level, BlockPos corner, Block door) {
+        BlockState iron = Blocks.IRON_BLOCK.defaultBlockState();
+        return build(level, corner, 5, 5, 7, (i, j, k) -> i == 0 && k == 3 && (j == 1 || j == 2)
+                ? door.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HALF, j == 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER)
+                : box(i, j, k, 5, 5, 7, iron));
+    }
+
     private static Perfil perfil;
     private static Vector3d home;
     private static long nativeStart, nativeSum;
@@ -171,6 +182,8 @@ public final class Prueba {
                     if (i == 2 && j == 2 && k % 5 == 2) return Blocks.TORCH.defaultBlockState();
                     return null;
                 });
+                vaultWood = vault(level, new BlockPos(90, y, 40), Blocks.OAK_DOOR);
+                vaultIron = vault(level, new BlockPos(90, y, 50), Blocks.IRON_DOOR);
                 next(server, 300);
             }
             case 1 -> {
@@ -263,10 +276,37 @@ public final class Prueba {
                     pig.moveTo(in.x, in.y, in.z);
                     level.addFreshEntity(pig);
                 }
-                if (tick == 580) {
-                    check(pig.isInWater() && pig.getY() > WATER_TOP + 20, "con el barco izado sobre el mar, el agua de dentro sigue siendo agua: el cerdo nada a " + num(pig.getY() - WATER_TOP - 1) + " m");
+                if (tick == 558) swam = pig.isInWater() && pig.getY() > WATER_TOP + 20;
+                if (tick == 560) {
+                    BlockPos wet = cabins.inPlot(2, 2, 7), dryRoom = cabins.inPlot(2, 2, 12);
                     double was = sim(level, cabins).totalWater();
-                    check(ship(level, cabins).takeWater(cabins.inPlot(2, 2, 7), 1, false) && Math.abs(sim(level, cabins).totalWater() - was + 1) < 0.01, "una bomba saca un metro cubico");
+                    int out = PruebaTuberia.pull(level, wet.east(), Direction.WEST), none = PruebaTuberia.pull(level, dryRoom.east(), Direction.WEST);
+                    double after = sim(level, cabins).totalWater();
+                    check(out == 1000 && none == 0 && Math.abs(was - after - 1) < 0.01, "una tuberia de Create achica la sala inundada y no saca nada de la seca: " + out + " y " + none);
+                    PruebaTuberia.push(level, dryRoom.east(), Direction.WEST);
+                    check(sim(level, cabins).totalWater() > after + 0.99, "y tambien llena un tanque de lastre");
+                    BlockPos side = cabins.inPlot(-1, 5, 7);
+                    PruebaTuberia.push(level, side.east(), Direction.WEST);
+                    check(level.getBlockState(side).isAir(), "al tirar agua por la borda no deja bloques de agua pegados al barco");
+
+                    var player = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level);
+                    Vector3d eye = cabins.world(2.5, 4.2, 7.5);
+                    player.moveTo(eye.x, eye.y - player.getEyeHeight(), eye.z, 0, 90);
+                    player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BUCKET));
+                    was = sim(level, cabins).totalWater();
+                    var use = new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+                    com.leorivdia.hundimiento.ship.Buckets.onUse(use);
+                    check(use.isCanceled() && player.getMainHandItem().is(net.minecraft.world.item.Items.WATER_BUCKET) && Math.abs(was - sim(level, cabins).totalWater() - 1) < 0.01,
+                            "un cubo vacio se llena con el agua del camarote");
+                    check(level.getBlockState(vaultWood.inPlot(0, 1, 3)).isAir() && sim(level, vaultWood).totalWater() > 10, "a 20 m de profundidad la puerta de madera revienta");
+                    check(!level.getBlockState(vaultIron.inPlot(0, 1, 3)).isAir() && dry(level, vaultIron), "y la de hierro aguanta");
+                    level.setBlock(cabins.inPlot(1, 2, 6), Blocks.SPONGE.defaultBlockState(), 3);
+                }
+                if (tick == 579) check(level.getBlockState(cabins.inPlot(1, 2, 6)).is(Blocks.WET_SPONGE), "una esponja se empapa");
+                if (tick == 580) {
+                    check(swam , "con el barco izado sobre el mar, el agua de dentro sigue siendo agua: el cerdo nada a " + num(pig.getY() - WATER_TOP - 1) + " m");
+                    double was = sim(level, cabins).totalWater();
+                    check(was < 1.5, "la esponja deja el camarote seco: quedan " + num(was) + " m3");
                     toggleLock(level, cabins);
                 }
                 if (tick == 700) {

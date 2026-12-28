@@ -91,9 +91,9 @@ jobs:
             run/cliente/logs/latest.log
             run/cliente/crash-reports/
 
-  # Deja las capturas en la rama "pruebas" para poder revisarlas.
+  # Deja las capturas y el mod compilado en la rama "pruebas" para poder revisarlos.
   guardar-capturas:
-    needs: prueba-cliente
+    needs: [build, prueba-cliente]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -101,6 +101,10 @@ jobs:
         with:
           pattern: capturas-*
           path: capturas
+      - uses: actions/download-artifact@v6
+        with:
+          name: hundimiento-mod
+          path: capturas/mod
       - run: |
           cd capturas
           git init -q -b pruebas
