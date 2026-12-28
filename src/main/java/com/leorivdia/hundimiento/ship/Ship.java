@@ -316,6 +316,15 @@ public final class Ship {
             dirty = true;
             hurt();
         }
+        // Si se ha posado tan despacio que nadie ha notado el golpe, su propio peso lo asienta en el barro.
+        if (sunk && landings == 0 && still == 60 && landing == null && grid != null && scan == null && splitting == null && Config.DEFORMACION.get() > 0) {
+            double weight = body.getMassTracker().getMass();
+            landing = Landing.plan(this, new Vector3d(0, -1.6, 0), 1.6, 1.3 * weight);
+            if (landing != null) {
+                landings++;
+                hurt();
+            }
+        }
         if (mud > 0) mud--;
         double speed = motion().length();
         still = speed < 0.06 && turning() < 0.012 ? still + 1 : 0;

@@ -5,9 +5,18 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.heat.SubLevelHeatMapManager;
+import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -18,6 +27,48 @@ public abstract class SubLevelHeatMapManagerMixin {
     @Final
     private ServerSubLevel subLevel;
 
+    @Shadow
+    @Final
+    private Long2IntOpenHashMap subLevelSplits;
+    @Shadow
+    @Final
+    private IntArrayList splitIndexMap;
+    @Shadow
+    private int solidCount;
+
+    /**
+     * Sable deja en el cuerpo el trozo donde empezo a contar y se lleva los demas. Si ese trozo es una astilla, muda el barco entero
+     * a otro cuerpo de golpe: el juego se para un instante y el barco deja de ser el mismo. Apuntando tambien la astilla, Sable
+     * conserva el trozo mas grande y solo se lleva los pequenos.
+     */
+    @Unique
+    private void hundimiento$keepTheLargest() {
+        Int2IntOpenHashMap sizes = new Int2IntOpenHashMap();
+        for (int part : subLevelSplits.values()) sizes.addTo(splitIndexMap.getInt(part), 1);
+        int largest = 0;
+        for (int size : sizes.values()) largest = Math.max(largest, size);
+        int rest = solidCount - subLevelSplits.size();
+        if (rest <= 0 || largest <= rest) return;
+        LongArrayList left = new LongArrayList(rest);
+        for (PlotChunkHolder holder : subLevel.getPlot().getLoadedChunks()) {
+            LevelChunk chunk = holder.getChunk();
+            LevelChunkSection[] sections = chunk.getSections();
+            for (int i = 0; i < sections.length; i++) {
+                if (sections[i] == null || sections[i].hasOnlyAir()) continue;
+                int x0 = chunk.getPos().getMinBlockX(), y0 = chunk.getSectionYFromSectionIndex(i) << 4, z0 = chunk.getPos().getMinBlockZ();
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    if (sections[i].getBlockState(x, y, z).isAir()) continue;
+                    long key = BlockPos.asLong(x0 + x, y0 + y, z0 + z);
+                    if (!subLevelSplits.containsKey(key)) left.add(key);
+                }
+            }
+        }
+        if (left.size() != rest) return;
+        int part = splitIndexMap.size();
+        splitIndexMap.add(part);
+        for (long key : left) subLevelSplits.put(key, part);
+    }
+
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void hundimiento$waitForSplit(CallbackInfo ci) {
         // Un cuerpo ya deshecho puede tener separaciones pendientes; intentarlas cierra la partida con un error.
@@ -27,6 +78,7 @@ public abstract class SubLevelHeatMapManagerMixin {
     /** Si el cuerpo desaparece a mitad de una separacion, se deja estar en lugar de cerrar la partida. */
     @WrapMethod(method = "split")
     private void hundimiento$splitSafely(Operation<Void> original) {
+        hundimiento$keepTheLargest();
         try {
             original.call();
         } catch (RuntimeException e) {

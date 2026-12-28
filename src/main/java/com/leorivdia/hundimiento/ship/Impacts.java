@@ -106,11 +106,13 @@ public final class Impacts {
     private static void probe(ServerLevel level, Ship ship, List<Contact> list) {
         HullGrid g = ship.grid();
         long now = level.getGameTime();
-        if (g == null || ship.lost <= 0 || ship.isLocked() || now < ship.nextProbe) return;
+        if (g == null || ship.lost <= 0 || ship.isLocked()) return;
         Pose3dc pose = ship.body.logicalPose();
         Vector3d way = ship.speedBefore(pose.position(), new Vector3d());
         double speed = way.length();
         if (ship.flooding() ? speed < 0.2 || ship.landings() > 0 && speed < 0.7 : speed < 1 || ship.lost < 15) return;
+        // Un frenazo claro se mira siempre; los roces, solo de vez en cuando.
+        if (now < ship.nextProbe && ship.lost < 0.03 * ship.body.getMassTracker().getMass() * speed * speed) return;
         ship.nextProbe = now + (ship.flooding() ? 4 : 2);
         way.div(speed);
         Vector3d local = pose.orientation().transformInverse(new Vector3d(way)), p = new Vector3d(), v = new Vector3d(), u = new Vector3d();
