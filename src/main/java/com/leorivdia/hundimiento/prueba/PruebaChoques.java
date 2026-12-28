@@ -46,6 +46,8 @@ final class PruebaChoques {
     private static final Map<Block, Integer> START = new HashMap<>();
     private static double fastest, landed, deepest, forecast = -1, sunkAt = -1, contactSpeed;
     private static boolean broke;
+    private static Hull crooked, doorway;
+    private static int doorTicks, doorGone, whole, sand;
     private static long slowest;
 
     private PruebaChoques() {
@@ -54,6 +56,10 @@ final class PruebaChoques {
     /** Devuelve true al terminar. */
     static boolean run(MinecraftServer server, ServerLevel level) {
         tick++;
+        if (phase >= 1 && phase < 4 && doorway != null) {
+            doorTicks++;
+            if (doorGone == 0 && doorTicks > 60 && !doorway.body().isRemoved() && !(level.getBlockState(doorway.inPlot(4, 1, 13)).getBlock() instanceof net.minecraft.world.level.block.DoorBlock)) doorGone = doorTicks - 60;
+        }
         switch (phase) {
             case 0 -> {
                 pool(level, 0, -160, 40, -10);
@@ -63,11 +69,22 @@ final class PruebaChoques {
                 gentle = hull(level, new BlockPos(18, y, -84), 7, 6, 21, Blocks.CHERRY_PLANKS, 10);
                 target = hull(level, new BlockPos(6, y, -40), 31, 8, 9, Blocks.BIRCH_PLANKS, 10);
                 ram = hull(level, new BlockPos(17, y, -24), 7, 7, 14, Blocks.SPRUCE_PLANKS, 7);
+                BlockState red = Blocks.CRIMSON_PLANKS.defaultBlockState(), warped = Blocks.WARPED_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
+                // Un barco con hierro solo a una banda, y otro con dos salas separadas por una puerta de madera.
+                crooked = build(level, new BlockPos(29, y, -100), 9, 7, 25, (i, j, k) -> j == 1 && i == 1 && k % 2 == 0 && k > 0 && k < 24 ? iron : box(i, j, k, 9, 7, 25, red));
+                doorway = build(level, new BlockPos(24, y, -140), 9, 8, 27, (i, j, k) -> {
+                    if (k == 13 && i == 4 && (j == 1 || j == 2)) return Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                            j == 1 ? net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER : net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER);
+                    if (k == 13 && i > 0 && i < 8 && j > 0 && j < 7) return warped;
+                    return box(i, j, k, 9, 8, 27, warped);
+                });
                 phase = 1;
                 tick = 0;
                 sprint(server, 460);
             }
             case 1 -> {
+                if (tick == 60) for (int i = 3; i < 6; i++) level.setBlock(doorway.inPlot(i, 0, 20), Blocks.AIR.defaultBlockState(), 3);
+                if (tick == 440) check(Math.abs(crooked.list()) < 2, "un barco con mas peso a una banda flota derecho: escora " + num(crooked.list()));
                 if (tick == 60) {
                     for (Block b : List.of(Blocks.OAK_PLANKS, Blocks.CHERRY_PLANKS, Blocks.BIRCH_PLANKS, Blocks.SPRUCE_PLANKS)) START.put(b, tally(level, b));
                     log("--- choques ---");
@@ -123,7 +140,10 @@ final class PruebaChoques {
                     for (int k : new int[]{54, 44, 34}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 0, k), Blocks.AIR.defaultBlockState(), 3);
                     for (int k : new int[]{54, 44, 34}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 1, k), Blocks.AIR.defaultBlockState(), 3);
                     START.put(Blocks.DARK_OAK_PLANKS, tally(level, Blocks.DARK_OAK_PLANKS));
+                    whole = count(sinker.body());
+                    sand = tally(level, Blocks.SAND);
                 }
+                if (landed == 0 && ship(level, sinker).landings() == 0) broke = count(sinker.body()) < whole - 12;
                 if (tick == 140) {
                     level.getServer().tickRateManager().stopSprinting();
                     ship(level, sinker).forecast().thenAccept(r -> server.execute(() -> {
@@ -145,7 +165,11 @@ final class PruebaChoques {
                     check(landed > 0, "llega al fondo a los " + num(landed / 20) + " s");
                     check(sunkAt > 0 && forecast > 0 && Math.abs(sunkAt - forecast) < 0.5 * Math.max(sunkAt, forecast), "el pronostico acierta: dijo " + num(forecast) + " s y ha tardado " + num(sunkAt) + " s");
                     check(fastest > 1.9, "al hundirse acelera hasta " + num(fastest) + " m/s");
-                    check(s.woundCount() > 5, "el golpe con el fondo lo deforma: " + s.woundCount() + " bloques agrietados, " + count(sinker.body()) + " bloques a bordo");
+                    check(!broke, "baja entero: llega al fondo con casi todos sus " + whole + " bloques");
+                    check(s.landings() > 0 && s.woundCount() > 5, "se arruga al tocar fondo " + s.landings() + " veces: " + s.woundCount() + " bloques agrietados, " + count(sinker.body()) + " bloques a bordo");
+                    log("arena " + sand + " -> " + tally(level, Blocks.SAND) + "; trozos en movimiento " + debris(level) + ", cuerpos " + SubLevelContainer.getContainer(level).getAllSubLevels().size());
+                    check(debris(level) < 12, "no quedan trozos dando vueltas: " + debris(level));
+                    check(doorGone > 0, "la puerta de madera aguanta un rato y cede a los " + num(doorGone / 20.0) + " s");
                     int now = tally(level, Blocks.DARK_OAK_PLANKS);
                     check(now == START.get(Blocks.DARK_OAK_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.DARK_OAK_PLANKS) + " -> " + now);
                     sinker.body().markRemoved();
@@ -205,7 +229,8 @@ final class PruebaChoques {
                     int now = tally(level, Blocks.ACACIA_PLANKS);
                     check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now);
                     for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));
-                    log("propio " + num(ShipManager.averageMillis()) + " ms por tick");
+                    log("propio " + num(ShipManager.averageMillis()) + " ms por tick; trozos en movimiento " + debris(level) + ", cuerpos " + SubLevelContainer.getContainer(level).getAllSubLevels().size()
+                            + ", posados " + s.landings());
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
                     liner.body().markRemoved();
                     phase = 6;

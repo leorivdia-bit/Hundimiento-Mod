@@ -192,8 +192,8 @@ final class PruebaCliente {
                 crash.body().markRemoved();
                 com.leorivdia.hundimiento.ship.ShipManager.SPLITS.keySet().forEach(dev.ryanhcode.sable.sublevel.ServerSubLevel::markRemoved);
                 com.leorivdia.hundimiento.Config.VELOCIDAD.set(3.0);
-                Prueba.pool(level, 140, 0, 200, 150);
-                liner = Prueba.build(level, new net.minecraft.core.BlockPos(162, Prueba.WATER_TOP - 5, 15), 15, 22, 110, PruebaCliente::liner);
+                Prueba.deep(level, 130, 0, 210, 150, 0, true);
+                liner = Prueba.build(level, new net.minecraft.core.BlockPos(162, 0 - 5, 15), 15, 22, 110, PruebaCliente::liner);
             });
             case 2045 -> server(level -> {
                 aim(level, liner.world(62, 22, 78), liner.world(7, 7, 52));
@@ -202,7 +202,7 @@ final class PruebaCliente {
             case 2075 -> shot(mc, "19-titanic-1");
             case 2250 -> shot(mc, "20-titanic-2");
             default -> {
-                if (tick > 2250 && tick < 5050 && liner != null) titanic(mc);
+                if (tick > 2250 && tick < 12000 && liner != null) titanic(mc);
             }
         }
     }
@@ -229,9 +229,25 @@ final class PruebaCliente {
         }
         int t = tick - breakTick;
         for (int moment : new int[]{8, 20, 32, 44, 56, 70, 90, 130, 200, 300}) if (t == moment) shot(mc, "22-titanic-" + (char) ('a' + shots++));
-        if (t == 420) server(level -> aim(level, new Vector3d(191, Prueba.FLOOR + 14, 75), new Vector3d(169, Prueba.FLOOR + 6, 70)));
-        if (t == 520) shot(mc, "23-titanic-fondo");
-        if (t == 540) mc.stop();
+        // Ya en el fondo, se vacia la piscina para ver bien como ha quedado.
+        if (t == 1300) server(level -> Prueba.deep(level, 130, 0, 210, 150, 0, false));
+        for (int k = 0; k < 6; k++) {
+            int view = k;
+            if (t == 1400 + k * 60) server(level -> wreck(level, view));
+            if (t == 1450 + k * 60) shot(mc, "23-pecio-" + k);
+        }
+        if (t == 1780) mc.stop();
+    }
+
+    /** Vistas de las dos mitades posadas en el fondo. */
+    private static void wreck(net.minecraft.server.level.ServerLevel level, int view) {
+        var splits = com.leorivdia.hundimiento.ship.ShipManager.SPLITS.keySet();
+        var body = view < 3 || splits.isEmpty() ? liner.body() : splits.iterator().next();
+        var box = body.boundingBox();
+        Vector3d c = new Vector3d((box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2, (box.minZ() + box.maxZ()) / 2);
+        double[][] from = {{34, 16, 8}, {-22, 13, 34}, {-20, 12, -36}};
+        double[] f = from[view % 3];
+        aim(level, new Vector3d(c).add(f[0], f[1], f[2]), c);
     }
 
     private static volatile boolean broken;
