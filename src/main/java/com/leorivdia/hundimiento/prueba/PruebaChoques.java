@@ -114,6 +114,7 @@ final class PruebaChoques {
                 sprint(server, 9000);
             }
             case 3 -> {
+                if (tick < 60) return false;
                 if (tick == 100) {
                     START.clear();
                     for (int k : new int[]{54, 44, 34}) for (int i = 4; i <= 6; i++) level.setBlock(sinker.inPlot(i, 0, k), Blocks.AIR.defaultBlockState(), 3);
@@ -166,6 +167,7 @@ final class PruebaChoques {
                 sprint(server, 9000);
             }
             case 5 -> {
+                if (tick < 60) return false;
                 Ship s = ship(level, liner);
                 if (tick == 60) log("intacto: esfuerzo " + num(s.backbone().ratio()));
                 if (tick == 100) {
