@@ -47,9 +47,11 @@ public abstract class SubLevelHeatMapManagerMixin {
         for (int part : subLevelSplits.values()) sizes.addTo(splitIndexMap.getInt(part), 1);
         int largest = 0;
         for (int size : sizes.values()) largest = Math.max(largest, size);
-        int rest = solidCount - subLevelSplits.size();
-        if (rest <= 0 || largest <= rest) return;
-        LongArrayList left = new LongArrayList(rest);
+        if (largest <= solidCount - subLevelSplits.size()) return;
+        // Puede haber apuntados bloques que ya no estan; con las cuentas mal, Sable se llevaria tambien el trozo grande.
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (long key : subLevelSplits.keySet().toLongArray()) if (subLevel.getLevel().getBlockState(at.set(key)).isAir()) subLevelSplits.remove(key);
+        LongArrayList left = new LongArrayList();
         for (PlotChunkHolder holder : subLevel.getPlot().getLoadedChunks()) {
             LevelChunk chunk = holder.getChunk();
             LevelChunkSection[] sections = chunk.getSections();
@@ -63,10 +65,12 @@ public abstract class SubLevelHeatMapManagerMixin {
                 }
             }
         }
-        if (left.size() != rest) return;
-        int part = splitIndexMap.size();
-        splitIndexMap.add(part);
-        for (long key : left) subLevelSplits.put(key, part);
+        if (!left.isEmpty()) {
+            int part = splitIndexMap.size();
+            splitIndexMap.add(part);
+            for (long key : left) subLevelSplits.put(key, part);
+        }
+        solidCount = subLevelSplits.size();
     }
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)

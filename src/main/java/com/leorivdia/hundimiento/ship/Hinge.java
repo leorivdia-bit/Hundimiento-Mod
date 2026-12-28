@@ -5,6 +5,7 @@ import com.leorivdia.hundimiento.Hundimiento;
 import dev.ryanhcode.sable.api.physics.constraint.ConstraintJointAxis;
 import dev.ryanhcode.sable.api.physics.constraint.GenericConstraintConfiguration;
 import dev.ryanhcode.sable.api.physics.constraint.GenericConstraintHandle;
+import dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintHandle;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.core.BlockPos;
@@ -76,6 +77,20 @@ final class Hinge {
             return hinge;
         } catch (RuntimeException e) {
             Hundimiento.LOG.warn("Las mitades de {} se sueltan sin bisagra: {}", one.body.getUniqueId(), e.toString());
+            return null;
+        }
+    }
+
+    /** Une dos cuerpos sin sujetarlos en nada: solo sirve para que no choquen entre ellos. Puede devolver null. */
+    static @Nullable PhysicsConstraintHandle passage(Ship one, Ship two) {
+        if (!one.alive() || !two.alive()) return null;
+        BlockPos a = one.body.getPlot().getCenterBlock(), b = two.body.getPlot().getCenterBlock();
+        try {
+            GenericConstraintHandle free = SubLevelPhysicsSystem.require(one.level()).getPipeline().addConstraint(one.body, two.body,
+                    new GenericConstraintConfiguration(new Vector3d(a.getX(), a.getY(), a.getZ()), new Vector3d(b.getX(), b.getY(), b.getZ()), new Quaterniond(), new Quaterniond()));
+            if (free != null) free.setContactsEnabled(false);
+            return free;
+        } catch (RuntimeException e) {
             return null;
         }
     }

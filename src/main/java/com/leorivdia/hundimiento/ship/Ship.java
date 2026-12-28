@@ -242,6 +242,19 @@ public final class Ship {
         a.splitTime = b.splitTime = a.level.getGameTime();
         a.hooked = b.hooked = 0;
         a.joined = b.joined = a.body.logicalPose().position().distance(b.body.logicalPose().position());
+        a.passage = Hinge.passage(a, b);
+    }
+
+    /** Mientras se sueltan no chocan entre ellas: si no, una mitad se queda montada en los dientes de la otra. La lleva solo una. */
+    private dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintHandle passage;
+
+    private void part() {
+        if (passage != null && passage.isValid()) passage.remove();
+        passage = null;
+        if (twin == null) return;
+        if (twin.passage != null && twin.passage.isValid()) twin.passage.remove();
+        twin.passage = null;
+        twin = null;
     }
 
     /** Mientras las dos mitades siguen unidas por una bisagra de chapa; la lleva solo una de ellas. */
@@ -270,20 +283,21 @@ public final class Ship {
 
     private void unhook(Pose3dc pose, double mass, double dt) {
         if (twin == null) return;
-        if (!twin.alive() || twin.body.getMassTracker() == null || twin.sim == null || !anySea || level.getGameTime() - splitTime > 1200) {
-            twin = null;
+        if (!twin.alive() || twin.body.getMassTracker() == null || twin.sim == null || !anySea || level.getGameTime() - splitTime > 1800) {
+            part();
             return;
         }
         Vector3d gap = new Vector3d(pose.position()).sub(twin.body.logicalPose().position());
-        // Con cuatro bloques de separacion los dientes ya no se alcanzan.
-        if (gap.length() > joined + 4) {
-            twin = null;
+        // Con unos bloques de separacion los dientes ya no se alcanzan.
+        if (gap.length() > joined + 5) {
+            part();
             return;
         }
         hooked++;
         Vector3d way = pose.orientation().transform(sim.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
         double side = way.dot(gap);
-        if (Math.abs(side) < 0.3 * gap.length()) way.set(gap).normalize();
+        // Si han quedado cruzadas, una encima de otra, se apartan en horizontal.
+        if (hooked > 300 || Math.abs(side) < 0.3 * gap.length()) way.set(gap.x, 0.25 * gap.y, gap.z).normalize();
         else if (side < 0) way.negate();
         double away = motion().sub(twin.motion()).dot(way), pull = Math.min(8, 1 + 0.03 * hooked);
         if (away > 0.9 || !way.isFinite()) return;
@@ -618,6 +632,7 @@ public final class Ship {
             boolean alongX = b >> 32 == 1;
             breaks.add(new int[]{alongX ? 1 : 0, (int) b + (alongX ? center.getX() : center.getZ())});
         }
+        if (sim == null && !piece && saved().isEmpty()) born = level.getGameTime();
         sim = next;
         packed = done.packed;
         lastAnalysisMillis = done.millis;
@@ -1083,6 +1098,13 @@ public final class Ship {
                 .cross(up).mul(dt);
         if (solids && fall > 0.05) planing(dt);
         if (solids) sail(mass, weight, cx, cy, cz, dt);
+        double cradle = born < 0 || !solids ? 0 : 1 - (level.getGameTime() - born) / 240.0;
+        if (cradle > 0) {
+            // Recien montado entra en el agua despacio, como en una botadura, en lugar de saltar y quedarse tumbado.
+            impulse.fma(-Math.min(0.4, 2.5 * cradle * dt) * mass * linear.dot(up), up);
+            inertia.transform(angular, tmp);
+            torque.fma(-Math.min(0.4, 5 * cradle * dt), tmp);
+        }
         if (mud > 0 || landing != null) {
             // El barro agarra: el casco se hunde despacio en el hueco que ha abierto.
             double grip = Math.min(0.5, 3.5 * dt);
@@ -1117,6 +1139,8 @@ public final class Ship {
 
     /** Eslora y manga del casco, y cuanto tiene de barco alargado, de 0 a 1: una balsa cuadrada no tiene proa ni quilla. */
     private double hullLength = 1, hullBeam = 1, slender;
+    /** Cuando se termino de estudiar por primera vez un barco recien montado; -1 si ya existia. */
+    private long born = -1;
 
     /**
      * Como se mueve un casco por el agua. De proa la corta: parado el motor sigue avanzando un buen trecho por su inercia, y al acercarse a la
@@ -1682,6 +1706,7 @@ public final class Ship {
     void abandon() {
         if (hinge != null) hinge.release();
         hinge = null;
+        part();
         power.forget(level);
         if (splitting != null) splitting.finish();
         if (landing != null) landing.stop();
