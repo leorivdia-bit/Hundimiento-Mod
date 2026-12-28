@@ -120,7 +120,11 @@ public final class ShipManager {
         }
         CRUMBS.removeIf(body -> body.isRemoved() || body.getLevel() == level);
         for (Ship ship : map.values()) ship.moving = ship.isSplitting();
-        map.values().removeIf(ship -> ship.body.isRemoved() || container.getSubLevel(ship.body.getUniqueId()) != ship.body);
+        map.values().removeIf(ship -> {
+            if (!ship.body.isRemoved() && container.getSubLevel(ship.body.getUniqueId()) == ship.body) return false;
+            ship.abandon();
+            return true;
+        });
         long now = level.getGameTime();
         for (ServerSubLevel body : List.copyOf(container.getAllSubLevels())) {
             if (!body.isRemoved() && !Splitting.GUESTS.contains(body)) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);

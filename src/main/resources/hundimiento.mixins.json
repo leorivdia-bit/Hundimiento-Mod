@@ -5,11 +5,13 @@
   "minVersion": "0.8",
   "plugin": "com.leorivdia.hundimiento.mixin.Plugin",
   "mixins": [
+    "ChunkHolderMixin",
     "EntityMixin",
     "LevelChunkMixin",
     "PlotChunkHolderMixin",
     "RapierPhysicsPipelineMixin",
     "SubLevelHeatMapManagerMixin",
+    "SubLevelTrackingSystemMixin",
     "VoxelColliderBakeryMixin",
     "WaterOcclusionContainerMixin",
     "create.OpenEndedPipeMixin"

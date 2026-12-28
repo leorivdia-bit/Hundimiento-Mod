@@ -8,6 +8,9 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
+import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -30,10 +33,29 @@ public final class Splitting {
     /** Tiempo por tick para mover bloques: corto en barcos normales, mas largo en los enormes para que no se eternice. */
     private static final long SHORT = 12_000_000, LONG = 26_000_000;
     private static final int BATCH = 96;
+    /** Ticks que las dos mitades siguen juntas despues de que los jugadores dejen de ver la copia vieja. */
+    private static final int REDRAW = 8;
 
     /** Cuerpos nuevos que aun no son barcos por su cuenta. */
     static final Set<ServerSubLevel> GUESTS = new HashSet<>();
     private static final Set<ServerSubLevel> INVOLVED = new HashSet<>();
+
+    /**
+     * Parcelas cuyos cambios aun no se cuentan a los jugadores. Si se contaran enseguida, media eslora dejaria de verse hasta que
+     * cada ordenador dibujase la mitad nueva: se espera a que este dibujada, que ocupa justo el mismo sitio, y luego se cuentan.
+     */
+    private static final Set<LevelPlot> SECRET = new HashSet<>();
+
+    /** Si los cambios de este trozo de parcela tienen que esperar. */
+    public static boolean hides(PlotChunkHolder chunk) {
+        if (SECRET.isEmpty()) return false;
+        for (LevelPlot plot : SECRET) if (plot.contains(chunk.getPos())) return true;
+        return false;
+    }
+
+    public static boolean hides(SubLevel body) {
+        return !SECRET.isEmpty() && SECRET.contains(body.getPlot());
+    }
 
     private static boolean batching;
     private static final Set<Shrinkable> TOUCHED = new HashSet<>();
@@ -58,6 +80,7 @@ public final class Splitting {
     static void clear() {
         GUESTS.clear();
         INVOLVED.clear();
+        SECRET.clear();
         TOUCHED.clear();
         batching = false;
     }
@@ -71,7 +94,8 @@ public final class Splitting {
     private final CompoundTag wounds;
     private final SubLevelAssemblyHelper.AssemblyTransform transform;
     private final long begin = System.nanoTime();
-    private int cursor, wait;
+    private int cursor, wait, settle;
+    private boolean told;
     private long spent;
 
     // El barco entero como un solo solido, con la masa que tenia antes de empezar.
@@ -101,6 +125,11 @@ public final class Splitting {
         INVOLVED.add(host.body);
         BoundingBox3i bounds = BoundingBox3i.from(moved);
         bounds.expand(1, 1, 1);
+        // Lo que ya habia cambiado, como los bloques arrancados por la grieta, si se cuenta ahora.
+        LevelPlot plot = host.body.getPlot();
+        for (PlotChunkHolder chunk : List.copyOf(plot.getLoadedChunks())) chunk.broadcastChanges(chunk.getChunk());
+        SECRET.add(plot);
+        settle = Math.clamp(12 + moved.size() / 5000, 14, 40);
         cursor = Math.min(BATCH, moved.size());
         guest = SubLevelAssemblyHelper.assembleBlocks(level, anchor, List.copyOf(moved.subList(0, cursor)), bounds);
         GUESTS.add(guest);
@@ -117,15 +146,24 @@ public final class Splitting {
         }
         if (cursor < moved.size()) {
             move();
-            if (cursor < moved.size()) return false;
-            // Ya esta todo en su sitio: la mitad nueva recibe su agua, sus danos y su hueco, y las dos se estudian.
+            return false;
+        }
+        if (settle > 0) {
+            settle--;
+            return false;
+        }
+        if (!told) {
+            told = true;
+            // La mitad nueva ya se ve: se borra la copia vieja, la nueva recibe su agua, sus danos y su hueco, y las dos se estudian.
+            SECRET.remove(host.body.getPlot());
             guest.setUserDataTag(host.halve(side, anchor, wounds));
             GUESTS.remove(guest);
             host.study();
             return false;
         }
         Ship other = ShipManager.get(level, guest);
-        if ((other == null || other.sim() == null || !host.studied()) && ++wait < 600) return false;
+        wait++;
+        if (wait < REDRAW || (other == null || other.sim() == null || !host.studied()) && wait < 600) return false;
         finish();
         host.hurt();
         if (other != null) other.hurt();
@@ -163,10 +201,11 @@ public final class Splitting {
         spent += System.nanoTime() - start;
     }
 
-    private void finish() {
+    void finish() {
         INVOLVED.remove(host.body);
         INVOLVED.remove(guest);
         GUESTS.remove(guest);
+        SECRET.remove(host.body.getPlot());
         host.moving = false;
         if (!host.body.isRemoved()) host.adopt();
     }

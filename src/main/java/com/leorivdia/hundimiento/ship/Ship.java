@@ -1058,6 +1058,12 @@ public final class Ship {
         splitting = new Splitting(this, moved, side);
     }
 
+    /** El cuerpo ha desaparecido: si se estaba separando, la otra mitad queda libre. */
+    void abandon() {
+        if (splitting != null) splitting.finish();
+        splitting = null;
+    }
+
     boolean isSplitting() {
         return splitting != null;
     }

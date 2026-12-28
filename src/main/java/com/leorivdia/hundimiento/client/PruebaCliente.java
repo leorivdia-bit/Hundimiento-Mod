@@ -228,7 +228,7 @@ final class PruebaCliente {
             return;
         }
         int t = tick - breakTick;
-        for (int moment : new int[]{25, 50, 80, 130, 200, 300}) if (t == moment) shot(mc, "22-titanic-" + (4 + shots++));
+        for (int moment : new int[]{8, 20, 32, 44, 56, 70, 90, 130, 200, 300}) if (t == moment) shot(mc, "22-titanic-" + (char) ('a' + shots++));
         if (t == 420) server(level -> aim(level, new Vector3d(191, Prueba.FLOOR + 14, 75), new Vector3d(169, Prueba.FLOOR + 6, 70)));
         if (t == 520) shot(mc, "23-titanic-fondo");
         if (t == 540) mc.stop();
