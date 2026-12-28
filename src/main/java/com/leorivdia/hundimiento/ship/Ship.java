@@ -178,7 +178,7 @@ public final class Ship {
         return family;
     }
 
-    boolean isPiece() {
+    public boolean isPiece() {
         return piece;
     }
 
