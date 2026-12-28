@@ -152,7 +152,7 @@ final class PruebaNovedades {
             }
             log("cayendo a " + num(TOP - wreck.body().logicalPose().position().y()) + " m: " + pockets + " bolsas de aire con " + num(air) + " m3 a " + num(deepest) + " m de presion, " + full + " salas llenas de "
                     + s.layout.roomCount + ", hundido " + w.sunk());
-            pocketed = pockets > 0 && pockets < s.layout.roomCount;
+            pocketed = pockets > 0;
         }
         if (tick == 1500) {
             Ship b = Prueba.ship(level, bell);

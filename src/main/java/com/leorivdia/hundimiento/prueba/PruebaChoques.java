@@ -86,6 +86,8 @@ final class PruebaChoques {
             }
             case 1 -> {
                 if (tick == 60) for (int i = 3; i < 6; i++) level.setBlock(doorway.inPlot(i, 0, 20), Blocks.AIR.defaultBlockState(), 3);
+                if (tick % 60 == 0) log("desigual: escora " + num(crooked.list()) + ", en " + num(crooked.body().logicalPose().position().x()) + " " + num(crooked.body().logicalPose().position().z()) + ", " + ship(level, crooked).wreckState()
+                        + " | puerta en " + num(doorway.body().logicalPose().position().x()) + " " + num(doorway.body().logicalPose().position().z()) + ", cabeceo " + num(doorway.trim()));
                 if (tick == 440) check(Math.abs(crooked.list()) < 2, "un barco con mas peso a una banda flota derecho: escora " + num(crooked.list()));
                 if (tick == 60) {
                     for (Block b : List.of(Blocks.OAK_PLANKS, Blocks.CHERRY_PLANKS, Blocks.BIRCH_PLANKS, Blocks.SPRUCE_PLANKS)) START.put(b, tally(level, b));

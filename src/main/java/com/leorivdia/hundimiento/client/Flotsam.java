@@ -114,7 +114,6 @@ final class Flotsam {
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         PoseStack pose = new PoseStack();
-        pose.mulPose(event.getModelViewMatrix());
         boolean any = false;
         for (Patch p : PATCHES) {
             double far = p.info.radius() + 20;
@@ -141,7 +140,12 @@ final class Flotsam {
                 any = true;
             }
         }
-        if (any) buffers.endBatch();
+        if (!any) return;
+        RenderSystem.getModelViewStack().pushMatrix().set(event.getModelViewMatrix());
+        RenderSystem.applyModelViewMatrix();
+        buffers.endBatch();
+        RenderSystem.getModelViewStack().popMatrix();
+        RenderSystem.applyModelViewMatrix();
     }
 
     /** Aceite sobre el agua: oscuro en el centro y con irisaciones en el borde, cada vez mas extendido y mas tenue. */
@@ -179,7 +183,7 @@ final class Flotsam {
             RenderSystem.disableCull();
             RenderSystem.setShader(() -> slickShader);
             slickShader.safeGetUniform("Seconds").set((float) (System.nanoTime() / 1_000_000 % 3_600_000 / 1000.0));
-            RenderSystem.getModelViewStack().pushMatrix().mul(event.getModelViewMatrix());
+            RenderSystem.getModelViewStack().pushMatrix().set(event.getModelViewMatrix());
             RenderSystem.applyModelViewMatrix();
             BufferUploader.drawWithShader(mesh);
             RenderSystem.getModelViewStack().popMatrix();

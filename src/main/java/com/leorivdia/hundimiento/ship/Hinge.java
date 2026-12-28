@@ -49,8 +49,8 @@ final class Hinge {
         double a = heft(one, gravity), b = heft(two, gravity);
         life = Math.max(9, Math.min(40, 7 + plan.length / 12));
         // Lo que aguanta doblada la chapa que queda: una quinta parte de lo que dobla a un barco entero sobre una ola.
-        moment = 0.006 * (a + b) * plan.length;
-        strength = 0.35 * Math.min(a, b);
+        moment = 0.02 * (a + b) * plan.length;
+        strength = 0.6 * Math.min(a, b);
     }
 
     /** Une las dos mitades recien separadas. Devuelve null si no se puede y hay que soltarlas del todo. */
@@ -82,7 +82,7 @@ final class Hinge {
 
     /** La chapa doblada no gira libre: cede poco a poco, y cada vez resiste menos. */
     private void stiffen() {
-        joint.setMotor(ConstraintJointAxis.ANGULAR_X, 0, 0, 30, true, moment * Math.max(0.05, 1 - torn));
+        joint.setMotor(ConstraintJointAxis.ANGULAR_X, 0, 0, 30, true, moment * Math.max(0.15, 1 - 0.7 * torn));
     }
 
     /** Lo que se ha doblado, en radianes. */
@@ -101,7 +101,7 @@ final class Hinge {
         double angle = angle(), gravity = DimensionPhysicsData.getGravity(one.level()).length();
         // La mitad que se hunde cuelga de la que flota.
         double pull = 0.5 * Math.abs(hanging(one, gravity) - hanging(two, gravity)) / strength;
-        torn += 0.05 * (1 / life + 0.5 * pull * pull + 0.3 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
+        torn += 0.05 * (1 / life + 0.35 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
         if (torn >= 1 || angle >= WIDEST || one.landings() + two.landings() > 0 || one.isLocked()) {
             Hundimiento.LOG.info("Las mitades de {} se desgarran dobladas {} grados", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)));
             rip(2.2f);

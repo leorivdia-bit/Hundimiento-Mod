@@ -115,7 +115,7 @@ final class Wake {
         RenderSystem.disableCull();
         RenderSystem.setShader(() -> shader);
         shader.safeGetUniform("Seconds").set((float) (System.nanoTime() / 1_000_000 % 3_600_000 / 1000.0));
-        RenderSystem.getModelViewStack().pushMatrix().mul(event.getModelViewMatrix());
+        RenderSystem.getModelViewStack().pushMatrix().set(event.getModelViewMatrix());
         RenderSystem.applyModelViewMatrix();
         BufferUploader.drawWithShader(mesh);
         RenderSystem.getModelViewStack().popMatrix();
