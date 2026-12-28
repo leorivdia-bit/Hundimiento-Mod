@@ -7,26 +7,24 @@ import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 /** Salpicaduras, burbujas de aire que escapa, ruido del agua y crujidos del casco. */
 final class Effects {
-    private static final SoundEvent FLOW = SoundEvent.createVariableRangeEvent(Hundimiento.id("agua_entrando"));
-    private static final SoundEvent CREAK = SoundEvent.createFixedRangeEvent(Hundimiento.id("casco_cruje"), 96);
-    private static final Map<UUID, FlowSound> SOUNDS = new HashMap<>();
+    private static final SoundEvent FLOW = sound("agua_entrando"), BUBBLES = sound("burbujas"), WOOD = sound("madera_cruje"), METAL = sound("metal_cruje");
+
+    private static SoundEvent sound(String name) {
+        return SoundEvent.createVariableRangeEvent(Hundimiento.id(name));
+    }
 
     private Effects() {
     }
@@ -34,7 +32,6 @@ final class Effects {
     static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.isPaused()) return;
-        SOUNDS.values().removeIf(FlowSound::isStopped);
         Vec3 ear = mc.gameRenderer.getMainCamera().getPosition();
         for (ClientShip ship : ClientShips.all()) {
             if (ship.layout == null || ship.sim == null) continue;
@@ -44,9 +41,9 @@ final class Effects {
             if (ship.jets.length > 0) {
                 ship.updatePose(pose);
                 if (Config.PARTICULAS.get()) particles(mc.level, ship, pose, ear);
-                sound(mc, ship, body, pose, ear);
+                sound(mc.level, ship, pose, ear);
             }
-            creak(mc.level, ship, pose);
+            creak(mc.level, ship, body, pose, ear);
         }
     }
 
@@ -102,74 +99,51 @@ final class Effects {
 
     // ---------------------------------------------------------------- sonido
 
-    private static void sound(Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 ear) {
-        if (Config.VOLUMEN.get() <= 0) return;
-        FlowSound sound = SOUNDS.get(ship.id);
-        if (sound == null) {
-            sound = new FlowSound();
-            sound.follow(ship, pose, ear);
-            SOUNDS.put(ship.id, sound);
-            mc.getSoundManager().play(sound);
-        } else {
-            sound.follow(ship, pose, ear);
+    /** Un rumor suave en el hueco que mas se oye; con poca agua apenas un hilo, con mucha mas grave. */
+    private static void sound(ClientLevel level, ClientShip ship, Pose3dc pose, Vec3 ear) {
+        double master = Config.VOLUMEN.get();
+        if (master <= 0 || --ship.nextFlowSound > 0) return;
+        Vector3d p = new Vector3d(), best = new Vector3d();
+        double loudest = 0, total = 0;
+        boolean air = false;
+        for (WaterPayload.Jet jet : ship.jets) {
+            pose.transformPosition(p.set(ship.layout.ox + jet.x(), ship.layout.oy + jet.y(), ship.layout.oz + jet.z()));
+            double s = (jet.flow() + jet.air() * 0.5) / (p.distanceSquared(ear.x, ear.y, ear.z) + 9);
+            total += jet.flow();
+            if (s > loudest) {
+                loudest = s;
+                best.set(p);
+                air = jet.air() > 0 && jet.flow() < 0.3f;
+            }
         }
+        ship.nextFlowSound = 28 + level.random.nextInt(14);
+        if (loudest <= 0 || best.distanceSquared(ear.x, ear.y, ear.z) > 28 * 28) return;
+        float volume = (float) (master * Math.min(0.45, 0.10 + 0.09 * Math.log1p(total)));
+        float pitch = (float) Math.max(0.6, 1.05 - 0.1 * Math.log1p(total)) + (level.random.nextFloat() - 0.5f) * 0.08f;
+        level.playLocalSound(best.x, best.y, best.z, air ? BUBBLES : FLOW, SoundSource.BLOCKS, volume, pitch, false);
     }
 
-    private static void creak(ClientLevel level, ClientShip ship, Pose3dc pose) {
-        double volume = Config.VOLUMEN.get(), water = 0;
-        if (volume <= 0 || level.random.nextInt(140) != 0) return;
+    /** Crujidos sueltos y lejanos mientras el casco trabaja: mas frecuentes cuanto mas inclinado. */
+    private static void creak(ClientLevel level, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 ear) {
+        double master = Config.VOLUMEN.get(), water = 0;
+        if (master <= 0 || level.random.nextInt(200) != 0) return;
         for (float w : ship.target) water += w;
         double cells = ship.layout.totalRoomCells();
-        if (cells < 60 || water < cells * 0.04 || water > cells * 0.98) return;
+        if (cells < 60 || water < cells * 0.05 || water > cells * 0.97) return;
         double tilt = Math.acos(Math.min(1, Math.abs(ship.up.y)));
-        if (level.random.nextDouble() > 0.35 + tilt) return;
-        float pitch = (float) Math.max(0.55, 1.25 - Math.log10(cells) * 0.12) * (0.9f + level.random.nextFloat() * 0.2f);
-        level.playLocalSound(pose.position().x(), pose.position().y(), pose.position().z(), CREAK, SoundSource.BLOCKS, (float) volume, pitch, true);
-    }
-
-    /** Ruido continuo que se coloca en el hueco que mas se oye. */
-    private static final class FlowSound extends AbstractTickableSoundInstance {
-        private int idle;
-        private float goal;
-
-        FlowSound() {
-            super(FLOW, SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
-            looping = true;
-            delay = 0;
-            volume = 0.01f;
-        }
-
-        void follow(ClientShip ship, Pose3dc pose, Vec3 ear) {
-            Vector3d p = new Vector3d(), best = new Vector3d();
-            double loudest = 0, total = 0;
-            for (WaterPayload.Jet jet : ship.jets) {
-                pose.transformPosition(p.set(ship.layout.ox + jet.x(), ship.layout.oy + jet.y(), ship.layout.oz + jet.z()));
-                double s = (jet.flow() + jet.air()) / (p.distanceSquared(ear.x, ear.y, ear.z) + 16);
-                total += jet.flow();
-                if (s > loudest) {
-                    loudest = s;
-                    best.set(p);
-                }
-            }
-            if (loudest <= 0) return;
-            idle = 0;
-            x = best.x;
-            y = best.y;
-            z = best.z;
-            goal = (float) (Math.min(1, 0.2 + 0.25 * Math.log1p(total)) * Config.VOLUMEN.get());
-            pitch = (float) Math.max(0.65, 1.25 - 0.15 * Math.log1p(total));
-        }
-
-        @Override
-        public void tick() {
-            if (++idle > 15) goal = 0;
-            volume += (goal - volume) * 0.15f;
-            if (idle > 60) stop();
-        }
-
-        @Override
-        public boolean canStartSilent() {
-            return true;
+        if (level.random.nextDouble() > 0.2 + tilt) return;
+        // Sale de un bloque del casco cercano al jugador, y suena segun de que esta hecho.
+        Vector3d local = pose.transformPositionInverse(new Vector3d(ear.x, ear.y, ear.z));
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int k = 0; k < 24; k++) {
+            at.set(local.x + level.random.nextInt(17) - 8, local.y + level.random.nextInt(9) - 4, local.z + level.random.nextInt(17) - 8);
+            BlockState state = level.getBlockState(at);
+            if (state.isAir() || state.getCollisionShape(level, at).isEmpty()) continue;
+            boolean metal = state.is(BlockTags.MINEABLE_WITH_PICKAXE);
+            Vector3d p = pose.transformPosition(new Vector3d(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5));
+            float pitch = 0.5f + level.random.nextFloat() * 0.12f;
+            level.playLocalSound(p.x, p.y, p.z, metal ? METAL : WOOD, SoundSource.BLOCKS, (float) (master * (0.12 + 0.12 * level.random.nextFloat())), pitch, true);
+            return;
         }
     }
 }

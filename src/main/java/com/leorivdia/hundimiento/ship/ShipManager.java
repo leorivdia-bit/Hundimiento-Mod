@@ -2,6 +2,7 @@ package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.ShipWater;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
@@ -136,11 +137,38 @@ public final class ShipManager {
         if (ship != null) ship.onBlockChanged(pos, before, after);
     }
 
-    public static boolean isDry(Level level, Vec3 point) {
-        if (!(level instanceof ServerLevel server)) return false;
-        for (Ship ship : ships(server)) {
-            if (ship.isDry(point)) return true;
-        }
-        return false;
+    /** Barco cuya parcela contiene el bloque. */
+    public static @Nullable Ship at(ServerLevel level, BlockPos pos) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !container.inBounds(pos)) return null;
+        var plot = container.getPlot(pos.getX() >> 4, pos.getZ() >> 4);
+        return plot == null ? null : get(level, plot.getSubLevel());
     }
+
+    /** Barco con una sala en ese punto del mundo. */
+    static @Nullable Ship containing(ServerLevel level, Vec3 p) {
+        for (Ship ship : ships(level)) if (!Double.isNaN(ship.surfaceAt(p.x, p.y, p.z))) return ship;
+        return null;
+    }
+
+    public static final ShipWater.Source WATER = new ShipWater.Source() {
+        @Override
+        public double surfaceAt(Level level, double x, double y, double z) {
+            if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) return ShipWater.OUTSIDE;
+            for (Ship ship : ships(server)) {
+                double surface = ship.surfaceAt(x, y, z);
+                if (!Double.isNaN(surface)) return surface;
+            }
+            return ShipWater.OUTSIDE;
+        }
+
+        @Override
+        public Vec3 currentAt(Level level, double x, double y, double z) {
+            if (!(level instanceof ServerLevel server)) return Vec3.ZERO;
+            for (Ship ship : ships(server)) {
+                if (!Double.isNaN(ship.surfaceAt(x, y, z))) return ship.currentAt(x, y, z);
+            }
+            return Vec3.ZERO;
+        }
+    };
 }

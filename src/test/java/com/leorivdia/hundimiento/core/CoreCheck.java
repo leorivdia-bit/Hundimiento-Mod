@@ -183,7 +183,66 @@ public final class CoreCheck {
         check(Math.abs(s.totalWater() - 500) < 1e-6 && Math.abs(s.level[1] - s.level[2]) < 0.6, "vasos comunicantes: niveles "
                 + s.level[1] + " y " + s.level[2]);
 
+        sealedHulls();
         bench(Integer.getInteger("largo", 500));
+    }
+
+    /** Barcos cerrados con interiores al azar: si no hay camino por el que pase el agua, ninguna sala puede dar al mar. */
+    static void sealedHulls() {
+        Random rnd = new Random(5);
+        int leaks = 0, wrong = 0;
+        for (int n = 0; n < 3000; n++) {
+            int lx = 6 + rnd.nextInt(14), ly = 5 + rnd.nextInt(8), lz = 6 + rnd.nextInt(14);
+            HullGrid g = box(lx, ly, lz);
+            int walls = rnd.nextInt(8);
+            for (int k = 0; k < walls; k++) {
+                int axis = rnd.nextInt(3), at = 2 + rnd.nextInt((axis == 0 ? lx : axis == 1 ? ly : lz) - 2);
+                double gaps = rnd.nextDouble() * 0.3;
+                for (int y = 2; y < ly; y++) for (int z = 2; z < lz; z++) for (int x = 2; x < lx; x++) {
+                    if ((axis == 0 ? x : axis == 1 ? y : z) == at && rnd.nextDouble() > gaps) g.mask[g.index(x, y, z)] = 0;
+                }
+            }
+            for (int k = rnd.nextInt(40); k > 0; k--) {
+                int i = g.index(2 + rnd.nextInt(lx - 2), 2 + rnd.nextInt(ly - 2), 2 + rnd.nextInt(lz - 2));
+                g.mask[i] = rnd.nextInt(4) == 0 ? (byte) (HullGrid.DOOR | rnd.nextInt(64)) : (byte) (rnd.nextBoolean() ? 0 : rnd.nextInt(64));
+                if (rnd.nextInt(3) == 0 && g.mask[i] != 0) g.breaches.set(i);
+            }
+            // La mitad de los barcos lleva algun hueco de verdad.
+            if (n % 2 == 1) for (int k = 0; k < 2; k++) open(g, 1, 2 + rnd.nextInt(ly - 2), 2 + rnd.nextInt(lz - 2));
+            boolean[] reach = reachable(g);
+            FloodSim s = sim(g, 100);
+            s.airLeakTime = 1;
+            run(s, 60);
+            HullLayout l = s.layout;
+            for (int i = 0; i < l.labels.length; i++) {
+                int r = l.labels[i] & 0xFFFF;
+                if (r != 0 && !reach[i] && s.water[r] > 0.5) {
+                    if (n % 2 == 0) leaks++;
+                    else wrong++;
+                    break;
+                }
+            }
+        }
+        check(leaks == 0 && wrong == 0, "sin huecos no entra agua en 3000 barcos al azar: fallan " + leaks + " cerrados y " + wrong + " con huecos en otro sitio");
+    }
+
+    static boolean[] reachable(HullGrid g) {
+        boolean[] seen = new boolean[g.mask.length];
+        int layer = g.nx * g.nz, top = 0;
+        int[] stack = new int[g.mask.length * 6], off = {-1, 1, -layer, layer, -g.nx, g.nx};
+        stack[top++] = 0;
+        seen[0] = true;
+        while (top > 0) {
+            int i = stack[--top], y = i / layer, rest = i % layer, z = rest / g.nx, x = rest % g.nx;
+            for (int d = 0; d < 6; d++) {
+                if (d == 0 && x == 0 || d == 1 && x == g.nx - 1 || d == 2 && y == 0 || d == 3 && y == g.ny - 1 || d == 4 && z == 0 || d == 5 && z == g.nz - 1) continue;
+                int j = i + off[d];
+                if (seen[j] || (g.mask[i] >> d & 1) == 0 || (g.mask[j] >> (d ^ 1) & 1) == 0) continue;
+                seen[j] = true;
+                stack[top++] = j;
+            }
+        }
+        return seen;
     }
 
     static void bench(int length) {

@@ -61,13 +61,12 @@ public final class HullAnalyzer {
 
         // Identificadores definitivos.
         int[] id = new int[comps];
-        int[] cells = new int[comps];
-        for (int c = 1; c < comps; c++) cells[find(c)] += compArea[c];
         int rooms = 0;
+        // Todo lo que no es exterior recibe sala, por pequeno que sea: un rincon sin sala pasaria por mar abierto
+        // e inundaria a sus vecinas sin que hubiera ningun hueco.
         for (int c = 1; c < comps; c++) {
             int root = find(c);
-            if (root == EXT || cells[root] < 3 || rooms >= MAX_ROOMS) continue;
-            if (id[root] == 0) id[root] = ++rooms;
+            if (id[root] == 0) id[root] = rooms < MAX_ROOMS ? ++rooms : MAX_ROOMS;
         }
         short[] labels = new short[mask.length];
         int[] roomCells = new int[rooms + 1];

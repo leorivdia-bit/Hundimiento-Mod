@@ -9,6 +9,7 @@ import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.core.SolidBricks;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
+import com.leorivdia.hundimiento.ShipWater;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
@@ -25,6 +26,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -82,9 +84,12 @@ public final class Ship {
     private final Map<UUID, Integer> sent = new HashMap<>();
     private float[] sentWater = new float[0];
     private boolean sentJets;
+    private WaterPayload.Jet[] jets = new WaterPayload.Jet[0];
+    private final Fittings fittings = new Fittings();
     private double floodWeight = WATER_WEIGHT, lastLift;
     private int brickCursor, solidCursor;
     private boolean anySea;
+    private double waveHeight;
 
     private final Vector3d up = new Vector3d(), tmp = new Vector3d(), impulse = new Vector3d(), torque = new Vector3d(),
             linear = new Vector3d(), angular = new Vector3d();
@@ -155,7 +160,9 @@ public final class Ship {
                 BlockState state = s.section.getBlockState(x, y, z);
                 if (state.isAir()) continue;
                 int i = grid.indexOfBlock(bx + x, by + y, bz + z);
-                double volume = volumeOf(state, new BlockPos(bx + x, by + y, bz + z));
+                BlockPos at = new BlockPos(bx + x, by + y, bz + z);
+                fittings.track(at, state);
+                double volume = volumeOf(state, at);
                 solidVolume += volume;
                 if (i >= 0) {
                     grid.mask[i] = BlockPassage.of(state);
@@ -184,6 +191,7 @@ public final class Ship {
             return; // La lectura en curso ya recogera el cambio.
         }
         solidVolume += volumeOf(after, pos) - volumeOf(before, pos);
+        fittings.track(pos, after);
         byte mask = BlockPassage.of(after);
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0) {
@@ -281,10 +289,8 @@ public final class Ship {
             continueScan();
             return;
         }
-        if (age % 5 == 0) {
-            boolean nowLocked = PhysicsStaff.isLocked(level, body);
-            locked = nowLocked;
-        }
+        if (age % 5 == 0) locked = PhysicsStaff.isLocked(level, body);
+        if (age % 40 == 1) updateWeather();
         updateAnalysis(now);
         if (sim == null) return;
         if (sim.layout.roomCount == 0) {
@@ -295,7 +301,7 @@ public final class Ship {
         updatePose(body.logicalPose());
         updateSea(now, false);
         double water = sim.totalWater();
-        if (!locked && (anySea || water > 0)) {
+        if (locked ? !anySea && water > 0 : anySea || water > 0) {
             sim.dischargeCoefficient = Config.CAUDAL.get();
             sim.airLeakTime = Config.FUGA_DE_AIRE.get();
             sim.step(Config.VELOCIDAD.get() / 20);
@@ -305,7 +311,11 @@ public final class Ship {
             Arrays.fill(sim.airFlow, 0);
             if (water > 0) sim.solveLevels();
         }
-        if (now % 5 == 0) sync();
+        if (now % 5 == 0) {
+            jets = collectJets();
+            sync();
+        }
+        if (now % 10 == 0 && sim.totalWater() > 0) fittings.tick(level, this);
         if (now % 100 == 0) save();
     }
 
@@ -382,6 +392,7 @@ public final class Ship {
         if (!rooms && !solids || !anySea && sim.totalWater() <= 0) return;
         Pose3dc pose = body.logicalPose();
         updatePose(pose);
+        updateWaves(pose);
         sim.computeForces(WATER_WEIGHT, floodWeight);
 
         HullLayout l = sim.layout;
@@ -421,6 +432,37 @@ public final class Ship {
         handle.applyLinearAndAngularImpulse(impulse, torque, wake);
     }
 
+    /** Mar de fondo: dos trenes de olas de aguas profundas. En un barco largo se compensan solas a lo largo del casco. */
+    private void updateWaves(Pose3dc pose) {
+        double size = Config.OLEAJE.get() * waveHeight;
+        HullLayout l = sim.layout;
+        if (size < 0.003 || Math.max(l.nx, l.nz) > 200) {
+            sim.waves = null;
+            return;
+        }
+        if (sim.waves == null) sim.waves = new double[2][5];
+        double seconds = level.getGameTime() % 1_728_000 / 20.0;
+        Vector3dc c = pose.rotationPoint();
+        for (int i = 0; i < 2; i++) {
+            double k = 2 * Math.PI / (i == 0 ? 19 : 12), angle = i == 0 ? 0.6 : 2.1;
+            double dx = Math.cos(angle) * k, dz = Math.sin(angle) * k;
+            pose.orientation().transformInverse(tmp.set(dx, 0, dz));
+            double[] w = sim.waves[i];
+            w[0] = tmp.x;
+            w[1] = tmp.y;
+            w[2] = tmp.z;
+            double origin = pose.position().x() * dx + pose.position().z() * dz + tmp.x * (l.ox - c.x()) + tmp.y * (l.oy - c.y()) + tmp.z * (l.oz - c.z());
+            w[3] = (origin - Math.sqrt(9.81 * k) * seconds) % (2 * Math.PI);
+            w[4] = size * (i == 0 ? 0.65 : 0.35);
+        }
+    }
+
+    private void updateWeather() {
+        var at = BlockPos.containing(body.logicalPose().position().x(), level.getSeaLevel(), body.logicalPose().position().z());
+        double open = level.isLoaded(at) && level.getBiome(at).is(BiomeTags.IS_OCEAN) ? 1 : 0.3;
+        waveHeight = open * (0.07 + 0.12 * level.getRainLevel(1) + 0.18 * level.getThunderLevel(1));
+    }
+
     /** Mientras se estudia un barco recien montado o cargado, lo sostiene para que no se hunda por falta de empuje. */
     private void holdUntilReady(RigidBodyHandle handle, MassData mass, double dt) {
         if (tooBig || age > 600) return;
@@ -434,12 +476,71 @@ public final class Ship {
 
     // ---------------------------------------------------------------- consultas
 
-    /** Si el punto esta en una sala y por encima de su agua. */
-    boolean isDry(Vec3 point) {
-        if (sim == null || !body.boundingBox().contains(point.x, point.y, point.z)) return false;
-        body.logicalPose().transformPositionInverse(tmp.set(point.x, point.y, point.z));
-        int room = sim.layout.roomAtBlock((int) Math.floor(tmp.x), (int) Math.floor(tmp.y), (int) Math.floor(tmp.z));
-        return room != 0 && (sim.water[room] <= 1e-3 || point.y > sim.level[room]);
+    /** Sala del punto del mundo, o 0. */
+    private int roomAt(double x, double y, double z) {
+        if (sim == null || !body.boundingBox().contains(x, y, z)) return 0;
+        body.logicalPose().transformPositionInverse(tmp.set(x, y, z));
+        return sim.layout.roomAtBlock((int) Math.floor(tmp.x), (int) Math.floor(tmp.y), (int) Math.floor(tmp.z));
+    }
+
+    /** Sala de un bloque del barco, o 0 si es exterior. */
+    public int roomAt(BlockPos block) {
+        return sim == null ? 0 : sim.layout.roomAtBlock(block.getX(), block.getY(), block.getZ());
+    }
+
+    double surfaceAt(double x, double y, double z) {
+        int room = roomAt(x, y, z);
+        return room == 0 ? ShipWater.OUTSIDE : sim.water[room] > 0.01 ? sim.level[room] : ShipWater.DRY;
+    }
+
+    Vec3 currentAt(double x, double y, double z) {
+        return jets.length == 0 ? Vec3.ZERO : ShipWater.current(sim.layout, body.logicalPose(), jets, x, y, z);
+    }
+
+    /** Presion en metros de agua junto a un bloque, para saber si aguanta una puerta. */
+    double headAt(BlockPos block, double x, double y, double z) {
+        int room = roomAt(block);
+        if (room != 0) return sim.headAt(room, y);
+        BoundingBox3dc box = body.boundingBox();
+        return Math.max(0, sea.at(level, x, z, box.minY(), box.maxY(), level.getGameTime()).height - y);
+    }
+
+    /** Saca agua de la sala de un bloque si llega hasta el. */
+    public boolean takeWater(BlockPos block, double volume, boolean simulate) {
+        int room = roomAt(block);
+        if (room == 0 || sim.water[room] < 0.5) return false;
+        body.logicalPose().transformPosition(tmp.set(block.getX() + 0.5, block.getY() + 0.1, block.getZ() + 0.5));
+        if (tmp.y > sim.level[room]) return false;
+        if (!simulate) sim.changeWater(room, -volume);
+        return true;
+    }
+
+    /** Vierte agua en la sala de un bloque; si da al exterior, cae por la borda. */
+    public boolean pourWater(BlockPos block, double volume, boolean simulate) {
+        if (sim == null) return false;
+        int room = roomAt(block);
+        if (room == 0) return true;
+        if (sim.water[room] >= sim.capacity(room)) return false;
+        if (!simulate) sim.changeWater(room, volume);
+        return true;
+    }
+
+    boolean take(Vec3 point, double volume) {
+        int room = roomAt(point.x, point.y, point.z);
+        if (room == 0 || sim.water[room] < 0.05) return false;
+        sim.changeWater(room, -volume);
+        return true;
+    }
+
+    boolean pour(Vec3 point, double volume) {
+        int room = roomAt(point.x, point.y, point.z);
+        if (room == 0 || sim.water[room] >= sim.capacity(room)) return false;
+        sim.changeWater(room, volume);
+        return true;
+    }
+
+    public WaterPayload.Jet[] jets() {
+        return jets;
     }
 
     public void drain() {
@@ -477,7 +578,6 @@ public final class Ship {
             water[r] = (float) Math.min(sim.water[r], sim.capacity(r));
             if (!changed && Math.abs(water[r] - sentWater[r]) > 1e-3 * sim.capacity(r) + 0.01) changed = true;
         }
-        WaterPayload.Jet[] jets = collectJets();
         changed |= jets.length > 0 || sentJets;
         if (!changed && outdated.isEmpty()) return;
         WaterPayload payload = new WaterPayload(body.getUniqueId(), version, water, jets);

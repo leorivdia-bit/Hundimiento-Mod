@@ -1,7 +1,32 @@
 {
-  "agua_entrando": { "subtitle": "subtitles.hundimiento.agua_entrando", "sounds": [ { "name": "hundimiento:agua_entrando", "attenuation_distance": 40 } ] },
-  "casco_cruje": { "subtitle": "subtitles.hundimiento.casco_cruje", "sounds": [
-    { "name": "hundimiento:crujido1", "attenuation_distance": 96 },
-    { "name": "hundimiento:crujido2", "attenuation_distance": 96 },
-    { "name": "hundimiento:crujido3", "attenuation_distance": 96 } ] }
+  "agua_entrando": {
+    "subtitle": "subtitles.hundimiento.agua_entrando",
+    "sounds": [
+      { "name": "minecraft:block.water.ambient", "type": "event", "volume": 0.9, "pitch": 1.0 },
+      { "name": "minecraft:block.water.ambient", "type": "event", "volume": 0.8, "pitch": 0.85 }
+    ]
+  },
+  "burbujas": {
+    "subtitle": "subtitles.hundimiento.burbujas",
+    "sounds": [
+      { "name": "minecraft:block.bubble_column.upwards_ambient", "type": "event", "volume": 0.6 },
+      { "name": "minecraft:block.bubble_column.bubble_pop", "type": "event", "volume": 0.7 }
+    ]
+  },
+  "madera_cruje": {
+    "subtitle": "subtitles.hundimiento.casco_cruje",
+    "sounds": [
+      { "name": "minecraft:block.barrel.open", "type": "event", "volume": 0.7 },
+      { "name": "minecraft:block.wooden_door.open", "type": "event", "volume": 0.5 },
+      { "name": "minecraft:block.wooden_trapdoor.open", "type": "event", "volume": 0.5 }
+    ]
+  },
+  "metal_cruje": {
+    "subtitle": "subtitles.hundimiento.casco_cruje",
+    "sounds": [
+      { "name": "minecraft:block.iron_door.open", "type": "event", "volume": 0.5 },
+      { "name": "minecraft:block.iron_trapdoor.open", "type": "event", "volume": 0.5 },
+      { "name": "minecraft:block.chain.step", "type": "event", "volume": 0.6 }
+    ]
+  }
 }

@@ -134,7 +134,13 @@ final class PruebaCliente {
             });
             case 640 -> look(28, 12, 36, 6, 2, 18);
             case 900 -> shot(mc, "09-hundiendose");
-            case 905 -> look(6.5, 18, 2, 6.5, 2, 20);
+            case 902 -> server(level -> {
+                Vector3d p = new Vector3d(hull.body().logicalPose().position()).add(0, 22, 0);
+                dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem.require(level).getPipeline().teleport(hull.body(), p, new org.joml.Quaterniond(hull.body().logicalPose().orientation()));
+            });
+            case 906 -> look(30, 4, 34, 6, 1, 18);
+            case 914 -> shot(mc, "09b-izado-desaguando");
+            case 960 -> look(6.5, 18, 2, 6.5, 2, 20);
             case 1000 -> shot(mc, "10-cubierta");
             case 1005 -> look(27, 6, 40, 6, 2, 18);
             case 1500 -> shot(mc, "11-bajo-el-agua");

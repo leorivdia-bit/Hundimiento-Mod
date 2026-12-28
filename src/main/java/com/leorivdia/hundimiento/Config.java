@@ -5,8 +5,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
-    public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION;
-    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA;
+    public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE;
+    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN;
     public static final ModConfigSpec.IntValue MAX_CELDAS;
 
     public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
@@ -28,6 +28,10 @@ public final class Config {
                 .defineInRange("densidadCascoEmpapado", 1.12, 1.0, 3.0);
         AMORTIGUACION = b.comment("Freno del agua al balanceo y al cabeceo.")
                 .defineInRange("amortiguacion", 1.0, 0.0, 10.0);
+        OLEAJE = b.comment("Balanceo por el oleaje, mayor con lluvia y tormenta. 0 = mar en calma. Los barcos grandes apenas lo notan.")
+                .defineInRange("oleaje", 1.0, 0.0, 5.0);
+        PUERTAS_CEDEN = b.comment("Las puertas de madera cerradas revientan con mas de 4 metros de agua a un lado. Las de hierro aguantan siempre.")
+                .define("puertasDeMaderaCeden", true);
         FLOTACION_RAPIDA = b.comment("Calcula la flotacion de los bloques por grupos en lugar de uno a uno como hace Sable.",
                         "Imprescindible para barcos enormes. Los cambios se aplican al volver a entrar en el mundo.")
                 .define("flotacionRapida", true);
@@ -40,7 +44,7 @@ public final class Config {
         OCULTAR_MAR = b.comment("No dibujar el mar dentro de las salas secas.").define("ocultarMar", true);
         CHORROS = b.comment("Dibujar los chorros de agua que entran por los huecos.").define("chorros", true);
         PARTICULAS = b.comment("Salpicaduras, burbujas y espuma.").define("particulas", true);
-        VOLUMEN = b.comment("Volumen de los sonidos de inundacion.").defineInRange("volumen", 1.0, 0.0, 1.0);
+        VOLUMEN = b.comment("Volumen de los sonidos de inundacion.").defineInRange("volumen", 0.6, 0.0, 1.0);
         DISTANCIA = b.comment("Distancia maxima a la que se dibuja el agua interior, en bloques.")
                 .defineInRange("distancia", 256, 32, 1024);
         CLIENT = b.build();

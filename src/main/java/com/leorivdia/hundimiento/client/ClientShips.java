@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
@@ -104,15 +105,36 @@ public final class ClientShips {
         SeaMask.disable();
     }
 
-    public static boolean isDry(Level world, Vec3 point) {
-        Vector3d tmp = new Vector3d();
+    private static @Nullable ClientShip containing(Level world, double x, double y, double z) {
         for (ClientShip ship : SHIPS.values()) {
             if (ship.layout == null || ship.layout.roomCount == 0) continue;
             ClientSubLevel body = body(ship);
-            if (body == null || body.getLevel() != world || !body.boundingBox().contains(point.x, point.y, point.z)) continue;
-            int room = ship.roomAt(body, body.logicalPose(), point.x, point.y, point.z, tmp);
-            if (room != 0 && (ship.sim.water[room] <= 1e-3 || point.y > ship.sim.level[room])) return true;
+            if (body == null || body.getLevel() != world || !body.boundingBox().contains(x, y, z)) continue;
+            int room = ship.roomAt(body, body.logicalPose(), x, y, z, TMP);
+            if (room == 0) continue;
+            found = room;
+            return ship;
         }
-        return false;
+        return null;
     }
+
+    private static final Vector3d TMP = new Vector3d();
+    private static int found;
+
+    static final ShipWater.Source WATER = new ShipWater.Source() {
+        @Override
+        public double surfaceAt(Level world, double x, double y, double z) {
+            if (SHIPS.isEmpty() || !Minecraft.getInstance().isSameThread()) return ShipWater.OUTSIDE;
+            ClientShip ship = containing(world, x, y, z);
+            if (ship == null) return ShipWater.OUTSIDE;
+            return ship.sim.water[found] > 0.01 ? ship.sim.level[found] : ShipWater.DRY;
+        }
+
+        @Override
+        public Vec3 currentAt(Level world, double x, double y, double z) {
+            ClientShip ship = SHIPS.isEmpty() ? null : containing(world, x, y, z);
+            ClientSubLevel body = ship == null ? null : body(ship);
+            return body == null || ship.jets.length == 0 ? Vec3.ZERO : ShipWater.current(ship.layout, body.logicalPose(), ship.jets, x, y, z);
+        }
+    };
 }

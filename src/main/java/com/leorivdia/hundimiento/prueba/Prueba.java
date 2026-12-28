@@ -1,7 +1,8 @@
 package com.leorivdia.hundimiento.prueba;
 
-import com.leorivdia.hundimiento.DrySpaces;
+import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
@@ -15,7 +16,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -122,7 +126,7 @@ public final class Prueba {
     private static final int[][] SIZES = {{36, 26, 280}, {60, 44, 500}, {90, 74, 800}};
     private static int[] size = SIZES[0];
     private static int round;
-    private static Hull a, b, c, d, big, raft, block, stone;
+    private static Hull a, b, c, d, big, raft, block, stone, cabins;
     private static double before, trimMax, start, saved;
     private static Pig pig;
     private static Perfil perfil;
@@ -138,6 +142,7 @@ public final class Prueba {
         BlockState planks = Blocks.OAK_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
         switch (step) {
             case 0 -> {
+                Config.OLEAJE.set(0.0);
                 pool(level, 0, 0, 100, 60);
                 int y = WATER_TOP - 1;
                 a = build(level, new BlockPos(6, y, 6), 9, 7, 17, (i, j, k) -> box(i, j, k, 9, 7, 17, planks));
@@ -148,9 +153,30 @@ public final class Prueba {
                 raft = build(level, new BlockPos(80, y, 8), 5, 1, 5, (i, j, k) -> planks);
                 block = build(level, new BlockPos(80, y, 20), 1, 1, 1, (i, j, k) -> planks);
                 stone = build(level, new BlockPos(86, y, 20), 3, 3, 3, (i, j, k) -> Blocks.IRON_BLOCK.defaultBlockState());
+                // Camarotes, pasillo, puertas y escalera en un barco cargado de hierro: la mitad queda bajo el agua y no hay huecos.
+                BlockState door = Blocks.OAK_DOOR.defaultBlockState();
+                cabins = build(level, new BlockPos(76, y, 30), 11, 9, 21, (i, j, k) -> {
+                    if (i == 5 && k == 10 && j == 8) return null;
+                    BlockState shell = box(i, j, k, 11, 9, 21, planks);
+                    if (shell != null) return shell;
+                    if (j == 1) return iron;
+                    if (j == 5) return i == 5 && k > 8 && k < 12 ? null : planks;
+                    if ((i == 4 || i == 6) && j < 5) {
+                        if (k % 5 == 3 && j < 4) return door.setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HALF, j == 2 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER)
+                                .setValue(DoorBlock.OPEN, k > 9);
+                        return planks;
+                    }
+                    if (k % 5 == 0 && j < 5 && i != 5) return planks;
+                    if (i == 5 && j == 2 && k == 12) return Blocks.OAK_STAIRS.defaultBlockState();
+                    if (i == 2 && j == 2 && k % 5 == 2) return Blocks.TORCH.defaultBlockState();
+                    return null;
+                });
                 next(server, 300);
             }
             case 1 -> {
+                describe(level, cabins, "camarotes");
+                check(cabins.world(5, 5, 10).y < WATER_TOP + 1.5 && dry(level, cabins), "camarotes bajo el nivel del mar y sin huecos: secos, techo del pasillo a "
+                        + num(cabins.world(5, 5, 10).y - WATER_TOP - 1) + " m");
                 double r = raft.world(2.5, 0, 2.5).y - WATER_TOP - 1, o = block.body.logicalPose().position().y - 0.5 - WATER_TOP - 1;
                 log("balsa a " + num(r) + ", bloque suelto a " + num(o) + ", hierro a " + num(stone.world(1.5, 0, 1.5).y - WATER_TOP - 1));
                 check(Math.abs(r + 0.52) < 0.1 && Math.abs(o + 0.52) < 0.15, "la madera flota medio hundida, como en Sable");
@@ -163,7 +189,7 @@ public final class Prueba {
                 check(Math.abs(a.trim()) < 0.5 && Math.abs(a.list()) < 0.5 && Math.abs(b.list()) < 0.5 && Math.abs(c.list()) < 0.5, "y estan derechos");
                 before = a.world(4.5, 0, 8.5).y;
                 Vector3d in = b.world(4.5, 1.3, 5.5), out = b.world(-2, 1.3, 5.5);
-                check(in.y < WATER_TOP + 0.5 && DrySpaces.isDry(level, new Vec3(in.x, in.y, in.z)) && !DrySpaces.isDry(level, new Vec3(out.x, out.y, out.z)),
+                check(in.y < WATER_TOP + 0.5 && ShipWater.isDry(level, new Vec3(in.x, in.y, in.z)) && !ShipWater.isDry(level, new Vec3(out.x, out.y, out.z)),
                         "dentro del casco se esta en seco y fuera no, a " + num(in.y - WATER_TOP - 1) + " m del nivel del mar");
                 pig = EntityType.PIG.create(level);
                 pig.setNoAi(true);
@@ -215,6 +241,34 @@ public final class Prueba {
                     level.setBlock(b.inPlot(4, 1, 30), planks, 3);
                 }
                 if (tick == 90) ship(level, b).drain();
+                if (tick == 100) {
+                    check(dry(level, cabins), "los camarotes siguen secos despues de once minutos");
+                    // Hueco en un camarote, y despues se iza el barco fuera del mar con el agua dentro.
+                    level.setBlock(cabins.inPlot(0, 3, 7), Blocks.AIR.defaultBlockState(), 3);
+                }
+                if (tick == 500) {
+                    FloodSim s = sim(level, cabins);
+                    int room = s.layout.roomAtBlock(cabins.inPlot(2, 3, 7).getX(), cabins.inPlot(2, 3, 7).getY(), cabins.inPlot(2, 3, 7).getZ());
+                    log("camarote roto: " + num(s.water[room]) + " de " + num(s.capacity(room)) + " m3; total " + num(s.totalWater()));
+                    check(level.getBlockState(cabins.inPlot(2, 2, 7)).isAir(), "el agua se lleva la antorcha del camarote");
+                    level.setBlock(cabins.inPlot(0, 3, 7), planks, 3);
+                    Vector3d p = new Vector3d(cabins.body.logicalPose().position()).add(0, 40, 0);
+                    dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem.require(level).getPipeline().teleport(cabins.body, p, new org.joml.Quaterniond());
+                    toggleLock(level, cabins);
+                }
+                if (tick == 540) {
+                    Vector3d in = cabins.world(2.5, 2.2, 7.5);
+                    pig.discard();
+                    pig = EntityType.PIG.create(level);
+                    pig.moveTo(in.x, in.y, in.z);
+                    level.addFreshEntity(pig);
+                }
+                if (tick == 580) {
+                    check(pig.isInWater() && pig.getY() > WATER_TOP + 20, "con el barco izado sobre el mar, el agua de dentro sigue siendo agua: el cerdo nada a " + num(pig.getY() - WATER_TOP - 1) + " m");
+                    double was = sim(level, cabins).totalWater();
+                    check(ship(level, cabins).takeWater(cabins.inPlot(2, 2, 7), 1, false) && Math.abs(sim(level, cabins).totalWater() - was + 1) < 0.01, "una bomba saca un metro cubico");
+                    toggleLock(level, cabins);
+                }
                 if (tick == 700) {
                     describe(level, b, "reparado");
                     check(dry(level, b) && Math.abs(b.trim()) < 1.5, "reparado y achicado, vuelve a flotar derecho");

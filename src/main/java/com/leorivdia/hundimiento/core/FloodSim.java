@@ -413,7 +413,7 @@ public final class FloodSim {
             double h = level[r];
             for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
                 double w = brickHalf(b), c = brickHeight(b);
-                double sea = brickSea[b] <= DRY / 2 ? 0 : clamp((brickSea[b] - c + w) / (2 * w));
+                double sea = brickSea[b] <= DRY / 2 ? 0 : clamp((brickSea[b] + swell(l.bx[b], l.by[b], l.bz[b]) - c + w) / (2 * w));
                 double in = full ? 1 : wet ? clamp((h - c + w) / (2 * w)) : 0;
                 if (sea == 0 && in == 0 || sea == 1 && in == 1 && seaWeight == floodWeight) continue;
                 addColumn(b, w, sea, l.bn[b] * sea * seaWeight);
@@ -441,7 +441,7 @@ public final class FloodSim {
             double var = ux * ux * s.cxx[b] + uy * uy * s.cyy[b] + uz * uz * s.czz[b]
                     + 2 * (ux * uy * s.cxy[b] + ux * uz * s.cxz[b] + uy * uz * s.cyz[b]);
             double w = Math.sqrt(3 * Math.max(var, 0.02));
-            double f = clamp((solidTop[b] - c + w) / (2 * w)), dry = clamp((solidFloor[b] - c + w) / (2 * w));
+            double f = clamp((solidTop[b] + swell(x, y, z) - c + w) / (2 * w)), dry = clamp((solidFloor[b] - c + w) / (2 * w));
             if (f <= dry) continue;
             // Centro de la parte mojada: la franja entre el fondo y la superficie.
             double shift = (f + dry - 1) * w * 3 / (w * w);
@@ -479,6 +479,16 @@ public final class FloodSim {
         momentX += force * x;
         momentY += force * y;
         momentZ += force * z;
+    }
+
+    /** Olas como {kx, ky, kz, fase, altura} en ejes de la rejilla, o null con el mar en calma. Solo mueven el barco: no meten agua. */
+    public double[][] waves;
+
+    private double swell(double x, double y, double z) {
+        if (waves == null) return 0;
+        double h = 0;
+        for (double[] w : waves) h += w[4] * Math.sin(w[0] * x + w[1] * y + w[2] * z + w[3]);
+        return h;
     }
 
     private static double clamp(double v) {
@@ -543,6 +553,16 @@ public final class FloodSim {
             water[r] = Math.min(water[r], capacity(r));
             air[r] += ATM * Math.max(0, capacity(r) - known[r]);
         }
+    }
+
+    /** Carga de presion en un punto de una sala: metros de agua por encima mas la presion del aire. */
+    public double headAt(int room, double height) {
+        return Math.max(0, wet(room) ? head[room] - height : 0) + gauge[room];
+    }
+
+    /** Anade o quita agua a mano: cubos, bombas y esponjas. */
+    public void changeWater(int room, double volume) {
+        water[room] = Math.max(0, Math.min(capacity(room), water[room] + volume));
     }
 
     /** Fija el agua de una sala, por ejemplo al cargar la partida o al achicar. */

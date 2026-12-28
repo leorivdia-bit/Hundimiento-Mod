@@ -121,7 +121,10 @@ public final class WaterRenderer {
         RenderSystem.setShaderColor(1, 1, 1, 1);
         RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
         RenderSystem.setShader(() -> shader);
-        TextureAtlasSprite sprite = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(ResourceLocation.withDefaultNamespace("block/water_still"));
+        TextureAtlasSprite sprite = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
+                .apply(ResourceLocation.withDefaultNamespace(shader == jetShader ? "block/water_flow" : "block/water_still"));
+        int tint = BiomeColors.getAverageWaterColor(mc.level, BlockPos.containing(camera));
+        shader.safeGetUniform("WaterTint").set((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f);
         shader.safeGetUniform("SpriteRect").set(sprite.getU0(), sprite.getV0(), sprite.getU1() - sprite.getU0(), sprite.getV1() - sprite.getV0());
         // Segundos con periodo largo, para que las ondas no salten.
         shader.safeGetUniform("Seconds").set((float) (System.nanoTime() / 1_000_000 % 3_600_000 / 1000.0));
@@ -200,8 +203,8 @@ public final class WaterRenderer {
             VZ[k] = (float) (TMP.z - camera.z);
             VU[k] = (float) (TMP.x - baseX);
             VV[k] = (float) (TMP.z - baseZ);
-            float foam = churn * 0.45f;
-            if (cell >= 0) foam = Math.max(foam, 0.55f * edge(l, cell, x - cx, z - cz) + churn * 0.35f);
+            float foam = churn * 0.3f;
+            if (cell >= 0) foam = Math.max(foam, 0.42f * edge(l, cell, x - cx, z - cz) + churn * 0.3f);
             VC[k] = (int) (Math.min(1, foam) * 255) << 24 | tint & 0xFFFFFF;
             VL[k] = light(mc, body, l, x, y, z);
         }

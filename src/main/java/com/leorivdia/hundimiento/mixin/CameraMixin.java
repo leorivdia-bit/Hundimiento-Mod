@@ -1,6 +1,6 @@
 package com.leorivdia.hundimiento.mixin;
 
-import com.leorivdia.hundimiento.DrySpaces;
+import com.leorivdia.hundimiento.ShipWater;
 import net.minecraft.client.Camera;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Sin niebla submarina dentro de una sala seca, aunque este por debajo del nivel del mar. */
+/** Vista submarina bajo el agua embarcada, y vista normal en una sala seca aunque este por debajo del nivel del mar. */
 @Mixin(value = Camera.class, priority = 1500)
 public abstract class CameraMixin {
     @Shadow
@@ -22,8 +22,9 @@ public abstract class CameraMixin {
 
     @Inject(method = "getFluidInCamera", at = @At("RETURN"), cancellable = true)
     private void hundimiento$dryRoom(CallbackInfoReturnable<FogType> cir) {
-        if (cir.getReturnValue() == FogType.WATER && level instanceof Level world && DrySpaces.isDry(world, position)) {
-            cir.setReturnValue(FogType.NONE);
-        }
+        if (!(level instanceof Level world) || position == null) return;
+        FogType seen = cir.getReturnValue();
+        if (seen == FogType.WATER && ShipWater.isDry(world, position)) cir.setReturnValue(FogType.NONE);
+        else if (seen == FogType.NONE && ShipWater.isWet(world, position)) cir.setReturnValue(FogType.WATER);
     }
 }

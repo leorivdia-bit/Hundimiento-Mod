@@ -26,6 +26,7 @@ final class ClientShip {
     float[] turbulence = new float[0];
     private WaterPayload early;
     boolean fresh;
+    int nextFlowSound;
     final Vector3d up = new Vector3d(0, 1, 0);
 
     // Recepcion por partes.

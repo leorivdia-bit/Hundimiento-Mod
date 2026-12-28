@@ -8,18 +8,19 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import java.util.List;
 import java.util.Set;
 
-/** Activa los cambios de Sodium solo cuando esta instalado. */
+/** Activa los cambios de Sodium y de Create solo cuando estan instalados. */
 public final class Plugin implements IMixinConfigPlugin {
-    private boolean sodium;
+    private boolean sodium, create;
 
     @Override
     public void onLoad(String mixinPackage) {
         sodium = LoadingModList.get().getModFileById("sodium") != null;
+        create = LoadingModList.get().getModFileById("create") != null;
     }
 
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
-        return !mixin.contains(".sodium.") || sodium;
+        return (!mixin.contains(".sodium.") || sodium) && (!mixin.contains(".create.") || create);
     }
 
     @Override

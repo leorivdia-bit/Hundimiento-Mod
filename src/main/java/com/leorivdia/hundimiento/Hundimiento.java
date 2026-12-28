@@ -4,6 +4,7 @@ import com.leorivdia.hundimiento.client.ClientShips;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.prueba.Prueba;
+import com.leorivdia.hundimiento.ship.Buckets;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
@@ -23,13 +24,15 @@ public final class Hundimiento {
 
     public Hundimiento(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, Config.SERVER);
-        DrySpaces.server = ShipManager::isDry;
+        ShipWater.server = ShipManager.WATER;
         modBus.addListener(Hundimiento::registerPayloads);
         NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStarting);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopped);
         NeoForge.EVENT_BUS.addListener(Commands::register);
+        NeoForge.EVENT_BUS.addListener(Commands::tickPanel);
+        NeoForge.EVENT_BUS.addListener(Buckets::onUse);
         if (System.getProperty("hundimiento.prueba") != null) Prueba.start();
     }
 

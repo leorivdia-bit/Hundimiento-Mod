@@ -1,8 +1,8 @@
 package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.Config;
-import com.leorivdia.hundimiento.DrySpaces;
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.ShipWater;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.neoforged.api.distmarker.Dist;
@@ -24,7 +24,7 @@ public final class HundimientoClient {
     public HundimientoClient(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, Config.CLIENT);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
-        DrySpaces.client = ClientShips::isDry;
+        ShipWater.client = ClientShips.WATER;
         modBus.addListener(HundimientoClient::registerShaders);
         NeoForge.EVENT_BUS.addListener(WaterRenderer::onRenderStage);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {

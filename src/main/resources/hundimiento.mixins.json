@@ -5,6 +5,8 @@
   "minVersion": "0.8",
   "plugin": "com.leorivdia.hundimiento.mixin.Plugin",
   "mixins": [
+    "EntityMixin",
+    "create.OpenEndedPipeMixin",
     "LevelChunkMixin",
     "RapierPhysicsPipelineMixin",
     "VoxelColliderBakeryMixin",

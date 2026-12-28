@@ -20,6 +20,7 @@ final class SeaMap {
         /** Superficie que se ve, techo del ultimo bloque de agua y fondo de esa masa de agua. */
         double height = DRY, top = DRY, floor = DRY;
         private long due;
+        private int scannedTo;
     }
 
     /** Lado de cada columna, como potencia de dos. */
@@ -36,7 +37,7 @@ final class SeaMap {
         if (c == null) {
             c = new Column();
             columns.put(key, c);
-        } else if (now < c.due) {
+        } else if (now < c.due && !(c.height == DRY && minY < c.scannedTo - 1)) {
             return c;
         }
         int half = shift == 0 ? 0 : 1 << shift - 1;
@@ -48,6 +49,7 @@ final class SeaMap {
 
     private void sample(Column c, ServerLevel level, int x, int z, int minY, int maxY) {
         c.height = c.top = c.floor = DRY;
+        c.scannedTo = minY;
         LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
         if (chunk == null) return;
         minY = Math.max(minY, level.getMinBuildHeight());

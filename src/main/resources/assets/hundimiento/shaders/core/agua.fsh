@@ -61,13 +61,16 @@ void main() {
     vec3 color = mix(water, mirror, clamp(fresnel * 0.8, 0.0, 0.85));
 
     vec3 sun = normalize(vec3(0.35, 0.8, 0.25));
-    float glint = pow(max(dot(reflect(view, normal), sun), 0.0), 90.0);
-    color += light * glint * (0.15 + 0.45 * open);
+    float glint = pow(max(dot(reflect(view, normal), sun), 0.0), 120.0);
+    color += light * glint * (0.08 + 0.35 * open);
 
-    // Espuma en los bordes y donde cae el agua.
-    float pattern = noise(uv * 3.2 + ripple * 3.0 + Seconds * 0.25) * 0.65 + noise(uv * 8.0 - Seconds * 0.5) * 0.35;
-    float foam = smoothstep(1.0 - rough * 0.95, 1.18 - rough * 0.55, pattern + rough * 0.12);
-    color = mix(color, light * vec3(0.92, 0.96, 1.0), foam * 0.8);
+    // Espuma en los bordes y donde cae el agua, dibujada en la rejilla de 16 pixeles por bloque del juego.
+    vec2 cell = floor(uv * 16.0) / 16.0;
+    float beat = floor(Seconds * 6.0) / 6.0;
+    float pattern = noise(cell * 2.6 + vec2(beat * 0.22, -beat * 0.16)) * 0.6 + noise(cell * 7.0 - vec2(beat * 0.35, beat * 0.2)) * 0.4;
+    float cover = pattern + rough * 0.95;
+    float foam = step(0.98, cover) * 0.55 + step(1.12, cover) * 0.35;
+    color = mix(color, light * vec3(0.88, 0.94, 1.0), foam);
 
     float alpha = clamp(max(texel.a, 0.72) + fresnel * 0.2 + foam * 0.3, 0.0, 0.97);
     fragColor = linear_fog(vec4(color, alpha), fogDistance, FogStart, FogEnd, FogColor);

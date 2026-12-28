@@ -3,6 +3,10 @@ package com.leorivdia.hundimiento.client;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
@@ -19,13 +23,15 @@ final class JetPath {
     /** Si el chorro acaba en agua (y no contra una pared). */
     boolean intoWater;
 
-    /** Devuelve null si el hueco esta sumergido por los dos lados o el agua sale al mar. */
+    /** Devuelve null si el hueco esta sumergido. El agua que sale de un barco levantado cae hasta el mar o el suelo. */
     static @Nullable JetPath trace(ClientShip ship, Pose3dc pose, WaterPayload.Jet jet) {
-        if (jet.room() == 0 || jet.flow() < 0.03f) return null;
+        if (jet.flow() < 0.03f) return null;
+        boolean outside = jet.room() == 0;
+        ClientLevel world = Minecraft.getInstance().level;
         HullLayout l = ship.layout;
         JetPath path = new JetPath();
         pose.transformPosition(path.start.set(l.ox + jet.x(), l.oy + jet.y(), l.oz + jet.z()));
-        double level = ship.sim.water[jet.room()] > 1e-3 ? ship.sim.level[jet.room()] : -1e9;
+        double level = !outside && ship.sim.water[jet.room()] > 1e-3 ? ship.sim.level[jet.room()] : -1e9;
         if (path.start.y < level + 0.05) return null;
 
         double sign = jet.dir();
@@ -38,6 +44,7 @@ final class JetPath {
         path.localZ = jet.z() + normal.z * 0.6;
         pose.orientation().transform(normal);
         pose.orientation().transform(side, path.side);
+        if (outside && isWater(world, path.start.x + normal.x * 0.7, path.start.y + normal.y * 0.7, path.start.z + normal.z * 0.7)) return null;
         path.speed = Math.max(0.8f, Math.min(18, jet.speed()));
         // Un hueco que solo gotea se ve fino; uno lleno, macizo.
         float full = (float) (4 * path.halfWidth * path.halfHeight * path.speed * 0.6);
@@ -55,10 +62,17 @@ final class JetPath {
                 path.intoWater = true;
                 break;
             }
-            double dt = Math.min(STEP, 0.35 / Math.max(1, v.length()));
+            double dt = outside ? Math.max(STEP, 0.6 / Math.max(1, v.length())) : Math.min(STEP, 0.35 / Math.max(1, v.length()));
             v.y -= GRAVITY * dt;
             // Al salir del hueco todavia atraviesa el grosor del casco; despues resbala por escalones y paredes.
-            if (travelled > 0.9 && blocked(pose, l, p, v, dt, 1, 1, local)) {
+            if (outside) {
+                BlockPos at = BlockPos.containing(p.x, p.y, p.z);
+                if (!world.getFluidState(at).isEmpty()) {
+                    path.intoWater = true;
+                    break;
+                }
+                if (travelled > 0.9 && !world.getBlockState(at).getCollisionShape(world, at).isEmpty()) break;
+            } else if (travelled > 0.9 && blocked(pose, l, p, v, dt, 1, 1, local)) {
                 if (!blocked(pose, l, p, v, dt, 1, 0, local)) {
                     v.y = 0;
                     v.x *= 0.96;
@@ -76,6 +90,10 @@ final class JetPath {
             if (p.y < level) p.y = level;
         }
         return path.points < 2 ? null : path;
+    }
+
+    private static boolean isWater(ClientLevel world, double x, double y, double z) {
+        return world.getFluidState(BlockPos.containing(x, y, z)).is(FluidTags.WATER);
     }
 
     private static boolean blocked(Pose3dc pose, HullLayout l, Vector3d p, Vector3d v, double dt, int horizontal, int vertical, Vector3d tmp) {

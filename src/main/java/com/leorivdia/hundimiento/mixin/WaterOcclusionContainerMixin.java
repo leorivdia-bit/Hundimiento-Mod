@@ -1,6 +1,6 @@
 package com.leorivdia.hundimiento.mixin;
 
-import com.leorivdia.hundimiento.DrySpaces;
+import com.leorivdia.hundimiento.ShipWater;
 import dev.ryanhcode.sable.sublevel.water_occlusion.WaterOcclusionContainer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -20,6 +20,6 @@ public abstract class WaterOcclusionContainerMixin {
 
     @Inject(method = "isOccluded", at = @At("RETURN"), cancellable = true)
     private void hundimiento$drySpaces(Vec3 location, CallbackInfoReturnable<Boolean> cir) {
-        if (!cir.getReturnValueZ() && DrySpaces.isDry(level, location)) cir.setReturnValue(true);
+        if (!cir.getReturnValueZ() && ShipWater.isDry(level, location)) cir.setReturnValue(true);
     }
 }

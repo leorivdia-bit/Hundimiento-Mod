@@ -7,11 +7,18 @@ import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
@@ -24,6 +31,8 @@ final class Commands {
     static void register(RegisterCommandsEvent event) {
         LiteralArgumentBuilder<CommandSourceStack> root = literal("hundimiento").executes(Commands::status);
         root.then(literal("salas").executes(Commands::rooms));
+        root.then(literal("huecos").executes(Commands::holes));
+        root.then(literal("panel").executes(Commands::panel));
         root.then(literal("achicar").requires(s -> s.hasPermission(2)).executes(Commands::drain));
         root.then(literal("velocidad").requires(s -> s.hasPermission(2))
                 .then(argument("veces", DoubleArgumentType.doubleArg(0, 100)).executes(Commands::speed)));
@@ -71,6 +80,53 @@ final class Commands {
         if (shown < sim.layout.roomCount) say(c, "... y %d salas mas pequenas", sim.layout.roomCount - shown);
         say(c, "Analizado en %d ms", ship.analysisMillis());
         return shown;
+    }
+
+    /** Ensena por donde puede entrar el mar: util cuando un barco hace agua y no se ve por que. */
+    private static int holes(CommandContext<CommandSourceStack> c) {
+        Ship ship = nearest(c);
+        if (ship == null) return 0;
+        FloodSim sim = ship.sim();
+        var l = sim.layout;
+        int total = 0;
+        for (int o = 0; o < l.openingCount && l.oa[o] == 0; o++) {
+            Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]));
+            boolean under = p.y < sim.openingSea[o];
+            if (total++ < 12) say(c, "%s en %.0f %.0f %.0f, %.0f m2, da a la sala %d", under ? "HUECO BAJO EL AGUA" : "Abertura sobre el agua", p.x, p.y, p.z, l.area[o], l.ob[o]);
+            if (c.getSource().getPlayer() != null) {
+                DustParticleOptions dust = new DustParticleOptions(under ? new Vector3f(1, 0.1f, 0.1f) : new Vector3f(1, 0.9f, 0.2f), 2.5f);
+                c.getSource().getLevel().sendParticles(c.getSource().getPlayer(), dust, true, p.x, p.y, p.z, 40, 0.3, 0.3, 0.3, 0);
+            }
+        }
+        if (total == 0) say(c, "El casco esta cerrado: no hay ningun hueco al exterior.");
+        else if (total > 12) say(c, "... y %d mas", total - 12);
+        return total;
+    }
+
+    private static final Set<UUID> PANEL = new HashSet<>();
+
+    private static int panel(CommandContext<CommandSourceStack> c) {
+        ServerPlayer player = c.getSource().getPlayer();
+        if (player == null) return 0;
+        boolean on = PANEL.add(player.getUUID());
+        if (!on) PANEL.remove(player.getUUID());
+        say(c, on ? "Panel del barco activado" : "Panel del barco desactivado");
+        return 1;
+    }
+
+    static void tickPanel(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 10 != 0 || !PANEL.contains(player.getUUID())) return;
+        Ship ship = ShipManager.nearest(player.serverLevel(), player.position());
+        if (ship == null || ship.body.logicalPose().position().distance(player.getX(), player.getY(), player.getZ()) > 1000) return;
+        FloodSim sim = ship.sim();
+        double in = 0, water = sim.totalWater(), capacity = sim.layout.totalRoomCells();
+        for (int o = 0; o < sim.layout.openingCount && sim.layout.oa[o] == 0; o++) in += sim.flow[o];
+        Vector3d up = ship.body.logicalPose().orientation().transformInverse(new Vector3d(0, 1, 0));
+        // El eje largo del barco es el de popa a proa.
+        boolean alongX = sim.layout.nx > sim.layout.nz;
+        double trim = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, alongX ? up.x : up.z)))), list = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, alongX ? up.z : up.x))));
+        player.displayClientMessage(Component.literal(String.format(Locale.ROOT, "Agua %.0f%%  |  %s %.1f m3/s  |  Escora %.1f  |  Cabeceo %.1f",
+                100 * water / capacity, in >= 0 ? "Entran" : "Salen", Math.abs(in), Math.abs(list), Math.abs(trim))), true);
     }
 
     private static int drain(CommandContext<CommandSourceStack> c) {
