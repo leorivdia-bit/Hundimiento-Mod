@@ -35,6 +35,7 @@ public final class Hundimiento {
         NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStarting);
+        NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopping);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopped);
         NeoForge.EVENT_BUS.addListener(Commands::register);
         NeoForge.EVENT_BUS.addListener(Commands::tickPanel);

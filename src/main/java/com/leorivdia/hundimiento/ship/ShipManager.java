@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -146,6 +147,14 @@ public final class ShipManager {
             ship.physicsTick(event.getPhysicsSystem(), event.getTimeStep());
         }
         spent += System.nanoTime() - begin;
+    }
+
+    /** Antes de guardar al salir se retiran los cuerpos deshechos, que harian fallar el guardado. */
+    public static void onServerStopping(ServerStoppingEvent event) {
+        for (ServerLevel level : event.getServer().getAllLevels()) {
+            ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+            if (container != null) container.processSubLevelRemovals();
+        }
     }
 
     public static void onServerStopped(ServerStoppedEvent event) {

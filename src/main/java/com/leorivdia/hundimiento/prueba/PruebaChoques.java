@@ -260,7 +260,7 @@ final class PruebaChoques {
                 tick = 0;
             }
             case 9 -> {
-                // Cuatro tandas de seis barcos: busca los casos raros que solo salen de vez en cuando.
+                // Ocho tandas de seis barcos: busca los casos raros que solo salen de vez en cuando.
                 int t = tick % 700;
                 if (t == 1) {
                     for (int k = 0; k < 6; k++) {
@@ -281,8 +281,8 @@ final class PruebaChoques {
                     log("tanda " + ++round + ": " + ShipManager.SPLITS.size() + " roturas, " + SubLevelContainer.getContainer(level).getAllSubLevels().size() + " cuerpos, " + debris(level) + " trozos");
                     for (ServerSubLevel body : List.copyOf(SubLevelContainer.getContainer(level).getAllSubLevels())) if (!body.isRemoved()) body.markRemoved();
                     MANY.clear();
-                    if (round == 4) {
-                        check(true, "el juego sigue en pie despues de 24 roturas");
+                    if (round == 8) {
+                        check(true, "el juego sigue en pie despues de 48 roturas");
                         return true;
                     }
                 }

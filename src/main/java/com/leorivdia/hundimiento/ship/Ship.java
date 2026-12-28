@@ -43,6 +43,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix3dc;
+import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -136,6 +137,8 @@ public final class Ship {
     Ship(ServerSubLevel body) {
         this.body = body;
         this.level = body.getLevel();
+        // Los trozos que se separan de otro barco nacen encajados en el: se les vigila un rato.
+        if (body.getSplitFromSubLevel() != null) hurtUntil = level.getGameTime() + 400;
     }
 
     public FloodSim sim() {
@@ -342,6 +345,7 @@ public final class Ship {
 
     void tick(long now) {
         age++;
+        if (!sane()) return;
         if (grid == null) {
             if (age >= 2 && !tooBig) startScan();
             return;
@@ -472,7 +476,7 @@ public final class Ship {
         // Velocidad con la que entra en el calculo de choques de este paso.
         handle.getLinearVelocity(pre).fma(dt, DimensionPhysicsData.getGravity(level));
         handle.getAngularVelocity(preSpin);
-        if (recentlyHurt()) calm(handle);
+        if (recentlyHurt() || pre.lengthSquared() > 1e6) calm(handle);
         tracked = true;
     }
 
@@ -499,6 +503,33 @@ public final class Ship {
         handle.addLinearAndAngularVelocity(slow, still);
         pre.add(slow);
         preSpin.add(still);
+    }
+
+    private final Vector3d lastPosition = new Vector3d();
+    private final Quaterniond lastTurn = new Quaterniond();
+
+    /**
+     * Un cuerpo en una posicion imposible hace que Sable recorra una zona infinita y el juego se quede colgado sin guardar. Si
+     * ocurre, vuelve quieto a su ultimo sitio; y si ni asi, se retira.
+     */
+    private boolean sane() {
+        Vector3dc p = body.logicalPose().position();
+        if (p.isFinite() && body.logicalPose().orientation().isFinite() && Math.abs(p.x()) < 3e7 && Math.abs(p.z()) < 3e7 && Math.abs(p.y()) < 1e5) {
+            lastPosition.set(p);
+            lastTurn.set(body.logicalPose().orientation());
+            return true;
+        }
+        SubLevelPhysicsSystem system = SubLevelPhysicsSystem.require(level);
+        RigidBodyHandle handle = system.getPhysicsHandle(body);
+        Vector3d v = handle.getLinearVelocity(new Vector3d()).negate(), w = handle.getAngularVelocity(new Vector3d()).negate();
+        Hundimiento.LOG.warn("El barco {} estaba en una posicion imposible y vuelve a su ultimo sitio", body.getUniqueId());
+        if (v.isFinite() && w.isFinite() && age > 1) {
+            system.getPipeline().teleport(body, lastPosition, lastTurn);
+            handle.addLinearAndAngularVelocity(v, w);
+            return true;
+        }
+        body.markRemoved();
+        return false;
     }
 
     private void applyForces(RigidBodyHandle handle, MassData mass, double dt) {
