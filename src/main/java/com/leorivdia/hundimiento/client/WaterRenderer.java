@@ -36,10 +36,10 @@ import java.util.List;
 
 /** Dibuja el agua embarcada, con su superficie siempre horizontal, y los chorros que entran por los huecos. */
 public final class WaterRenderer {
-    static @Nullable ShaderInstance waterShader, jetShader;
+    static @Nullable ShaderInstance waterShader, jetShader, smokeShader;
 
-    private static final ByteBufferBuilder WATER_BYTES = new ByteBufferBuilder(1 << 20), JET_BYTES = new ByteBufferBuilder(1 << 16);
-    private static @Nullable VertexBuffer waterBuffer, jetBuffer;
+    private static final ByteBufferBuilder WATER_BYTES = new ByteBufferBuilder(1 << 20), JET_BYTES = new ByteBufferBuilder(1 << 16), SMOKE_BYTES = new ByteBufferBuilder(1 << 12);
+    private static @Nullable VertexBuffer waterBuffer, jetBuffer, smokeBuffer;
     private static final PlaneClip CLIP = new PlaneClip();
     private static final Long2IntOpenHashMap LIGHT = new Long2IntOpenHashMap();
     private static final Vector3d TMP = new Vector3d(), TMP2 = new Vector3d();
@@ -70,6 +70,7 @@ public final class WaterRenderer {
         boolean cameraInside = false;
         BufferBuilder water = new BufferBuilder(WATER_BYTES, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP);
         BufferBuilder jets = new BufferBuilder(JET_BYTES, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP);
+        BufferBuilder smoke = null;
         LIGHT.clear();
 
         for (ClientShip ship : ClientShips.all()) {
@@ -90,11 +91,16 @@ public final class WaterRenderer {
                 buildWalls(water, mc, ship, body, pose, camera);
             }
             if (Config.CHORROS.get()) buildJets(jets, ship, body, pose, camera);
+            if (ship.smoke.length > 0) {
+                if (smoke == null) smoke = new BufferBuilder(SMOKE_BYTES, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP);
+                buildSmoke(smoke, mc, ship, body, pose, camera);
+            }
         }
 
         SeaMask.render(masks, cameraInside, event.getProjectionMatrix());
         waterBuffer = draw(water.build(), waterBuffer, waterShader, event, camera);
         jetBuffer = draw(jets.build(), jetBuffer, jetShader, event, camera);
+        if (smoke != null) smokeBuffer = draw(smoke.build(), smokeBuffer, smokeShader, event, camera);
     }
 
     private static Matrix4f shipMatrix(Matrix4f view, Pose3dc pose, HullLayout l, Vec3 camera) {
@@ -119,7 +125,8 @@ public final class WaterRenderer {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
+        // El humo no tapa lo que se dibuja despues.
+        RenderSystem.depthMask(shader != smokeShader);
         RenderSystem.disableCull();
         RenderSystem.setShaderColor(1, 1, 1, 1);
         RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
@@ -137,6 +144,7 @@ public final class WaterRenderer {
         buffer.upload(mesh);
         buffer.drawWithShader(event.getModelViewMatrix(), event.getProjectionMatrix(), shader);
         VertexBuffer.unbind();
+        RenderSystem.depthMask(true);
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
         mc.gameRenderer.lightTexture().turnOffLightLayer();
@@ -184,6 +192,65 @@ public final class WaterRenderer {
                     }
                 }
             }
+        }
+    }
+
+    /** Capas de humo colgadas del techo de cada sala: cuanto mas espeso, mas bajan. */
+    private static void buildSmoke(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera) {
+        HullLayout l = ship.layout;
+        double ux = ship.up.x, uy = ship.up.y, uz = ship.up.z;
+        double h0 = pose.position().y() + ux * (l.ox - pose.rotationPoint().x()) + uy * (l.oy - pose.rotationPoint().y()) + uz * (l.oz - pose.rotationPoint().z());
+        int size = HullLayout.BRICK;
+        double reach = size * (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2, cellReach = (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2;
+        for (int r = 1; r <= l.roomCount; r++) {
+            float thick = ship.shownSmoke(r);
+            if (thick < 0.02f) continue;
+            double base = Math.max(ship.smokeBase(r), ship.sim.level[r] > ship.sim.floor(r) && ship.sim.water[r] > 0.02 ? ship.sim.level[r] + 0.05 : -1e9), top = ship.sim.ceiling(r) - 0.12;
+            int layers = (int) Math.max(1, Math.min(4, (top - base) / 0.4));
+            for (int k = 0; k < layers; k++) {
+                double d = base + (top - base) * (k + 0.15) / layers - h0;
+                int color = pack(Math.min(0.9f, 0.32f + thick * 0.9f), k / 40f + 0.002f, 0, 0);
+                for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
+                    int bx = (int) l.bx[b] / size, by = (int) l.by[b] / size, bz = (int) l.bz[b] / size;
+                    double cx = (bx + 0.5) * size, cy = (by + 0.5) * size, cz = (bz + 0.5) * size;
+                    if (Math.abs(ux * cx + uy * cy + uz * cz - d) > reach) continue;
+                    pose.transformPosition(TMP.set(l.ox + cx, l.oy + cy, l.oz + cz));
+                    if (TMP.distanceSquared(camera.x, camera.y, camera.z) > 48 * 48) continue;
+                    if (isOpenWater(ship, r, bx, by, bz)) {
+                        int n = CLIP.clip(ux, uy, uz, d, bx * size, by * size, bz * size, (bx + 1) * size, (by + 1) * size, (bz + 1) * size);
+                        if (n > 0) sheet(out, mc, body, pose, l, camera, color, n);
+                        continue;
+                    }
+                    int x1 = Math.min(l.nx, (bx + 1) * size), y1 = Math.min(l.ny, (by + 1) * size), z1 = Math.min(l.nz, (bz + 1) * size);
+                    for (int y = by * size; y < y1; y++) for (int z = bz * size; z < z1; z++) {
+                        int i = bx * size + l.nx * (z + l.nz * y);
+                        for (int x = bx * size; x < x1; x++, i++) {
+                            if ((l.labels[i] & 0xFFFF) != r || Math.abs(ux * (x + 0.5) + uy * (y + 0.5) + uz * (z + 0.5) - d) >= cellReach) continue;
+                            int n = CLIP.clip(ux, uy, uz, d, x, y, z, x + 1, y + 1, z + 1);
+                            if (n > 0) sheet(out, mc, body, pose, l, camera, color, n);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void sheet(BufferBuilder out, Minecraft mc, ClientSubLevel body, Pose3dc pose, HullLayout l, Vec3 camera, int color, int n) {
+        double baseX = Math.floor(camera.x / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
+        for (int k = 0; k < n; k++) {
+            pose.transformPosition(TMP.set(l.ox + CLIP.x[k], l.oy + CLIP.y[k], l.oz + CLIP.z[k]));
+            VX[k] = (float) (TMP.x - camera.x);
+            VY[k] = (float) (TMP.y - camera.y);
+            VZ[k] = (float) (TMP.z - camera.z);
+            VU[k] = (float) (TMP.x - baseX);
+            VV[k] = (float) (TMP.z - baseZ);
+            VC[k] = color;
+            VL[k] = light(mc, body, l, CLIP.x[k], CLIP.y[k] - 0.6, CLIP.z[k]);
+        }
+        for (int k = 1; k + 1 < n; k++) {
+            vertex(out, 0);
+            vertex(out, k);
+            vertex(out, k + 1);
         }
     }
 

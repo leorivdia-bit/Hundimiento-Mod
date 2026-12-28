@@ -42,6 +42,7 @@ final class Effects {
             if (ship.layout == null || ship.sim == null) continue;
             if (mc.level.getGameTime() % 10 == 0) ship.findSea(mc.level, body);
             Pose3dc pose = body.logicalPose();
+            if (ship.smoke.length > 0 && Config.PARTICULAS.get()) Haze.plumes(mc.level, ship, pose, ear);
             if (ship.jets.length > 0) {
                 ship.updatePose(pose);
                 if (Config.PARTICULAS.get()) particles(mc.level, ship, pose, ear);

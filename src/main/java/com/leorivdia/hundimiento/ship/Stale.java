@@ -36,6 +36,14 @@ public final class Stale {
         if (stage == 3) CHOKING.put(player.getUUID(), player.tickCount + 25);
     }
 
+    /** Dentro del humo de un incendio: escuecen los ojos, se tose y se acaba la respiracion. */
+    static void smoke(ServerPlayer player, double thick) {
+        if (TOLD.getOrDefault(player.getUUID(), 0) != 4) player.displayClientMessage(Component.translatable("hundimiento.humo"), true);
+        TOLD.put(player.getUUID(), 4);
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0, true, false));
+        if (thick > 0.35) CHOKING.put(player.getUUID(), player.tickCount + 25);
+    }
+
     public static void onBreathe(LivingBreatheEvent event) {
         if (CHOKING.isEmpty() || !(event.getEntity() instanceof ServerPlayer player)) return;
         Integer until = CHOKING.get(player.getUUID());

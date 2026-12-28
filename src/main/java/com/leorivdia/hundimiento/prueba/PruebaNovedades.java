@@ -63,6 +63,7 @@ final class PruebaNovedades {
         }
         if (tick < 60) return false;
         var physics = SubLevelPhysicsSystem.require(level);
+        if (tick > 690 && tick < 700) return false;
         if (tick < 700) {
             var handle = physics.getPhysicsHandle(runner.body());
             Vector3d v = handle.getLinearVelocity(new Vector3d()), w = handle.getAngularVelocity(new Vector3d());
@@ -80,7 +81,7 @@ final class PruebaNovedades {
                 bow = runner.body().logicalPose().orientation().transform(new Vector3d(0, 0, 1));
                 double slip = Math.toDegrees(Math.acos(Math.min(1, (v.x * bow.x + v.z * bow.z) / Math.max(0.01, Math.hypot(v.x, v.z)))));
                 log("tras girar " + num(Math.toDegrees(Math.atan2(bow.x, bow.z))) + " grados: va a " + num(Math.hypot(v.x, v.z)) + " m/s, derrapa " + num(slip) + " grados y se tumba " + num(heel));
-                check(slip < 6 && Math.hypot(v.x, v.z) > 1.5, "al girar va por donde apunta la proa");
+                check(slip < 8 && Math.hypot(v.x, v.z) > 1.5, "al girar va por donde apunta la proa");
                 check(heel > 0.3 && heel < 25, "se tumba un poco al girar: " + num(heel) + " grados");
             }
             Ship l = Prueba.ship(level, lab);

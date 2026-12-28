@@ -41,6 +41,19 @@ final class ClientShip {
     final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap marks = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     final Vector3d up = new Vector3d(0, 1, 0);
     final Lights lights = new Lights(this);
+    /** Humo de cada sala, de 0 a 255 tal como llega, y el que se dibuja, que lo sigue sin saltos. */
+    byte[] smoke = new byte[0];
+    private float[] shown = new float[0];
+
+    float shownSmoke(int room) {
+        return room < shown.length ? shown[room] : 0;
+    }
+
+    /** Altura a la que empieza el humo de una sala: por debajo se ve y se respira. */
+    double smokeBase(int room) {
+        double top = sim.ceiling(room), low = sim.floor(room);
+        return Math.max(low + 0.2, top - 1.5 * shownSmoke(room) * (top - low));
+    }
 
     // Recepcion por partes.
     int partVersion = -1;
@@ -175,6 +188,15 @@ final class ClientShip {
         if (sim == null) return;
         double k = 1 - Math.exp(-seconds * 5);
         for (int r = 1; r < target.length; r++) sim.water[r] += (target[r] - sim.water[r]) * k;
+        if (smoke.length == 0 && shown.length == 0) return;
+        if (shown.length != target.length) shown = new float[target.length];
+        double slow = 1 - Math.exp(-seconds * 1.5);
+        float most = 0;
+        for (int r = 1; r < shown.length; r++) {
+            shown[r] += ((r < smoke.length ? (smoke[r] & 0xFF) / 255f : 0) - shown[r]) * (float) slow;
+            most = Math.max(most, shown[r]);
+        }
+        if (smoke.length == 0 && most < 0.01f) shown = new float[0];
     }
 
     void updatePose(Pose3dc pose) {

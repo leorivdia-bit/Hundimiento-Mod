@@ -691,6 +691,28 @@ public final class FloodSim {
         }
     }
 
+    /** Lo vertical que es un hueco, de -1 a 1: 1 si une una sala con la que tiene encima siguiendo el eje del barco. */
+    public double steepness(int opening) {
+        return layout.axis[opening] == 0 ? ux : layout.axis[opening] == 1 ? uy : uz;
+    }
+
+    /** Si un hueco queda tapado del todo por el agua, por un lado o por el otro. */
+    public boolean isDrowned(int o) {
+        int a = layout.oa[o], b = layout.ob[o];
+        double top = openingHeight(o) + openingHalf(o);
+        return (a == 0 ? openingSea[o] : wet(a) ? level[a] : DRY) > top || wet(b) && level[b] > top;
+    }
+
+    /** Altura del techo de una sala, en el mundo. */
+    public double ceiling(int room) {
+        return top[room];
+    }
+
+    /** Altura del suelo de una sala, en el mundo. */
+    public double floor(int room) {
+        return bottom[room];
+    }
+
     /** Volumen de aire de una sala, en metros cubicos. */
     public double airIn(int room) {
         return airVolume(room);

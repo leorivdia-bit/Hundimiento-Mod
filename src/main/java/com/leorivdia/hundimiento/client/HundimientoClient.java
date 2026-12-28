@@ -37,6 +37,8 @@ public final class HundimientoClient {
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientShips.clear());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> Drawn.clear());
         NeoForge.EVENT_BUS.addListener(Drawn::onFrame);
+        NeoForge.EVENT_BUS.addListener(Haze::onFog);
+        NeoForge.EVENT_BUS.addListener(Haze::onFogColor);
         if ("cliente".equals(System.getProperty("hundimiento.prueba"))) PruebaCliente.start();
     }
 
@@ -46,6 +48,8 @@ public final class HundimientoClient {
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.waterShader = shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("chorro"),
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.jetShader = shader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("humo"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.smokeShader = shader);
         } catch (IOException e) {
             Hundimiento.LOG.error("No se pueden cargar los shaders del agua interior", e);
         }

@@ -4,6 +4,7 @@ import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.SmokePayload;
 import com.leorivdia.hundimiento.net.StatePayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.net.WoundsPayload;
@@ -96,6 +97,11 @@ public final class ClientShips {
 
     public static void receive(StatePayload p) {
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
+    }
+
+    public static void receive(SmokePayload p) {
+        ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        if (p.thick().length == 0 || p.version() == ship.version || p.version() == ship.partVersion) ship.smoke = p.thick();
     }
 
     /** El barco cuya parcela contiene un bloque, si ya se conoce la forma de sus salas. */

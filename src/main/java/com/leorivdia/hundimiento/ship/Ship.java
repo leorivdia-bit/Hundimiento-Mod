@@ -11,6 +11,7 @@ import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.core.SolidBricks;
 import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.SmokePayload;
 import com.leorivdia.hundimiento.net.StatePayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.net.WoundsPayload;
@@ -473,6 +474,7 @@ public final class Ship {
                 BlockPos at = new BlockPos(bx + x, by + y, bz + z);
                 fittings.track(at, state);
                 power.track(level, at, state);
+                smoke.track(at, state);
                 double volume = volumeOf(state, at);
                 solidVolume += volume;
                 beam(at, state, 1);
@@ -509,6 +511,7 @@ public final class Ship {
         beam(pos, before, -1);
         fittings.track(pos, after);
         power.track(level, pos, after);
+        smoke.track(pos, after);
         byte mask = BlockPassage.of(after);
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0) {
@@ -705,12 +708,17 @@ public final class Ship {
 
     /** Quien se queda encerrado en una bolsa de aire la va gastando: primero el aire se vicia, y al final ya no se puede respirar. */
     private void breathe() {
-        if (sim.layout.roomCount == 0 || !anySea) return;
+        if (sim.layout.roomCount == 0 || !anySea && !smoke.smoky()) return;
         BoundingBox3dc box = body.boundingBox();
         for (ServerPlayer player : level.players()) {
             Vec3 eye = player.getEyePosition();
             if (!player.isAlive() || player.isCreative() || player.isSpectator() || !box.contains(eye.x, eye.y, eye.z)) continue;
             int room = roomAt(eye.x, eye.y, eye.z);
+            // El humo se queda arriba: agachado se respira mejor.
+            if (room != 0 && smoke.at(room) > 0.05 && eye.y > sim.ceiling(room) - 1.5 * smoke.at(room) * (sim.ceiling(room) - sim.floor(room))) {
+                Stale.smoke(player, smoke.at(room));
+                continue;
+            }
             // Con aire alrededor de la cabeza, cerrado y mas abajo que el mar.
             if (room == 0 || sim.vented[room] || sim.water[room] > 0.01 && sim.level[room] > eye.y || seaOver(eye.x, eye.z) < eye.y + 0.5) continue;
             sim.breathed[room] += BREATH;
@@ -742,7 +750,18 @@ public final class Ship {
     }
 
     private final Power power = new Power();
+    private final Smoke smoke = new Smoke();
     private byte sentPower;
+    private byte[] sentSmoke = new byte[0];
+
+    public boolean isBurning() {
+        return smoke.burning();
+    }
+
+    /** Humo de una sala, de 0 a 1. */
+    public double smokeIn(int room) {
+        return smoke.at(room);
+    }
 
     /** Si las luces del barco funcionan, parpadean o ya se han apagado. */
     public byte powerState() {
@@ -814,6 +833,7 @@ public final class Ship {
         }
         if (now % 10 == 0 && (anySea || sim.totalWater() > 0)) fittings.tick(level, this);
         if (now % 10 == 5) power.tick(level, this);
+        if (now % 10 == 3) smoke.tick(level, this);
         if (!locked && anySea && splitting == null) {
             if (now % 5 == 0) backbone.check(null, null, 0.25);
             if (now % 10 == 5) pressure.tick(level, this);
@@ -1072,7 +1092,7 @@ public final class Ship {
             return;
         }
         double speed = Math.abs(sim.alongX ? linear.x : linear.z), wave = Math.pow(speed / Math.sqrt(9.81 * hullLength) / 0.32, 6);
-        double coast = Math.max(5, Math.min(40, 4 + 0.12 * hullLength));
+        double coast = Math.max(10, Math.min(60, 8 + 0.2 * hullLength));
         sim.along = 1 - slender * (1 - Math.min(1, mass / coast * (1 + wave) / (SOLID_DRAG * sim.wetBlocks)));
     }
 
@@ -1088,7 +1108,7 @@ public final class Ship {
         bow.normalize();
         Vector3d side = up.cross(bow, new Vector3d());
         double slip = linear.dot(side), ahead = Math.abs(linear.dot(bow));
-        double grip = slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * ahead / (0.08 * hullLength);
+        double grip = slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * ahead / (0.05 * hullLength);
         double push = -Math.min(0.25, grip * dt) * slip * mass;
         if (!(Math.abs(push) > 1e-9)) return;
         impulse.fma(push, side);
@@ -1821,6 +1841,17 @@ public final class Ship {
             sentPower = power.state();
             StatePayload state = new StatePayload(body.getUniqueId(), sentPower);
             for (ServerPlayer player : current) PacketDistributor.sendToPlayer(player, state);
+        }
+        if (smoke.smoky() || sentSmoke.length > 0) {
+            byte[] now = smoke.smoky() ? smoke.pack() : new byte[0];
+            boolean moved = now.length != sentSmoke.length;
+            for (int r = 1; r < now.length && !moved; r++) moved = Math.abs((now[r] & 0xFF) - (sentSmoke[r] & 0xFF)) > 5;
+            if (moved || !outdated.isEmpty()) {
+                SmokePayload cloud = new SmokePayload(body.getUniqueId(), version, now);
+                for (ServerPlayer player : moved ? current : List.<ServerPlayer>of()) PacketDistributor.sendToPlayer(player, cloud);
+                for (ServerPlayer player : outdated) PacketDistributor.sendToPlayer(player, cloud);
+                if (moved) sentSmoke = now;
+            }
         }
         int rooms = sim.layout.roomCount;
         float[] water = new float[rooms + 1];

@@ -7,7 +7,7 @@ public final class Config {
 
     public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION;
     public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, LASTRE,
-            NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS;
+            NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
     public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
@@ -60,6 +60,10 @@ public final class Config {
                 .define("seDoblaAntesDePartirse", true);
         SIN_ENERGIA = b.comment("Al inundarse la sala de maquinas se apagan los motores, las calderas y los hornos, y el barco se queda a oscuras.")
                 .define("seQuedaSinEnergia", true);
+        HUMO = b.comment("Un incendio a bordo llena de humo las salas, y el humo sube por escaleras y escotillas y no deja ver ni respirar.")
+                .define("humoDeIncendios", true);
+        CALDERAS = b.comment("Una caldera de Create en marcha puede reventar si el agua fria llega a sus quemadores.")
+                .define("calderasRevientan", true);
         IMPLOSIONES = b.comment("Las salas cerradas con aire revientan hacia dentro por la presion cuando bajan demasiado.")
                 .define("implosiones", true);
         MAX_ESCOMBROS = b.comment("Trozos sueltos en movimiento a la vez. Los que sobran van directos al fondo, sin perderse.")
