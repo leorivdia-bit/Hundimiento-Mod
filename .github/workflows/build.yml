@@ -53,7 +53,7 @@ jobs:
           printf 'level-type=minecraft\\:flat\nonline-mode=false\nspawn-protection=0\nmax-tick-time=-1\ngenerate-structures=false\nspawn-monsters=false\nview-distance=6\n' > run/servidor/server.properties
       - run: timeout 1500 gradle runPruebaServidor || true
         env:
-          PRUEBA_GUION: ${{ contains(github.event.head_commit.message, '[choques]') && 'choques' || contains(github.event.head_commit.message, '[corta]') && 'corta' || 'todo' }}
+          PRUEBA_GUION: ${{ contains(github.event.head_commit.message, '[choques]') && 'choques' || contains(github.event.head_commit.message, '[corta]') && 'corta' || contains(github.event.head_commit.message, '[grandes]') && 'grandes' || 'todo' }}
       - name: Resultado
         if: always()
         run: |

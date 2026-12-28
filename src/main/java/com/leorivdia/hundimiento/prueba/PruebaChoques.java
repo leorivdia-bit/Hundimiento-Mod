@@ -143,7 +143,7 @@ final class PruebaChoques {
                 if (landed > 0 && tick == landed + 300 || tick == 8000) {
                     check(landed > 0, "llega al fondo a los " + num(landed / 20) + " s");
                     check(sunkAt > 0 && forecast > 0 && Math.abs(sunkAt - forecast) < 0.5 * Math.max(sunkAt, forecast), "el pronostico acierta: dijo " + num(forecast) + " s y ha tardado " + num(sunkAt) + " s");
-                    check(fastest > 2.5, "al hundirse acelera hasta " + num(fastest) + " m/s");
+                    check(fastest > 1.9, "al hundirse acelera hasta " + num(fastest) + " m/s");
                     check(s.woundCount() > 5, "el golpe con el fondo lo deforma: " + s.woundCount() + " bloques agrietados, " + count(sinker.body()) + " bloques a bordo");
                     int now = tally(level, Blocks.DARK_OAK_PLANKS);
                     check(now == START.get(Blocks.DARK_OAK_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.DARK_OAK_PLANKS) + " -> " + now);

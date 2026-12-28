@@ -153,6 +153,10 @@ public final class Prueba {
         tick++;
         if (tick < 40) return;
         if (step == 0 && GUION.equals("choques")) step = 50;
+        if (step == 0 && GUION.equals("grandes")) {
+            Config.OLEAJE.set(0.0);
+            step = 5;
+        }
         if (step == 50) {
             Config.OLEAJE.set(0.0);
             Config.CHOQUES.set(true);
@@ -418,14 +422,16 @@ public final class Prueba {
                     ship(level, big).backbone().force();
                     ShipManager.SPLITS.clear();
                     timer = 0;
+                    perfil = new Perfil(Thread.currentThread());
                 }
                 if (tick > 2240 && tick < 2400) timer = Math.max(timer, server.getTickTimesNanos()[server.getTickCount() % 100]);
                 if (tick == 2400) {
+                    perfil.stop().forEach(Prueba::log);
                     check(!ShipManager.SPLITS.isEmpty(), "el barco de " + size[2] + " se parte en dos; el tick mas largo ha tardado " + timer / 1_000_000 + " ms");
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
                     check(sim(level, big).totalWater() > 1000, "el barco grande se inunda");
                     check(ShipManager.averageMillis() < 8, "el mod gasta poco: " + num(ShipManager.averageMillis()) + " ms por tick");
-                    if (++round < SIZES.length && !GUION.equals("corta")) {
+                    if (++round < SIZES.length && !(GUION.equals("corta") || GUION.equals("grandes") && round > 1)) {
                         toggleLock(level, big);
                         big.body.markRemoved();
                         size = SIZES[round];
