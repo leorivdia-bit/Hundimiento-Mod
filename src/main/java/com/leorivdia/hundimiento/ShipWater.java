@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
@@ -23,6 +24,21 @@ public final class ShipWater {
 
         /** Empuje de la corriente cerca de los huecos, en bloques por tick. */
         Vec3 currentAt(Level level, double x, double y, double z);
+
+        /** Presion en metros de agua a una altura del mundo, medida en la celda de un barco que hay a un lado de una puerta. NaN si no es de un barco. */
+        default double headAt(Level level, BlockPos cell, double x, double y, double z) {
+            return Double.NaN;
+        }
+
+        /** Punto del mundo donde esta un punto de la parcela de un barco, o null si no es de ningun barco conocido. */
+        default Vector3d worldOf(Level level, BlockPos cell, double x, double y, double z) {
+            return null;
+        }
+
+        /** Si el agua tapa un bloque de un barco. */
+        default boolean soaked(Level level, BlockPos block) {
+            return false;
+        }
     }
 
     private static final Source NONE = new Source() {
@@ -42,7 +58,7 @@ public final class ShipWater {
     private ShipWater() {
     }
 
-    private static Source source(Level level) {
+    public static Source source(Level level) {
         return level.isClientSide ? client : server;
     }
 

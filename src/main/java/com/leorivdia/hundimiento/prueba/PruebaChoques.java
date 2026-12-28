@@ -49,6 +49,8 @@ final class PruebaChoques {
     private static Hull crooked, doorway;
     private static int doorTicks, doorGone, whole, sand;
     private static long slowest;
+    private static int hinged;
+    private static double bent;
 
     private PruebaChoques() {
     }
@@ -154,7 +156,8 @@ final class PruebaChoques {
                 if (tick == 200) sprint(server, 9000);
                 double y = sinker.body().logicalPose().position().y(), v = -velocity(level, sinker.body()).y;
                 Ship s = ship(level, sinker);
-                if (sunkAt < 0 && s.falling() > 0.05) sunkAt = (tick - 140) / 20.0;
+                // Mismo criterio que el pronostico: el ultimo momento en que aun asomaba algo del casco.
+                if (landed == 0 && s.landings() == 0 && s.sim() != null && s.exposed() > 0.005) sunkAt = (tick - 140) / 20.0;
                 if (tick % 100 == 0 && tick < 3000 || s.falling() > 0.3 && landed == 0 && tick % 10 == 0) {
                     log(tick / 20 + " s: altura " + num(y) + ", cae a " + num(v) + " m/s, caida " + num(s.falling()) + ", trimado " + num(sinker.trim()) + ", agua " + num(s.sim().totalWater())
                             + ", danos " + s.woundCount() + ", esfuerzo " + num(s.backbone().ratio()));
@@ -172,7 +175,7 @@ final class PruebaChoques {
                     check(debris(level) < 12, "no quedan trozos dando vueltas: " + debris(level));
                     check(doorGone > 0, "la puerta de madera aguanta un rato y cede a los " + num(doorGone / 20.0) + " s");
                     int now = tally(level, Blocks.DARK_OAK_PLANKS);
-                    check(now == START.get(Blocks.DARK_OAK_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.DARK_OAK_PLANKS) + " -> " + now);
+                    check(now == START.get(Blocks.DARK_OAK_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.DARK_OAK_PLANKS) + " -> " + now + where);
                     sinker.body().markRemoved();
                     phase = 4;
                     tick = 0;
@@ -225,11 +228,24 @@ final class PruebaChoques {
                         check(s.sim().totalWater() + h.totalWater() > 10, "las mitades conservan el agua");
                     }
                 }
+                if (broke && hinged == 0 && s.isHinged()) {
+                    hinged = -1;
+                    log("las mitades siguen unidas por la chapa");
+                }
+                if (broke && hinged < 0) {
+                    Ship half = ShipManager.get(level, ShipManager.SPLITS.keySet().iterator().next());
+                    if (half != null && half.sim() != null) bent = Math.max(bent, Math.toDegrees(Math.acos(Math.min(1, Math.abs(s.body.logicalPose().orientation().dot(half.body.logicalPose().orientation())))) * 2));
+                    if (!s.isHinged()) {
+                        hinged = tick - (int) deepest;
+                        log("se desgarran a los " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados");
+                    }
+                }
                 if (broke && (tick - deepest) % 200 == 0) for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) log((tick - (int) deepest) / 20 + " s: " + count(w.body) + " bloques, " + w.wreckState());
                 if (broke && tick == deepest + 2600 || tick == 6000) {
                     check(broke, "el barco se parte en dos");
+                    check(hinged > 0 && hinged < 900 && bent > 1, "se dobla antes de separarse: " + num(hinged / 20.0) + " s y " + num(bent) + " grados");
                     int now = tally(level, Blocks.ACACIA_PLANKS);
-                    check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now);
+                    check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now + where);
                     for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));
                     log("propio " + num(ShipManager.averageMillis()) + " ms por tick; trozos en movimiento " + debris(level) + ", cuerpos " + SubLevelContainer.getContainer(level).getAllSubLevels().size()
                             + ", posados " + s.landings());
@@ -269,7 +285,7 @@ final class PruebaChoques {
                 }
                 if (tick == 700) {
                     int now = tally(level, Blocks.MANGROVE_PLANKS);
-                    check(now == START.get(Blocks.MANGROVE_PLANKS), "la explosion no hace desaparecer bloques: " + START.get(Blocks.MANGROVE_PLANKS) + " -> " + now);
+                    check(now == START.get(Blocks.MANGROVE_PLANKS), "la explosion no hace desaparecer bloques: " + START.get(Blocks.MANGROVE_PLANKS) + " -> " + now + where);
                     log("cuerpos: " + mangled.body().isRemoved() + " " + mined.body().isRemoved());
                     check(ShipManager.SPLITS.containsValue(mangled.body()), "un barco de 100 con el centro destrozado se parte");
                     check(ShipManager.SPLITS.containsValue(mined.body()), "una mina bajo la quilla parte un barco de 100");
@@ -390,23 +406,29 @@ final class PruebaChoques {
         return n;
     }
 
+    private static String where = "";
+
     /** Todos los bloques de un tipo, esten donde esten: en barcos, en el mundo, volando o en el suelo como objeto. */
     private static int tally(ServerLevel level, Block block) {
-        int n = 0;
+        int n = 0, aboard, flying, items;
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         for (ServerSubLevel body : container.getAllSubLevels()) if (!body.isRemoved()) n += count(body, block);
+        aboard = n;
         for (Debris d : level.getEntities(EntityTypeTest.forClass(Debris.class), e -> !e.isRemoved())) {
             for (Debris.Piece p : d.pieces()) if (p.state().is(block)) n++;
         }
+        flying = n - aboard;
         for (ItemEntity item : level.getEntities(EntityTypeTest.forClass(ItemEntity.class), e -> !e.isRemoved())) {
             if (item.getItem().is(block.asItem())) n += item.getItem().getCount();
         }
+        items = n - aboard - flying;
         for (int cx = -2; cx <= 9; cx++) for (int cz = -13; cz <= 1; cz++) {
             for (LevelChunkSection section : level.getChunk(cx, cz).getSections()) {
                 if (section == null || section.hasOnlyAir() || !section.maybeHas(s -> s.is(block))) continue;
                 for (int i = 0; i < 4096; i++) if (section.getBlockState(i & 15, i >> 8, i >> 4 & 15).is(block)) n++;
             }
         }
+        where = " (a bordo " + aboard + ", volando " + flying + ", objetos " + items + ", en el mundo " + (n - aboard - flying - items) + ")";
         return n;
     }
 }

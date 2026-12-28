@@ -6,7 +6,8 @@ public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
     public static final ModConfigSpec.DoubleValue VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION;
-    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, LASTRE;
+    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, LASTRE,
+            NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
     public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
@@ -30,6 +31,11 @@ public final class Config {
                 .defineInRange("amortiguacion", 1.0, 0.0, 10.0);
         OLEAJE = b.comment("Balanceo por el oleaje, mayor con lluvia y tormenta. 0 = mar en calma. Los barcos grandes apenas lo notan.")
                 .defineInRange("oleaje", 1.0, 0.0, 5.0);
+        NAVEGACION = b.comment("Un barco alargado corta el agua de proa y se agarra a ella de costado: conserva la inercia, no derrapa al girar",
+                        "y se tumba un poco hacia fuera de la curva. Nunca va mas despacio que con el freno normal de Sable.")
+                .define("navegacionRealista", true);
+        PUERTAS_BLOQUEADAS = b.comment("Con agua detras, la presion no deja abrir puertas ni trampillas a mano.")
+                .define("puertasBloqueadasPorElAgua", true);
         PUERTAS_CEDEN = b.comment("Las puertas, trampillas y ventanas cerradas aguantan un tiempo con agua a un lado: primero filtran, luego crujen",
                         "y al final revientan. Cuanta mas presion, antes; las de metal aguantan bastante mas que las de madera.")
                 .define("puertasYVentanasCeden", true);
@@ -49,7 +55,12 @@ public final class Config {
                 .define("rompeElTerreno", true);
         SE_PARTE = b.comment("Un barco largo se parte en dos si el agua o un golpe lo doblan mas de lo que aguanta.")
                 .define("sePartenEnDos", true);
-        IMPLOSIONES = b.comment("Los camarotes secos ceden por la presion cuando bajan demasiado.")
+        SE_DOBLA = b.comment("Al partirse, las dos mitades siguen un rato unidas por el fondo o por la cubierta, como una bisagra,",
+                        "y la que se hunde tira de la otra hasta que la chapa se desgarra.")
+                .define("seDoblaAntesDePartirse", true);
+        SIN_ENERGIA = b.comment("Al inundarse la sala de maquinas se apagan los motores, las calderas y los hornos, y el barco se queda a oscuras.")
+                .define("seQuedaSinEnergia", true);
+        IMPLOSIONES = b.comment("Las salas cerradas con aire revientan hacia dentro por la presion cuando bajan demasiado.")
                 .define("implosiones", true);
         MAX_ESCOMBROS = b.comment("Trozos sueltos en movimiento a la vez. Los que sobran van directos al fondo, sin perderse.")
                 .defineInRange("trozosSueltosALaVez", 40, 0, 5000);

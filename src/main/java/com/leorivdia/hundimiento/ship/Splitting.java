@@ -102,7 +102,8 @@ public final class Splitting {
         SECRET.clear();
         ASKED.clear();
         TOUCHED.clear();
-        batching = false;
+        MOVING.clear();
+        batching = weigh = false;
     }
 
     private final Ship host;
@@ -127,8 +128,11 @@ public final class Splitting {
     private boolean set;
     private final Vector3d a = new Vector3d(), b = new Vector3d(), c = new Vector3d(), origin = new Vector3d();
 
-    Splitting(Ship host, List<BlockPos> moved, Ship.Side side) {
+    private final Hinge.Plan hinge;
+
+    Splitting(Ship host, List<BlockPos> moved, Ship.Side side, Hinge.Plan hinge) {
         this.host = host;
+        this.hinge = hinge;
         this.level = host.level();
         this.moved = moved;
         this.side = side;
@@ -156,6 +160,10 @@ public final class Splitting {
         INVOLVED.add(guest);
         center = guest.getPlot().getCenterBlock();
         transform = new SubLevelAssemblyHelper.AssemblyTransform(anchor, center, 0, Rotation.NONE, level);
+        if (moved.size() >= HUGE) {
+            MOVING.add(host.body);
+            MOVING.add(guest);
+        }
     }
 
     /** Devuelve true cuando las dos mitades ya son barcos independientes. */
@@ -189,6 +197,11 @@ public final class Splitting {
         Hundimiento.LOG.info("Barco partido en dos: {} bloques trasladados en {} ms de trabajo, {} s en total", moved.size(), spent / 1_000_000,
                 (System.nanoTime() - begin) / 1_000_000_000);
         ShipManager.noteSplit(host.body, guest);
+        if (other != null && !host.body.isRemoved()) {
+            Hinge joint = Hinge.join(host, other, hinge, anchor, center);
+            if (joint == null) Ship.twins(host, other);
+            else Ship.hinge(host, other, joint);
+        }
         return true;
     }
 
@@ -231,12 +244,12 @@ public final class Splitting {
         }
         if (body.isRemoved()) return;
         body.getPlot().updateBoundingBox();
+        // Al actualizar la masa Sable ya avisa al motor de fisicas; repetirlo cuesta mucho en barcos enormes.
         body.updateMergedMassData(1);
-        SubLevelPhysicsSystem.require(level).getPipeline().onStatsChanged(body);
     }
 
     private void move() {
-        long start = System.nanoTime(), budget = moved.size() > 30_000 ? LONG : SHORT;
+        long start = System.nanoTime(), budget = moved.size() >= HUGE ? LONG : SHORT;
         boolean before = SubLevelPhysicsSystem.IN_PHYSICS_STEP;
         batching = true;
         // Con esta marca Sable no recalcula la masa a cada bloque; se hace una vez al final.
@@ -253,17 +266,36 @@ public final class Splitting {
             for (Shrinkable chunk : TOUCHED) chunk.hundimiento$measure();
             TOUCHED.clear();
         }
-        SubLevelPhysicsSystem system = SubLevelPhysicsSystem.require(level);
-        for (ServerSubLevel body : List.of(host.body, guest)) {
+        // Pesar otra vez un barco enorme en cada tick se nota: mientras dura el traslado basta con hacerlo de vez en cuando.
+        weigh = cursor >= moved.size() || moved.size() < HUGE || ++trips % 8 == 0;
+        if (cursor >= moved.size()) settle();
+        if (weigh) for (ServerSubLevel body : List.of(host.body, guest)) {
             if (body.isRemoved()) continue;
             body.getPlot().updateBoundingBox();
             body.updateMergedMassData(1);
-            system.getPipeline().onStatsChanged(body);
         }
+        weigh = false;
         spent += System.nanoTime() - start;
     }
 
+    private void settle() {
+        MOVING.remove(host.body);
+        MOVING.remove(guest);
+    }
+
+    private static final int HUGE = 30_000;
+    private int trips;
+    private static boolean weigh;
+
+    /** Si Sable debe esperar para volver a pesar un cuerpo: mientras se le mueven bloques se mueve como parte del barco entero. */
+    public static boolean unweighed(ServerSubLevel body) {
+        return !weigh && MOVING.contains(body);
+    }
+
+    private static final Set<ServerSubLevel> MOVING = new HashSet<>();
+
     void finish() {
+        settle();
         INVOLVED.remove(host.body);
         INVOLVED.remove(guest);
         GUESTS.remove(guest);

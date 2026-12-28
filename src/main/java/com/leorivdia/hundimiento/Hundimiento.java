@@ -2,6 +2,7 @@ package com.leorivdia.hundimiento;
 
 import com.leorivdia.hundimiento.client.ClientShips;
 import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.StatePayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.net.WoundsPayload;
 import com.leorivdia.hundimiento.net.DrawnPayload;
@@ -11,7 +12,9 @@ import net.neoforged.neoforge.network.handling.DirectionalPayloadHandler;
 import com.leorivdia.hundimiento.prueba.Prueba;
 import com.leorivdia.hundimiento.ship.Blasts;
 import com.leorivdia.hundimiento.ship.Buckets;
+import com.leorivdia.hundimiento.ship.Doors;
 import com.leorivdia.hundimiento.ship.Repairs;
+import com.leorivdia.hundimiento.ship.Stale;
 import com.leorivdia.hundimiento.wreck.Debris;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import com.mojang.logging.LogUtils;
@@ -45,14 +48,17 @@ public final class Hundimiento {
         NeoForge.EVENT_BUS.addListener(Commands::tickPanel);
         NeoForge.EVENT_BUS.addListener(Buckets::onUse);
         NeoForge.EVENT_BUS.addListener(Repairs::onUse);
+        NeoForge.EVENT_BUS.addListener(Doors::onUse);
+        NeoForge.EVENT_BUS.addListener(Stale::onBreathe);
         NeoForge.EVENT_BUS.addListener(Blasts::onExplosion);
         SubLevelHeatMapManager.addSplitListener(ShipManager::onSplit);
         if (System.getProperty("hundimiento.prueba") != null) Prueba.start();
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("4");
+        PayloadRegistrar registrar = event.registrar("5");
         registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(StatePayload.TYPE, StatePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playBidirectional(DrawnPayload.TYPE, DrawnPayload.CODEC, new DirectionalPayloadHandler<>((payload, context) -> Drawn.receive(payload),
                 (payload, context) -> Splitting.drawn(context.player().getUUID(), payload.ticket())));

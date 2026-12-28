@@ -19,12 +19,16 @@ public final class FloodSim {
 
     /** Agua (m3) y aire (presion absoluta por volumen) de cada sala. */
     public final double[] water, air;
+    /** Aire que se queda atrapado contra el techo aunque el resto se escape por las rendijas. Presion absoluta por volumen. */
+    public final double[] reserve;
+    /** Aire ya respirado en cada sala, en metros cubicos a presion normal. */
+    public final double[] breathed;
     /** Altura del agua en el mundo, o un valor muy bajo si la sala esta seca. */
     public final double[] level;
     /** Presion del aire por encima de la atmosferica. */
     public final double[] gauge;
     public final boolean[] vented;
-    private final double[] surface, bottom, top, head, stiff, escape, escapeArea, groupVolume, groupAir;
+    private final double[] surface, bottom, top, head, stiff, escape, escapeArea, groupVolume, groupAir, groupReserve;
     private final int[] group, escapeTo;
     /** Lamina de agua que no llega a tapar un hueco horizontal grande: por el cae el agua a golpes y a la vez sube el aire. */
     private final double[] spill;
@@ -60,6 +64,8 @@ public final class FloodSim {
         this.n = layout.roomCount + 1;
         water = new double[n];
         air = new double[n];
+        reserve = new double[n];
+        breathed = new double[n];
         level = new double[n];
         gauge = new double[n];
         vented = new boolean[n];
@@ -72,6 +78,7 @@ public final class FloodSim {
         escapeArea = new double[n];
         groupVolume = new double[n];
         groupAir = new double[n];
+        groupReserve = new double[n];
         group = new int[n];
         escapeTo = new int[n];
         spill = new double[layout.openingCount];
@@ -119,6 +126,7 @@ public final class FloodSim {
         if (o.layout != layout) throw new IllegalArgumentException("la copia es de otro barco");
         System.arraycopy(o.water, 0, water, 0, n);
         System.arraycopy(o.air, 0, air, 0, n);
+        System.arraycopy(o.reserve, 0, reserve, 0, n);
         System.arraycopy(o.level, 0, level, 0, n);
         dischargeCoefficient = o.dischargeCoefficient;
         airLeakTime = o.airLeakTime;
@@ -307,10 +315,12 @@ public final class FloodSim {
         double[] vol = groupVolume, amount = groupAir;
         java.util.Arrays.fill(vol, 0);
         java.util.Arrays.fill(amount, 0);
+        java.util.Arrays.fill(groupReserve, 0);
         for (int r = 1; r < n; r++) {
             int g = root(r);
             vol[g] += airVolume(r);
             amount[g] += air[r];
+            groupReserve[g] += reserve[r];
         }
         double keep = airLeakTime > 0 ? Math.exp(-dt / airLeakTime) : 1;
         for (int r = 1; r < n; r++) {
@@ -320,11 +330,14 @@ public final class FloodSim {
                 vented[r] = true;
                 gauge[r] = 0;
                 air[r] = ATM * v;
+                breathed[r] = 0;
             } else if (v <= 1e-3 || vol[g] <= 1e-3) {
                 gauge[r] = 0;
                 air[r] = 0;
             } else {
-                double p = (amount[g] / vol[g] - ATM) * keep;
+                // Por las rendijas solo se va lo que no ha quedado atrapado contra el techo.
+                double rest = Math.max(ATM * vol[g], Math.min(amount[g], groupReserve[g]));
+                double p = (rest + (amount[g] - rest) * keep) / vol[g] - ATM;
                 gauge[r] = Math.max(p, -ATM * 0.9);
                 air[r] = (gauge[r] + ATM) * v;
             }
@@ -523,6 +536,11 @@ public final class FloodSim {
         return Math.max(formX, Math.max(formY, formZ));
     }
 
+    /** Freno a lo largo del casco comparado con el de los otros ejes: un casco alargado corta el agua de proa y se agarra de costado. */
+    public double along = 1;
+    /** Bloques mojados en el ultimo calculo y su centro, en ejes de la rejilla. */
+    public double wetBlocks, wetX, wetY, wetZ;
+
     /** Resistencia del agua sobre los bloques, en ejes del barco, y su momento respecto al centro de masas. */
     public double dragX, dragY, dragZ, dragTorqueX, dragTorqueY, dragTorqueZ;
 
@@ -532,8 +550,9 @@ public final class FloodSim {
      */
     public void addSolids(double weight, double drag, double vx, double vy, double vz, double wx, double wy, double wz,
                           double cx, double cy, double cz) {
-        dragX = dragY = dragZ = dragTorqueX = dragTorqueY = dragTorqueZ = wetSolids = 0;
+        dragX = dragY = dragZ = dragTorqueX = dragTorqueY = dragTorqueZ = wetSolids = wetBlocks = wetX = wetY = wetZ = 0;
         SolidBricks s = layout.solids;
+        double easyX = alongX ? along : 1, easyZ = alongX ? 1 : along;
         for (int b = 0; b < s.count; b++) {
             if (solidTop[b] <= DRY / 2) continue;
             double x = s.x[b], y = s.y[b], z = s.z[b];
@@ -555,16 +574,26 @@ public final class FloodSim {
             momentX += force * x;
             momentY += force * y;
             momentZ += force * z;
-            double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * (1 - fall) * s.blocks[b] * (f - dry);
+            double wet = s.blocks[b] * (f - dry);
+            wetBlocks += wet;
+            wetX += wet * x;
+            wetY += wet * y;
+            wetZ += wet * z;
+            double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * (1 - fall) * wet;
             double ax = vx + wy * rz - wz * ry, ay = vy + wz * rx - wx * rz, az = vz + wx * ry - wy * rx;
             double q = -fall * s.volume[b] * (f - dry) * Math.sqrt(ax * ax + ay * ay + az * az);
-            double fx = (k + q * formX) * ax, fy = (k + q * formY) * ay, fz = (k + q * formZ) * az;
+            double fx = (k * easyX + q * formX) * ax, fy = (k + q * formY) * ay, fz = (k * easyZ + q * formZ) * az;
             dragX += fx;
             dragY += fy;
             dragZ += fz;
             dragTorqueX += ry * fz - rz * fy;
             dragTorqueY += rz * fx - rx * fz;
             dragTorqueZ += rx * fy - ry * fx;
+        }
+        if (wetBlocks > 0) {
+            wetX /= wetBlocks;
+            wetY /= wetBlocks;
+            wetZ /= wetBlocks;
         }
     }
 
@@ -647,17 +676,36 @@ public final class FloodSim {
         for (int k = 0; k < t.a.length; k++) total[t.a[k]] += t.cells[k];
         java.util.Arrays.fill(water, 0);
         java.util.Arrays.fill(air, 0);
+        java.util.Arrays.fill(breathed, 0);
         for (int k = 0; k < t.a.length; k++) {
             int ra = t.a[k], rb = t.b[k];
             double part = t.cells[k] / total[ra];
             water[rb] += Math.min(old.water[ra], old.capacity(ra)) * part;
             air[rb] += old.air[ra] * part;
+            breathed[rb] += old.breathed[ra] * part;
             known[rb] += t.cells[k];
         }
         for (int r = 1; r < n; r++) {
             water[r] = Math.min(water[r], capacity(r));
             air[r] += ATM * Math.max(0, capacity(r) - known[r]);
         }
+    }
+
+    /** Volumen de aire de una sala, en metros cubicos. */
+    public double airIn(int room) {
+        return airVolume(room);
+    }
+
+    /** Parte del aire de una sala cerrada que todavia se puede respirar, de 0 a 1, contando con las que comparten aire con ella. */
+    public double freshAir(int room) {
+        if (vented[room]) return 1;
+        int g = root(room);
+        double amount = 0, used = 0;
+        for (int r = 1; r < n; r++) if (root(r) == g) {
+            amount += air[r];
+            used += breathed[r];
+        }
+        return amount <= 1e-6 ? 0 : Math.max(0, 1 - used * ATM / amount);
     }
 
     /** Carga de presion en un punto de una sala: metros de agua por encima mas la presion del aire. */

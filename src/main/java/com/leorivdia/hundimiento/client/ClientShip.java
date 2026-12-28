@@ -40,6 +40,7 @@ final class ClientShip {
     float soaked;
     final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap marks = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     final Vector3d up = new Vector3d(0, 1, 0);
+    final Lights lights = new Lights(this);
 
     // Recepcion por partes.
     int partVersion = -1;
@@ -113,6 +114,21 @@ final class ClientShip {
         return water < 0.02 ? -1e9 : water >= layout.roomCells[room] * 0.999 ? 1e9 : sim.level[room];
     }
 
+    /** Si el agua llega a un bloque, sea macizo o no: mira las celdas de alrededor. */
+    boolean soaked(ClientSubLevel body, net.minecraft.core.BlockPos pos, double part) {
+        double y = body.logicalPose().transformPosition(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)).y - 0.5 + part;
+        for (int k = -1; k < 6; k++) {
+            net.minecraft.core.BlockPos cell = k < 0 ? pos : pos.relative(net.minecraft.core.Direction.from3DDataValue(k));
+            int room = layout.roomAtBlock(cell.getX(), cell.getY(), cell.getZ());
+            if (room != 0) {
+                if (sim.water[room] > 0.05 && sim.level[room] > y) return true;
+            } else if (sea > y && (k >= 0 || body.getLevel().getBlockState(cell).getCollisionShape(body.getLevel(), cell).isEmpty()) && body.getLevel().getBlockState(cell).isAir()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void setWater(WaterPayload p) {
         if (p.version() != version) {
             // El agua puede llegar antes de terminar de preparar la forma nueva.
@@ -175,6 +191,7 @@ final class ClientShip {
     }
 
     void close() {
+        lights.close();
         if (mask != null) mask.close();
         mask = null;
     }

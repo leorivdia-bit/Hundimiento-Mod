@@ -165,6 +165,7 @@ public final class Prueba {
                 : box(i, j, k, 5, 5, 7, iron));
     }
 
+    private static boolean news;
     private static Perfil perfil;
     private static int waited;
     private static double usual;
@@ -177,7 +178,7 @@ public final class Prueba {
         ServerLevel level = server.overworld();
         tick++;
         if (tick < 40) return;
-        if (step == 0 && (GUION.equals("choques") || GUION.equals("estres"))) step = 50;
+        if (step == 0 && (GUION.equals("choques") || GUION.equals("estres") || GUION.equals("nuevas"))) step = 50;
         if (step == 0 && GUION.equals("grandes")) {
             Config.OLEAJE.set(0.0);
             step = 5;
@@ -185,8 +186,12 @@ public final class Prueba {
         if (step == 50) {
             Config.OLEAJE.set(0.0);
             Config.CHOQUES.set(true);
-            if (!PruebaChoques.run(server, level)) return;
-            if (GUION.equals("choques") || GUION.equals("estres")) {
+            if (!news && !GUION.equals("estres")) {
+                news = PruebaNovedades.run(server, level);
+                return;
+            }
+            if (!GUION.equals("nuevas") && !PruebaChoques.run(server, level)) return;
+            if (GUION.equals("choques") || GUION.equals("estres") || GUION.equals("nuevas")) {
                 finish(server, !failed);
                 return;
             }

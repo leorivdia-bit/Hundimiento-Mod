@@ -11,6 +11,7 @@ import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.core.SolidBricks;
 import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.StatePayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.net.WoundsPayload;
 import com.leorivdia.hundimiento.wreck.Toughness;
@@ -145,6 +146,7 @@ public final class Ship {
         family = data.hasUUID("familia") ? data.getUUID("familia") : mother != null ? mother : body.getUniqueId();
         piece = data.getBoolean("trozo") || mother != null;
         for (long b : data.getLongArray("roturas")) loadedBreaks.add(b);
+        for (long p : data.getLongArray("reventadas")) spent.add(p);
         if (data.contains("lastre")) {
             ListTag list = data.getList("lastre", Tag.TAG_DOUBLE);
             wanted = new double[]{list.getDouble(0), list.getDouble(1), list.getDouble(2)};
@@ -183,8 +185,13 @@ public final class Ship {
     }
 
     /** Si ya esta bajo el agua y pesa mas de lo que flota. */
-    boolean sunk() {
+    public boolean sunk() {
         return sunk;
+    }
+
+    /** Salas que han reventado por la presion. */
+    public int bursts() {
+        return pressure.bursts();
     }
 
     /** Resumen para las pruebas. */
@@ -227,6 +234,30 @@ public final class Ship {
         a.splitTime = b.splitTime = a.level.getGameTime();
         a.hooked = b.hooked = 0;
         a.joined = b.joined = a.body.logicalPose().position().distance(b.body.logicalPose().position());
+    }
+
+    /** Mientras las dos mitades siguen unidas por una bisagra de chapa; la lleva solo una de ellas. */
+    private Hinge hinge;
+
+    static void hinge(Ship a, Ship b, Hinge joint) {
+        a.hinge = joint;
+        a.hinged = b.hinged = true;
+    }
+
+    /** Se ha desgarrado lo ultimo que las unia. */
+    void unhinge(Ship other) {
+        hinge = null;
+        hinged = other.hinged = false;
+        if (alive() && other.alive()) twins(this, other);
+        hurt();
+        other.hurt();
+    }
+
+    private boolean hinged;
+
+    /** Si todavia sigue unido a la otra mitad. */
+    public boolean isHinged() {
+        return hinged;
     }
 
     private void unhook(Pose3dc pose, double mass, double dt) {
@@ -441,6 +472,7 @@ public final class Ship {
                 int i = grid.indexOfBlock(bx + x, by + y, bz + z);
                 BlockPos at = new BlockPos(bx + x, by + y, bz + z);
                 fittings.track(at, state);
+                power.track(level, at, state);
                 double volume = volumeOf(state, at);
                 solidVolume += volume;
                 beam(at, state, 1);
@@ -476,6 +508,7 @@ public final class Ship {
         if (before.getBlock() != after.getBlock()) heal(pos, before);
         beam(pos, before, -1);
         fittings.track(pos, after);
+        power.track(level, pos, after);
         byte mask = BlockPassage.of(after);
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0) {
@@ -588,11 +621,132 @@ public final class Ship {
         if (solids.count > 0) {
             next.setFallShape(WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length());
             next.alongX = solids.maxX - solids.minX >= solids.maxZ - solids.minZ;
+            hullLength = 1 + (next.alongX ? solids.maxX - solids.minX : solids.maxZ - solids.minZ);
+            hullBeam = 1 + (next.alongX ? solids.maxZ - solids.minZ : solids.maxX - solids.minX);
+            slender = Math.max(0, Math.min(1, hullLength / hullBeam - 1.2));
             next.stations = new double[((next.alongX ? layout.nx : layout.nz) + FloodSim.STATION - 1) / FloodSim.STATION];
         }
+        choosePockets();
         updatePose(body.logicalPose());
         updateSea(level.getGameTime(), true);
         sim.solveLevels();
+    }
+
+    // ---------------------------------------------------------------- aire atrapado
+
+    /**
+     * Cuando un barco se hunde, en algunos camarotes el aire se queda contra el techo: en 2013 un cocinero aguanto asi dos dias y medio
+     * a treinta metros de profundidad. Se eligen siempre los mismos, y entre todos nunca tanto aire como para que el pecio flote.
+     */
+    private void choosePockets() {
+        MassData mass = body.getMassTracker();
+        HullLayout l = sim.layout;
+        if (mass == null || mass.isInvalid() || l.roomCount == 0) return;
+        double spare = DimensionPhysicsData.getGravity(level).length() * mass.getMass() / WATER_WEIGHT - simVolume;
+        if (Config.CASCO_SE_EMPAPA.get()) spare = Math.max(spare, (Config.DENSIDAD_HUNDIDO.get() - 1) * simVolume);
+        double left = 0.5 * spare;
+        long seed = family.getLeastSignificantBits();
+        BlockPos center = body.getPlot().getCenterBlock();
+        List<long[]> order = new ArrayList<>();
+        for (int r = 1; r <= l.roomCount; r++) {
+            if (l.roomCells[r] < 14 || l.roomCells[r] > 700) continue;
+            int i = l.sample[r], layer = l.nx * l.nz, rest = i % layer;
+            long h = seed ^ (l.ox + rest % l.nx - center.getX()) * 0x9E3779B97F4A7C15L ^ (l.oy + i / layer - center.getY()) * 0xC2B2AE3D27D4EB4FL ^ (l.oz + rest / l.nx - center.getZ()) * 0x165667B19E3779F9L;
+            h = (h ^ h >>> 29) * 0xBF58476D1CE4E5B9L;
+            long luck = (h ^ h >>> 32) >>> 1 & 0xFFFFFF;
+            if (luck < 0.55 * 0xFFFFFF) order.add(new long[]{luck, r});
+        }
+        order.sort((a, b) -> Long.compare(a[0], b[0]));
+        Set<Integer> empty = new HashSet<>();
+        for (long p : spent) empty.add(roomAt(BlockPos.of(p).offset(center)));
+        for (long[] o : order) {
+            int r = (int) o[1];
+            if (empty.contains(r)) continue;
+            double want = Math.min(0.65 * l.roomCells[r], left);
+            if (want < 0.3 * l.roomCells[r]) continue;
+            sim.reserve[r] = FloodSim.ATM * want;
+            left -= want;
+        }
+    }
+
+    /** Una celda de cada sala cuya bolsa de aire ya ha reventado, respecto al centro de la parcela. */
+    private final LongArrayList spent = new LongArrayList();
+
+    /** La bolsa de aire de una sala se ha escapado. */
+    void spend(int room) {
+        HullLayout l = sim.layout;
+        int i = l.sample[room], layer = l.nx * l.nz, rest = i % layer;
+        spent.add(new BlockPos(l.ox + rest % l.nx, l.oy + i / layer, l.oz + rest / l.nx).subtract(body.getPlot().getCenterBlock()).asLong());
+        sim.reserve[room] = 0;
+        sim.air[room] = Math.min(sim.air[room], FloodSim.ATM * 0.05 * sim.airIn(room));
+    }
+
+    /** El aire llega arriba unos segundos despues: el mar hierve y salta. */
+    void gush(double x, double y, double z, float size) {
+        double top = seaOver(x, z);
+        if (top > y) gushes.add(new double[]{x, top, z, size, level.getGameTime() + 6 * (top - y)});
+    }
+
+    private final List<double[]> gushes = new ArrayList<>();
+
+    private void tickGushes(long now) {
+        for (var it = gushes.iterator(); it.hasNext(); ) {
+            double[] g = it.next();
+            if (now < g[4]) continue;
+            it.remove();
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH, g[0], g[1] + 0.2, g[2], (int) (150 * g[3]), 1.4 * g[3], 0.4, 1.4 * g[3], 0.5);
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD, g[0], g[1] + 0.5, g[2], (int) (14 * g[3]), g[3], 0.4, g[3], 0.06);
+            level.playSound(null, g[0], g[1], g[2], net.minecraft.sounds.SoundEvents.GENERIC_SPLASH, net.minecraft.sounds.SoundSource.BLOCKS, 1.5f * (float) g[3], 0.5f);
+        }
+    }
+
+    /** Metros cubicos a presion normal que gasta una persona por segundo. En la realidad son muchas horas; aqui, unos minutos. */
+    private static final double BREATH = 1 / 110.0;
+
+    /** Quien se queda encerrado en una bolsa de aire la va gastando: primero el aire se vicia, y al final ya no se puede respirar. */
+    private void breathe() {
+        if (sim.layout.roomCount == 0 || !anySea) return;
+        BoundingBox3dc box = body.boundingBox();
+        for (ServerPlayer player : level.players()) {
+            Vec3 eye = player.getEyePosition();
+            if (!player.isAlive() || player.isCreative() || player.isSpectator() || !box.contains(eye.x, eye.y, eye.z)) continue;
+            int room = roomAt(eye.x, eye.y, eye.z);
+            // Con aire alrededor de la cabeza, cerrado y mas abajo que el mar.
+            if (room == 0 || sim.vented[room] || sim.water[room] > 0.01 && sim.level[room] > eye.y || seaOver(eye.x, eye.z) < eye.y + 0.5) continue;
+            sim.breathed[room] += BREATH;
+            Stale.breathe(player, sim.freshAir(room));
+        }
+    }
+
+    /** Altura del mar en un punto; muy baja si no hay. */
+    private double seaOver(double x, double z) {
+        BoundingBox3dc box = body.boundingBox();
+        return sea.at(level, x, z, box.minY(), box.maxY(), level.getGameTime()).height;
+    }
+
+    /** Si el agua llega a un bloque, sea macizo o no, ya venga de una sala o del mar. part es la altura dentro del bloque. */
+    public boolean soaked(BlockPos pos, double part) {
+        if (sim == null) return false;
+        Vector3d p = body.logicalPose().transformPosition(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+        double y = p.y - 0.5 + part;
+        for (int k = -1; k < 6; k++) {
+            BlockPos cell = k < 0 ? pos : pos.relative(Direction.from3DDataValue(k));
+            int room = roomAt(cell);
+            if (room != 0) {
+                if (sim.water[room] > 0.05 && sim.level[room] > y) return true;
+            } else if (anySea && !isWall(cell) && seaOver(p.x, p.z) > y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private final Power power = new Power();
+    private byte sentPower;
+
+    /** Si las luces del barco funcionan, parpadean o ya se han apagado. */
+    public byte powerState() {
+        return power.state();
     }
 
     // ---------------------------------------------------------------- simulacion
@@ -617,9 +771,12 @@ public final class Ship {
             if (splitting.tick()) splitting = null;
         } else {
             backbone.tick();
+            if (hinge != null) hinge.tick();
             if (tickWreck(now)) return;
         }
         for (int k = 0; k < 3; k++) if (wanted != null) ballast[k] += (wanted[k] - ballast[k]) * 0.04;
+        if (now % 20 == 7) breathe();
+        if (!gushes.isEmpty()) tickGushes(now);
         if (asleep && now % 40 != 0) {
             if (now % 5 == 0) sync();
             return;
@@ -656,6 +813,7 @@ public final class Ship {
             sync();
         }
         if (now % 10 == 0 && (anySea || sim.totalWater() > 0)) fittings.tick(level, this);
+        if (now % 10 == 5) power.tick(level, this);
         if (!locked && anySea && splitting == null) {
             if (now % 5 == 0) backbone.check(null, null, 0.25);
             if (now % 10 == 5) pressure.tick(level, this);
@@ -844,6 +1002,7 @@ public final class Ship {
         pose.orientation().transformInverse(angular.set(spin));
         sim.setMotion(linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
         sim.fall = fall;
+        cutWater(mass);
         if (solids) sim.addSolids(WATER_WEIGHT, SOLID_DRAG, linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
         if (sim.lift == 0 && sim.displaced == 0) return false;
 
@@ -867,6 +1026,7 @@ public final class Ship {
         torque.set((sim.momentX - sim.lift * cx) * hold - keel * ballast[0], (sim.momentY - sim.lift * cy) * hold - keel * ballast[1] + low, (sim.momentZ - sim.lift * cz) * hold - keel * ballast[2])
                 .cross(up).mul(dt);
         if (solids && fall > 0.05) planing(dt);
+        if (solids) keel(mass, weight, cx, cy, cz, dt);
         if (mud > 0 || landing != null) {
             // El barro agarra: el casco se hunde despacio en el hueco que ha abierto.
             double grip = Math.min(0.5, 3.5 * dt);
@@ -895,6 +1055,45 @@ public final class Ship {
             torque.fma(-kr, tmp);
         }
         return impulse.isFinite() && torque.isFinite();
+    }
+
+    // ---------------------------------------------------------------- navegar
+
+    /** Eslora y manga del casco, y cuanto tiene de barco alargado, de 0 a 1: una balsa cuadrada no tiene proa ni quilla. */
+    private double hullLength = 1, hullBeam = 1, slender;
+
+    /**
+     * De proa el casco corta el agua: parado el motor sigue avanzando un buen trecho por su inercia. Al acercarse a la velocidad que
+     * le corresponde por su eslora levanta una ola que ya no puede adelantar y cada vez cuesta mas correr. Nunca frena mas que Sable.
+     */
+    private void cutWater(double mass) {
+        if (slender <= 0 || sim.wetBlocks <= 0 || !Config.NAVEGACION.get()) {
+            sim.along = 1;
+            return;
+        }
+        double speed = Math.abs(sim.alongX ? linear.x : linear.z), wave = Math.pow(speed / Math.sqrt(9.81 * hullLength) / 0.32, 6);
+        double coast = Math.max(5, Math.min(40, 4 + 0.12 * hullLength));
+        sim.along = 1 - slender * (1 - Math.min(1, mass / coast * (1 + wave) / (SOLID_DRAG * sim.wetBlocks)));
+    }
+
+    /**
+     * La quilla: el agua que corre a lo largo del casco no le deja resbalar de costado, asi que al girar va por donde apunta la proa.
+     * Como empuja por debajo del centro de masas, el barco se tumba un poco hacia fuera de la curva, igual que los de verdad.
+     */
+    private void keel(double mass, double weight, double cx, double cy, double cz, double dt) {
+        if (slender <= 0 || sim.wetBlocks <= 0 || !Config.NAVEGACION.get()) return;
+        Vector3d bow = sim.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1);
+        bow.fma(-bow.dot(up), up);
+        if (bow.lengthSquared() < 0.1) return;
+        bow.normalize();
+        Vector3d side = up.cross(bow, new Vector3d());
+        double slip = linear.dot(side), ahead = Math.abs(linear.dot(bow));
+        double grip = slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * ahead / (0.08 * hullLength);
+        double push = -Math.min(0.25, grip * dt) * slip * mass;
+        if (!(Math.abs(push) > 1e-9)) return;
+        impulse.fma(push, side);
+        double arm = (sim.wetX - cx) * up.x + (sim.wetY - cy) * up.y + (sim.wetZ - cz) * up.z, most = 0.02 * hullBeam * weight * dt;
+        torque.fma(Math.max(-most, Math.min(most, arm * push)), up.cross(side, new Vector3d()));
     }
 
     /**
@@ -975,6 +1174,11 @@ public final class Ship {
 
     public double speed() {
         return pre.length();
+    }
+
+    /** Parte del casco que asoma fuera del agua, de 0 a 1. */
+    public double exposed() {
+        return simVolume <= 0 ? 0 : 1 - sim.wetSolids / simVolume;
     }
 
     double upAlong(boolean alongX) {
@@ -1278,6 +1482,11 @@ public final class Ship {
 
     interface Side {
         boolean moves(int x, int y, int z);
+
+        /** Si cerca de ese bloque puede haber otros que van con la otra mitad. */
+        default boolean mixed(int x, int y, int z) {
+            return true;
+        }
     }
 
     /**
@@ -1300,6 +1509,7 @@ public final class Ship {
                 gone[r]++;
                 if (sample[r] < 0) sample[r] = i;
             }
+            if (!side.mixed(bx, by, bz)) continue;
             for (int[] d : around) {
                 if (side.moves(bx + d[0], by + d[1], bz + d[2]) == moves) continue;
                 if (moves) {
@@ -1398,15 +1608,18 @@ public final class Ship {
     }
 
     /** Empieza a pasar unos bloques a un cuerpo nuevo. El primero de la lista queda en el centro de su parcela. */
-    void separate(List<BlockPos> moved, Side side) {
+    void separate(List<BlockPos> moved, Side side, Hinge.Plan plan) {
         if (splitting != null || sim == null) return;
         held = null;
         studying = false;
-        splitting = new Splitting(this, moved, side);
+        splitting = new Splitting(this, moved, side, plan);
     }
 
     /** El cuerpo ha desaparecido: si se estaba separando, la otra mitad queda libre. */
     void abandon() {
+        if (hinge != null) hinge.release();
+        hinge = null;
+        power.forget(level);
         if (splitting != null) splitting.finish();
         if (landing != null) landing.stop();
         splitting = null;
@@ -1601,7 +1814,13 @@ public final class Ship {
                 byte[] piece = Arrays.copyOfRange(packed, i * LayoutPayload.MAX_PART, Math.min(packed.length, (i + 1) * LayoutPayload.MAX_PART));
                 PacketDistributor.sendToPlayer(player, new LayoutPayload(body.getUniqueId(), version, i, parts, piece));
             }
+            PacketDistributor.sendToPlayer(player, new StatePayload(body.getUniqueId(), power.state()));
             sent.put(player.getUUID(), version);
+        }
+        if (sentPower != power.state()) {
+            sentPower = power.state();
+            StatePayload state = new StatePayload(body.getUniqueId(), sentPower);
+            for (ServerPlayer player : current) PacketDistributor.sendToPlayer(player, state);
         }
         int rooms = sim.layout.roomCount;
         float[] water = new float[rooms + 1];
@@ -1666,9 +1885,11 @@ public final class Ship {
             CompoundTag room = new CompoundTag();
             room.putLong("celda", new BlockPos(l.ox + rest % l.nx, l.oy + i / layer, l.oz + rest / l.nx).subtract(center).asLong());
             room.putDouble("agua", Math.min(sim.water[r], sim.capacity(r)));
+            if (!sim.vented[r] && sim.gauge[r] > 0.2) room.putDouble("aire", sim.air[r]);
             rooms.add(room);
         }
         data.put("salas", rooms);
+        if (!spent.isEmpty()) data.putLongArray("reventadas", spent.toLongArray());
         putWounds(data, center, null);
         data.putUUID("familia", family);
         data.putBoolean("trozo", piece);
@@ -1707,7 +1928,9 @@ public final class Ship {
         for (int k = 0; k < rooms.size(); k++) {
             BlockPos pos = BlockPos.of(rooms.getCompound(k).getLong("celda")).offset(center);
             int room = target.layout.roomAtBlock(pos.getX(), pos.getY(), pos.getZ());
-            if (room != 0) target.setWater(room, rooms.getCompound(k).getDouble("agua"));
+            if (room == 0) continue;
+            target.setWater(room, rooms.getCompound(k).getDouble("agua"));
+            if (rooms.getCompound(k).contains("aire")) target.air[room] = rooms.getCompound(k).getDouble("aire");
         }
     }
 }

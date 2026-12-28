@@ -5,18 +5,24 @@ import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.Crumple;
 import com.leorivdia.hundimiento.core.Furrow;
 import com.leorivdia.hundimiento.core.HullGrid;
+import com.leorivdia.hundimiento.core.Loose;
+import com.leorivdia.hundimiento.wreck.Debris;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.Fluids;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
@@ -30,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Un casco que toca fondo. Se clava en el terreno segun la energia que trae: el fondo se abre en un surco y se amontona alrededor,
@@ -53,8 +60,22 @@ final class Landing {
     private final Map<Long, Integer> dug = new HashMap<>();
     private final ArrayDeque<BlockState> spoil = new ArrayDeque<>();
     private final double slideX, slideZ, power;
-    private @Nullable List<Heap> heaps;
+    private final List<Heap> heaps = new ArrayList<>();
     private int group, hole, heap, age, cracked, moved;
+
+    /** Al final se amontona la tierra: antes hay que ver donde apoya el casco y medir el terreno de alrededor. */
+    private enum Stage {
+        CRUSH, SURVEY, SLOPE, PILE, TIDY, DONE
+    }
+
+    private Stage stage = Stage.CRUSH;
+    private final Map<Long, Double> contact = new HashMap<>();
+    private final Map<Long, Double> terrain = new HashMap<>();
+    private final ArrayDeque<Long> survey = new ArrayDeque<>();
+    private @Nullable CompletableFuture<Map<Long, Integer>> rim;
+    private @Nullable CompletableFuture<List<Loose.Drop>> loose;
+    private @Nullable ArrayDeque<PlotChunkHolder> unchecked;
+    private int budget, base;
 
     private Landing(Ship ship, Crumple crumple, HullGrid g, Vector3dc slide, double power) {
         this.ship = ship;
@@ -232,23 +253,133 @@ final class Landing {
         long end = System.nanoTime() + 4_000_000;
         int most = Math.max(30, holes.size() / 30);
         for (int k = 0; k < most && hole < holes.size() && System.nanoTime() < end; k++) dig(holes.get(hole++));
-        // La tierra se amontona contra el casco cuando este ya se ha asentado en su hueco.
-        if (heaps == null && hole == holes.size() && group >= crumple.groups() && age > 20 && (ship.motion().length() < 0.25 || age > 260)) {
-            heaps = new ArrayList<>();
-            settled();
-        }
-        if (heaps != null) {
-            int some = Math.max(20, heaps.size() / 25);
-            for (int k = 0; k < some && heap < heaps.size() && System.nanoTime() < end; k++) pile(heaps.get(heap++));
-        }
+        advance(end);
         if (age < 70) dust();
-        boolean done = group >= crumple.groups() && heaps != null && heap >= heaps.size();
-        if (done && age > 40 || age > 1500) {
+        if (stage == Stage.DONE && age > 40 || age > 1500) {
             stop();
-            Hundimiento.LOG.info("El casco {} queda posado: {} bloques recolocados, {} agrietados, {} de terreno", ship.body.getUniqueId(), moved, cracked, heaps == null ? 0 : heaps.size());
+            Hundimiento.LOG.info("El casco {} queda posado: {} bloques recolocados, {} agrietados, {} de terreno", ship.body.getUniqueId(), moved, cracked, heaps.size());
             return true;
         }
         return false;
+    }
+
+    private void advance(long end) {
+        switch (stage) {
+            // La tierra se amontona contra el casco cuando este ya se ha asentado en su hueco.
+            case CRUSH -> {
+                if (hole < holes.size() || group < crumple.groups() || age <= 20 || ship.motion().length() >= 0.25 && age <= 260) return;
+                settled();
+                stage = Stage.SURVEY;
+            }
+            case SURVEY -> {
+                while (!survey.isEmpty() && System.nanoTime() < end) {
+                    long key = survey.poll();
+                    int top = ground(level, Furrow.x(key), Furrow.z(key), base + 9, base - 14);
+                    terrain.put(key, top == Integer.MIN_VALUE ? Double.NaN : top);
+                }
+                if (!survey.isEmpty()) return;
+                double peak = Math.min(4, 0.8 + 0.5 * holes.stream().mapToInt(Hole::depth).max().orElse(0));
+                int volume = Math.max(0, budget), seed = level.random.nextInt(1024);
+                rim = CompletableFuture.supplyAsync(() -> Furrow.rim(contact, (x, z) -> terrain.getOrDefault(Furrow.key(x, z), Double.NaN), volume, peak, slideX, slideZ, seed), ShipManager.WORKERS);
+                stage = Stage.SLOPE;
+            }
+            case SLOPE -> {
+                if (!rim.isDone()) return;
+                rim.join().forEach((key, h) -> heaps.add(new Heap(Furrow.x(key), Furrow.z(key), base + 9, h)));
+                java.util.Collections.shuffle(heaps, new java.util.Random(age));
+                stage = Stage.PILE;
+            }
+            case PILE -> {
+                int some = Math.max(20, heaps.size() / 25);
+                for (int k = 0; k < some && heap < heaps.size() && System.nanoTime() < end; k++) pile(heaps.get(heap++));
+                if (heap >= heaps.size()) stage = Stage.TIDY;
+            }
+            case TIDY -> {
+                if (tidy(end)) stage = Stage.DONE;
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Nada se queda en el aire: lo que se ha soltado al arrugarse el casco cae sobre lo que tenga debajo, y las antorchas sin pared se desprenden. */
+    private boolean tidy(long end) {
+        if (loose == null) {
+            HullGrid copy = ship.grid().copy();
+            Vector3d up = ship.body.logicalPose().orientation().transformInverse(new Vector3d(0, 1, 0));
+            double ax = Math.abs(up.x), ay = Math.abs(up.y), az = Math.abs(up.z);
+            int axis = ay >= ax && ay >= az ? 1 : ax >= az ? 0 : 2, sense = (axis == 0 ? up.x : axis == 1 ? up.y : up.z) >= 0 ? 1 : -1;
+            loose = CompletableFuture.supplyAsync(() -> Loose.find(copy, axis, sense), ShipManager.WORKERS).thenApply(all -> {
+                corner = new BlockPos(copy.ox, copy.oy, copy.oz);
+                row = copy.nx;
+                floor = copy.nx * copy.nz;
+                fall = new BlockPos(axis == 0 ? -sense : 0, axis == 1 ? -sense : 0, axis == 2 ? -sense : 0);
+                return all;
+            });
+            return false;
+        }
+        if (!loose.isDone()) return false;
+        if (unchecked == null) {
+            unchecked = new ArrayDeque<>();
+            for (PlotChunkHolder holder : ship.body.getPlot().getLoadedChunks()) unchecked.add(holder);
+            List<Loose.Drop> all = loose.join();
+            if (!all.isEmpty()) Splitting.bulk(level, ship.body, () -> {
+                ship.moving = true;
+                try {
+                    for (Loose.Drop drop : all) let(drop);
+                } finally {
+                    ship.moving = false;
+                }
+            });
+            return false;
+        }
+        while (!unchecked.isEmpty() && System.nanoTime() < end) unsupported(unchecked.poll());
+        return unchecked.isEmpty();
+    }
+
+    private volatile BlockPos corner = BlockPos.ZERO, fall = BlockPos.ZERO;
+    private volatile int row, floor;
+
+    /** Deja caer un trozo suelto entero, sin deshacerlo. */
+    private void let(Loose.Drop drop) {
+        List<Debris.Piece> pieces = new ArrayList<>();
+        for (int i : drop.cells()) {
+            BlockPos from = corner.offset(i % floor % row, i / floor, i % floor / row);
+            BlockState state = level.getBlockState(from);
+            if (!state.isAir() && Toughness.energy(state) < Toughness.UNBREAKABLE) pieces.add(new Debris.Piece(from, state, Breaker.lift(level, from)));
+        }
+        Pose3dc pose = ship.body.logicalPose();
+        for (Debris.Piece p : pieces) {
+            BlockPos to = p.offset().offset(fall.multiply(Math.max(0, drop.steps())));
+            BlockState there = level.getBlockState(to);
+            if (drop.steps() >= 0 && (there.isAir() || there.canBeReplaced() || there.getCollisionShape(level, to).isEmpty())) {
+                if (!there.isAir()) level.destroyBlock(to, true);
+                level.setBlock(to, p.state(), Breaker.QUIET);
+                if (p.data() != null) restore(to, p.data());
+                moved++;
+                continue;
+            }
+            Vector3d at = pose.transformPosition(new Vector3d(p.offset().getX() + 0.5, p.offset().getY() + 0.5, p.offset().getZ() + 0.5));
+            if (!Rubble.put(level, BlockPos.containing(at.x, at.y, at.z), new Debris.Piece(BlockPos.ZERO, p.state(), p.data()), level.random)) {
+                ItemStack item = new ItemStack(p.state().getBlock());
+                if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(at.x, at.y, at.z), item);
+            }
+        }
+    }
+
+    /** Antorchas, faroles, railes y puertas que se han quedado sin la pared o el suelo que los sujetaba. */
+    private void unsupported(PlotChunkHolder holder) {
+        LevelChunk chunk = holder.getChunk();
+        LevelChunkSection[] sections = chunk.getSections();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < sections.length; i++) {
+            if (sections[i] == null || sections[i].hasOnlyAir()) continue;
+            int x0 = chunk.getPos().getMinBlockX(), y0 = chunk.getSectionYFromSectionIndex(i) << 4, z0 = chunk.getPos().getMinBlockZ();
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                BlockState state = sections[i].getBlockState(x, y, z);
+                if (!state.isAir() && !state.canSurvive(level, at.set(x0 + x, y0 + y, z0 + z))) level.destroyBlock(at.immutable(), true);
+            }
+        }
     }
 
     void stop() {
@@ -320,7 +451,7 @@ final class Landing {
         return state;
     }
 
-    /** Mira donde ha quedado el casco y prepara el reborde: rellena lo que asoma por debajo y amontona el resto alrededor. */
+    /** Mira donde ha quedado el casco: rellena lo que asoma por debajo y apunta donde apoya, para amontonar el resto alrededor. */
     private void settled() {
         HullGrid g = ship.grid();
         Pose3dc pose = ship.body.logicalPose();
@@ -337,25 +468,31 @@ final class Landing {
             lowest = Math.min(lowest, p.y);
             bottoms.merge(Furrow.key((int) Math.floor(p.x), (int) Math.floor(p.z)), p.y, Math::min);
         }
-        Set<Long> hull = new HashSet<>();
-        int budget = (int) (spoil.size() * 1.25), base = (int) Math.floor(lowest);
+        budget = (int) (spoil.size() * 1.5);
+        base = (int) Math.floor(lowest);
         for (Map.Entry<Long, Double> e : bottoms.entrySet()) {
             if (e.getValue() > lowest + 9) continue;
             int x = Furrow.x(e.getKey()), z = Furrow.z(e.getKey()), y = (int) Math.floor(e.getValue()), top = ground(level, x, z, y + 1, y - 8);
             if (top == Integer.MIN_VALUE) continue;
             double clear = e.getValue() - top;
-            if (clear > 5) continue;
-            hull.add(e.getKey());
+            if (clear > 3.5) continue;
+            contact.put(e.getKey(), Math.max(top, e.getValue()));
             // El barro rellena lo que queda hueco bajo la curva del casco.
             int under = (int) Math.floor(Math.min(3, clear) + 0.2);
-            if (under > 0 && clear < 4) {
-                heaps.add(new Heap(x, z, y + 1, under));
-                budget -= under;
-            }
+            if (under > 0) heaps.add(new Heap(x, z, y + 1, under));
         }
-        double peak = Math.min(5, 1.5 + 0.6 * holes.stream().mapToInt(Hole::depth).max().orElse(0));
-        Furrow.rim(hull, budget, peak, slideX, slideZ, level.random.nextInt(1024)).forEach((key, h) -> heaps.add(new Heap(Furrow.x(key), Furrow.z(key), base + 9, h)));
-        java.util.Collections.shuffle(heaps, new java.util.Random(age));
+        // Columnas de alrededor cuya altura hace falta conocer.
+        Set<Long> seen = new HashSet<>(contact.keySet());
+        List<Long> ring = new ArrayList<>(seen);
+        for (int d = 0; d < 16; d++) {
+            List<Long> next = new ArrayList<>();
+            for (long k : ring) for (int s = 0; s < 4; s++) {
+                long side = Furrow.key(Furrow.x(k) + (s == 0 ? 1 : s == 1 ? -1 : 0), Furrow.z(k) + (s == 2 ? 1 : s == 3 ? -1 : 0));
+                if (seen.add(side)) next.add(side);
+            }
+            survey.addAll(next);
+            ring = next;
+        }
     }
 
     private BlockState last = Blocks.SAND.defaultBlockState();

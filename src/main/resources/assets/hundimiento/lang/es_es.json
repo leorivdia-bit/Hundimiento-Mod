@@ -1,5 +1,9 @@
 {
   "subtitles.hundimiento.agua_entrando": "Entra agua",
   "subtitles.hundimiento.casco_cruje": "El casco cruje",
-  "subtitles.hundimiento.burbujas": "Escapa aire"
+  "subtitles.hundimiento.burbujas": "Escapa aire",
+  "hundimiento.aire.1": "El aire empieza a estar viciado",
+  "hundimiento.aire.2": "Cuesta respirar: queda muy poco aire",
+  "hundimiento.aire.3": "Ya no queda aire",
+  "hundimiento.puerta_bloqueada": "No se mueve: el agua la empuja con %s"
 }

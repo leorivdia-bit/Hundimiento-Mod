@@ -5,20 +5,27 @@
   "minVersion": "0.8",
   "plugin": "com.leorivdia.hundimiento.mixin.Plugin",
   "mixins": [
+    "AbstractFurnaceBlockEntityMixin",
     "ActiveSableCompanionMixin",
     "ChunkHolderMixin",
     "EntityMixin",
     "LevelChunkMixin",
     "PlotChunkHolderMixin",
     "RapierPhysicsPipelineMixin",
+    "ServerSubLevelMixin",
     "SubLevelContainerMixin",
     "SubLevelHeatMapManagerMixin",
     "SubLevelTrackingSystemMixin",
     "VoxelColliderBakeryMixin",
     "WaterOcclusionContainerMixin",
-    "create.OpenEndedPipeMixin"
+    "create.BlazeBurnerBlockEntityMixin",
+    "create.BoilerHeatersMixin",
+    "create.CreativeMotorBlockEntityMixin",
+    "create.OpenEndedPipeMixin",
+    "simulated.PortableEngineBlockEntityMixin"
   ],
   "client": [
+    "BlockLightEngineMixin",
     "CameraMixin",
     "WaterOcclusionRendererMixin",
     "sodium.ShaderChunkRendererMixin",

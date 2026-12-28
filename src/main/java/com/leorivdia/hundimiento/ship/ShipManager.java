@@ -22,6 +22,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -181,6 +182,8 @@ public final class ShipManager {
         Splitting.clear();
         CRUMBS.clear();
         SUNK.clear();
+        Power.clear();
+        Stale.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
@@ -262,8 +265,6 @@ public final class ShipManager {
 
     static void noteSplit(ServerSubLevel from, ServerSubLevel piece) {
         SPLITS.put(piece, from);
-        Ship one = get((ServerLevel) from.getLevel(), from), two = get((ServerLevel) piece.getLevel(), piece);
-        if (one != null && two != null) Ship.twins(one, two);
     }
 
     /** Barco con una sala en ese punto del mundo. */
@@ -290,6 +291,24 @@ public final class ShipManager {
                 if (!Double.isNaN(ship.surfaceAt(x, y, z))) return ship.currentAt(x, y, z);
             }
             return Vec3.ZERO;
+        }
+
+        @Override
+        public double headAt(Level level, BlockPos cell, double x, double y, double z) {
+            Ship ship = level instanceof ServerLevel server ? at(server, cell) : null;
+            return ship == null || ship.sim() == null ? Double.NaN : ship.headAt(cell, x, y, z);
+        }
+
+        @Override
+        public @Nullable Vector3d worldOf(Level level, BlockPos cell, double x, double y, double z) {
+            Ship ship = level instanceof ServerLevel server ? at(server, cell) : null;
+            return ship == null || ship.sim() == null ? null : ship.body.logicalPose().transformPosition(new Vector3d(x, y, z));
+        }
+
+        @Override
+        public boolean soaked(Level level, BlockPos block) {
+            Ship ship = level instanceof ServerLevel server ? at(server, block) : null;
+            return ship != null && ship.soaked(block, 0.3);
         }
     };
 }

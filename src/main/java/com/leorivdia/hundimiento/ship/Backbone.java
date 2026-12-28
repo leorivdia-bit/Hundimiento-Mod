@@ -34,7 +34,6 @@ public final class Backbone {
     /** Trozos que ha soltado esta rotura: en un barco enorme no hace falta que salgan cientos. */
     private int pieces;
     private static final int MAX_PIECES = 16;
-    private long seed;
     private int nextGroan;
     private final Girder.Load load = new Girder.Load();
 
@@ -116,30 +115,48 @@ public final class Backbone {
         ship.hurt();
         front = 0;
         pieces = 0;
-        seed = ship.level().random.nextLong();
+        crack = new Crack(alongX, this.slice, ship.level().random.nextLong(), l.oy, l.ny, alongX ? l.oz : l.ox, alongX ? l.nz : l.nx);
         double length = alongX ? s.maxX - s.minX : s.maxZ - s.minZ;
         pace = (high - low + 1) / (20 * Math.max(1, Math.min(4, length / 60)));
         Hundimiento.LOG.info("El casco {} se parte por la rebanada {} (esfuerzo {})", ship.body.getUniqueId(), this.slice, ratio);
     }
 
-    /** Desvio de la grieta en cada punto de la seccion: rompe en zigzag, no a cuchillo. */
-    private int jag(int y, int across) {
-        return jag(seed, y, across);
+    /** Por donde va la grieta en cada punto de la seccion: rompe en zigzag, no a cuchillo. Se calcula una vez para todo el barco. */
+    private static final class Crack {
+        /** Lo mas que se desvia de la rebanada. */
+        static final int WIDTH = 5;
+        final boolean alongX;
+        final int slice, y0, c0, ny, nc;
+        final byte[] jag;
+
+        Crack(boolean alongX, int slice, long seed, int y0, int ny, int c0, int nc) {
+            this.alongX = alongX;
+            this.slice = slice;
+            this.y0 = y0;
+            this.ny = ny;
+            this.c0 = c0;
+            this.nc = nc;
+            jag = new byte[ny * nc];
+            for (int i = 0; i < ny; i++) for (int k = 0; k < nc; k++) {
+                int y = y0 + i, across = c0 + k;
+                jag[i * nc + k] = (byte) Math.round(Math.sin(y * 0.9 + (seed & 63)) * 1.3 + Math.sin(across * 0.7 + (seed >> 6 & 63)) * 1.5 + Math.sin((y + across) * 0.37 + (seed >> 12 & 63)) * 1.6);
+            }
+        }
+
+        int at(int y, int across) {
+            int i = Math.max(0, Math.min(ny - 1, y - y0)), k = Math.max(0, Math.min(nc - 1, across - c0));
+            return slice + jag[i * nc + k];
+        }
+
+        /** Lado de un bloque respecto a la grieta: true si queda mas alla. */
+        boolean beyond(int x, int y, int z) {
+            int along = alongX ? x : z;
+            if (Math.abs(along - slice) > WIDTH) return along > slice;
+            return along > at(y, alongX ? z : x);
+        }
     }
 
-    private static int jag(long seed, int y, int across) {
-        double a = Math.sin(y * 0.9 + (seed & 63)) * 1.3 + Math.sin(across * 0.7 + (seed >> 6 & 63)) * 1.5 + Math.sin((y + across) * 0.37 + (seed >> 12 & 63)) * 1.6;
-        return (int) Math.round(a);
-    }
-
-    /** Lado de un bloque respecto a la grieta: true si queda mas alla. */
-    private boolean beyond(int x, int y, int z) {
-        return beyond(alongX, slice, seed, x, y, z);
-    }
-
-    private static boolean beyond(boolean alongX, int slice, long seed, int x, int y, int z) {
-        return alongX ? x > slice + jag(seed, y, z) : z > slice + jag(seed, y, x);
-    }
+    private Crack crack;
 
     void tick() {
         if (!cut) return;
@@ -162,7 +179,7 @@ public final class Backbone {
         int loose = 0;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         for (int y = y0; y <= y1; y++) for (int c = c0; c < c1; c++) {
-            int a = slice + jag(y, c);
+            int a = crack.at(y, c);
             at.set(alongX ? a : c, y, alongX ? c : a);
             BlockState state = level.getBlockState(at);
             if (state.isAir()) continue;
@@ -201,7 +218,7 @@ public final class Backbone {
                 int bx = chunk.getPos().getMinBlockX(), by = chunk.getSectionYFromSectionIndex(i) << 4, bz = chunk.getPos().getMinBlockZ();
                 for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     if (sections[i].getBlockState(x, y, z).isAir()) continue;
-                    boolean beyond = beyond(bx + x, by + y, bz + z);
+                    boolean beyond = crack.beyond(bx + x, by + y, bz + z);
                     int k = Math.max(0, Math.min(n + 63, (alongX ? bx + x : bz + z) - from + 32));
                     (beyond ? far : near).get(k).add(new BlockPos(bx + x, by + y, bz + z));
                     if (beyond) farCount++;
@@ -214,10 +231,22 @@ public final class Backbone {
         // Se empieza por el extremo: lo que falta por mover sigue siempre unido al resto por la zona de la grieta.
         List<BlockPos> moved = new ArrayList<>(Math.min(farCount, nearCount));
         for (int i = 0; i < n + 64; i++) moved.addAll(moveFar ? far.get(n + 63 - i) : near.get(i));
-        int cutSlice = slice;
-        long cutSeed = seed;
-        boolean cutAlongX = alongX;
-        ship.brokeAt(cutAlongX, cutSlice);
-        ship.separate(moved, (x, y, z) -> beyond(cutAlongX, cutSlice, cutSeed, x, y, z) == moveFar);
+        Crack cut = crack;
+        SolidBricks s = l.solids;
+        ship.brokeAt(cut.alongX, cut.slice);
+        // La bisagra queda en lo ultimo que aguanta: el fondo si la grieta bajo desde cubierta, y al reves.
+        Hinge.Plan hinge = new Hinge.Plan(cut.alongX, fromTop, cut.slice + 0.5, fromTop ? low + 0.5 : high + 0.5,
+                (cut.alongX ? l.oz + (s.minZ + s.maxZ + 1) / 2.0 : l.ox + (s.minX + s.maxX + 1) / 2.0), cut.alongX ? s.maxX - s.minX + 1 : s.maxZ - s.minZ + 1, moveFar);
+        ship.separate(moved, new Ship.Side() {
+            @Override
+            public boolean moves(int x, int y, int z) {
+                return cut.beyond(x, y, z) == moveFar;
+            }
+
+            @Override
+            public boolean mixed(int x, int y, int z) {
+                return Math.abs((cut.alongX ? x : z) - cut.slice) <= Crack.WIDTH + 1;
+            }
+        }, hinge);
     }
 }

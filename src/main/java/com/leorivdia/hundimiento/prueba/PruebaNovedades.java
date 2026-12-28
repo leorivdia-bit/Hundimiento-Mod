@@ -1,0 +1,172 @@
+package com.leorivdia.hundimiento.prueba;
+
+import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.core.FloodSim;
+import com.leorivdia.hundimiento.prueba.Prueba.Hull;
+import com.leorivdia.hundimiento.ship.Doors;
+import com.leorivdia.hundimiento.ship.Power;
+import com.leorivdia.hundimiento.ship.Ship;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import org.joml.Vector3d;
+
+import static com.leorivdia.hundimiento.prueba.Prueba.FLOOR;
+import static com.leorivdia.hundimiento.prueba.Prueba.WATER_TOP;
+import static com.leorivdia.hundimiento.prueba.Prueba.box;
+import static com.leorivdia.hundimiento.prueba.Prueba.build;
+import static com.leorivdia.hundimiento.prueba.Prueba.check;
+import static com.leorivdia.hundimiento.prueba.Prueba.log;
+import static com.leorivdia.hundimiento.prueba.Prueba.num;
+import static com.leorivdia.hundimiento.prueba.Prueba.pool;
+
+/** Navegar, quedarse sin energia, puertas con agua detras, bolsas de aire y salas que revientan. */
+final class PruebaNovedades {
+    private static final int TOP = 40;
+    private static int tick;
+    private static Hull runner, lab, wreck, bell;
+    private static double before, heel;
+    private static int dark;
+    private static Vector3d bow;
+
+    private PruebaNovedades() {
+    }
+
+    static boolean run(MinecraftServer server, ServerLevel level) {
+        tick++;
+        BlockState planks = Blocks.OAK_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
+        if (tick == 1) {
+            log("--- navegar, maquinas y puertas ---");
+            pool(level, 0, -160, 60, -10);
+            int y = WATER_TOP - 1;
+            runner = build(level, new BlockPos(8, y, -150), 9, 7, 35, (i, j, k) -> j == 1 && i > 2 && i < 6 && k % 2 == 0 && k > 0 && k < 34 ? iron : box(i, j, k, 9, 7, 35, planks));
+            lab = build(level, new BlockPos(40, y, -150), 9, 8, 27, (i, j, k) -> {
+                if (k == 13 && i == 4 && (j == 1 || j == 2)) return Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH).setValue(DoorBlock.HALF, j == 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
+                if (k == 13 && i > 0 && i < 8 && j > 0 && j < 7) return planks;
+                if (j == 1 && k == 22 && (i == 2 || i == 6)) return Blocks.FURNACE.defaultBlockState();
+                if (j == 1 && k == 5 && i == 2) return Blocks.SEA_LANTERN.defaultBlockState();
+                return box(i, j, k, 9, 8, 27, planks);
+            });
+            server.tickRateManager().requestGameToSprint(1500);
+            return false;
+        }
+        if (tick < 60) return false;
+        var physics = SubLevelPhysicsSystem.require(level);
+        if (tick < 700) {
+            var handle = physics.getPhysicsHandle(runner.body());
+            Vector3d v = handle.getLinearVelocity(new Vector3d()), w = handle.getAngularVelocity(new Vector3d());
+            if (tick == 60) handle.addLinearAndAngularVelocity(new Vector3d(0, 0, 5).sub(v), new Vector3d());
+            if (tick == 160) check(v.z > 2, "sin motor conserva la arrancada: de 5 a " + num(v.z) + " m/s en 5 s");
+            if (tick == 161) handle.addLinearAndAngularVelocity(new Vector3d(3 - v.x, 0, -v.z), new Vector3d());
+            if (tick == 200) check(Math.abs(v.x) < 0.5, "de costado apenas resbala: de 3 a " + num(v.x) + " m/s en 2 s");
+            if (tick == 210) handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, 4 - v.z), new Vector3d());
+            if (tick > 210 && tick < 310) {
+                // Se le hace girar a mano, como con el timon: la velocidad tiene que seguir a la proa.
+                handle.addLinearAndAngularVelocity(new Vector3d(), new Vector3d(0, 0.25 - w.y, 0));
+                heel = Math.max(heel, Math.abs(runner.list()));
+            }
+            if (tick == 309) {
+                bow = runner.body().logicalPose().orientation().transform(new Vector3d(0, 0, 1));
+                double slip = Math.toDegrees(Math.acos(Math.min(1, (v.x * bow.x + v.z * bow.z) / Math.max(0.01, Math.hypot(v.x, v.z)))));
+                log("tras girar " + num(Math.toDegrees(Math.atan2(bow.x, bow.z))) + " grados: va a " + num(Math.hypot(v.x, v.z)) + " m/s, derrapa " + num(slip) + " grados y se tumba " + num(heel));
+                check(slip < 6 && Math.hypot(v.x, v.z) > 1.5, "al girar va por donde apunta la proa");
+                check(heel > 0.3 && heel < 25, "se tumba un poco al girar: " + num(heel) + " grados");
+            }
+            Ship l = Prueba.ship(level, lab);
+            BlockPos furnace = lab.inPlot(2, 1, 22), door = lab.inPlot(4, 1, 13);
+            if (tick == 70) {
+                for (int i : new int[]{2, 6}) {
+                    AbstractFurnaceBlockEntity f = (AbstractFurnaceBlockEntity) level.getBlockEntity(lab.inPlot(i, 1, 22));
+                    f.setItem(0, new ItemStack(Items.RAW_IRON, 32));
+                    f.setItem(1, new ItemStack(Items.COAL, 8));
+                }
+            }
+            if (tick == 100) {
+                check(level.getBlockState(furnace).getValue(AbstractFurnaceBlock.LIT), "el horno de a bordo funciona en seco");
+                check(l.powerState() == Power.LIT, "con las maquinas en marcha hay luz");
+                check(Doors.weight(level, door) < 1, "sin agua la puerta esta libre");
+                for (int i = 3; i < 6; i++) level.setBlock(lab.inPlot(i, 0, 20), Blocks.AIR.defaultBlockState(), 3);
+            }
+            if (dark == 0 && tick > 100 && l.powerState() == Power.DARK) dark = tick;
+            if (tick == 690) {
+                check(!level.getBlockState(furnace).getValue(AbstractFurnaceBlock.LIT) && Power.stopped(level, furnace), "el agua apaga el horno");
+                AbstractFurnaceBlockEntity f = (AbstractFurnaceBlockEntity) level.getBlockEntity(furnace);
+                check(f.getItem(1).getCount() > 0 && f.getItem(0).getCount() > 0, "y dentro queda lo que habia: " + f.getItem(0) + ", " + f.getItem(1));
+                check(dark > 0, "sin maquinas el barco se queda a oscuras a los " + num((dark - 100) / 20.0) + " s");
+                check(Doors.weight(level, door) > 500, "el agua empuja la puerta con " + num(Doors.weight(level, door)) + " kg");
+                runner.body().markRemoved();
+                lab.body().markRemoved();
+            }
+            return false;
+        }
+        if (tick == 700) {
+            log("--- aire atrapado y presion ---");
+            deep(level, 60, -170, 110, -60);
+            // Muchos camarotes con un hueco abajo, en hierro: se va al fondo con bolsas de aire en algunos.
+            wreck = build(level, new BlockPos(66, TOP - 4, -160), 11, 6, 41, (i, j, k) -> {
+                if (j == 0 && i % 5 != 0 && k % 5 == 2 && i % 5 == 2) return null;
+                return j == 0 || j == 5 || i % 5 == 0 || k % 5 == 0 ? iron : null;
+            });
+            // Y una sala de madera grande, cerrada y seca, que se lleva abajo a la fuerza.
+            bell = build(level, new BlockPos(92, TOP - 6, -120), 13, 11, 21, (i, j, k) -> box(i, j, k, 13, 11, 21, planks));
+            server.tickRateManager().requestGameToSprint(2500);
+            return false;
+        }
+        Ship w = Prueba.ship(level, wreck);
+        if (tick > 760 && tick < 2000 && bell != null && !bell.body().isRemoved()) {
+            Vector3d p = new Vector3d(bell.body().logicalPose().position());
+            // Baja a tres metros por segundo hasta que cede.
+            var handle = physics.getPhysicsHandle(bell.body());
+            Vector3d v = handle.getLinearVelocity(new Vector3d());
+            Ship b = Prueba.ship(level, bell);
+            if (b != null && b.sim() != null && b.bursts() == 0 && p.y > FLOOR + 14) {
+                handle.addLinearAndAngularVelocity(new Vector3d(-v.x, -3 - v.y, -v.z), handle.getAngularVelocity(new Vector3d()).negate());
+                before = TOP - p.y;
+            }
+        }
+        if (tick == 1500) {
+            Ship b = Prueba.ship(level, bell);
+            check(b.bursts() > 0, "una bodega de madera seca revienta por la presion a " + num(before) + " m de profundidad");
+            FloodSim s = w.sim();
+            int pockets = 0, full = 0;
+            double air = 0, deepest = 0;
+            for (int r = 1; r <= s.layout.roomCount; r++) {
+                if (!s.vented[r] && s.airIn(r) > 0.03 * s.capacity(r)) {
+                    pockets++;
+                    air += s.airIn(r);
+                    deepest = Math.max(deepest, s.gauge[r]);
+                } else if (s.fill(r) > 0.97) full++;
+            }
+            log("pecio a " + num(TOP - wreck.body().logicalPose().position().y()) + " m: " + pockets + " bolsas de aire con " + num(air) + " m3 a " + num(deepest) + " m de presion, " + full + " salas llenas de "
+                    + s.layout.roomCount + ", hundido " + w.sunk() + ", reventadas " + w.bursts());
+            check(pockets > 0 && pockets < s.layout.roomCount / 2, "en algunos camarotes queda aire atrapado");
+            check(wreck.body().logicalPose().position().y() < FLOOR + 14, "y el pecio llega al fondo");
+            wreck.body().markRemoved();
+            bell.body().markRemoved();
+            return true;
+        }
+        return false;
+    }
+
+    private static void deep(ServerLevel level, int x0, int z0, int x1, int z1) {
+        for (int cx = x0 - 2 >> 4; cx <= x1 + 2 >> 4; cx++) for (int cz = z0 - 2 >> 4; cz <= z1 + 2 >> 4; cz++) level.setChunkForced(cx, cz, true);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int x = x0 - 1; x <= x1 + 1; x++) for (int z = z0 - 1; z <= z1 + 1; z++) {
+            boolean wall = x < x0 || x > x1 || z < z0 || z > z1;
+            for (int y = FLOOR; y <= TOP; y++) {
+                level.setBlock(p.set(x, y, z), (wall ? Blocks.STONE : y < FLOOR + 5 ? Blocks.SAND : Blocks.WATER).defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            }
+        }
+    }
+}

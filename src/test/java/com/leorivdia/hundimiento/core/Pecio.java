@@ -3,9 +3,7 @@ package com.leorivdia.hundimiento.core;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 /** Posa un barco en el fondo y dibuja como queda, para ver la deformacion sin abrir el juego. */
 public final class Pecio {
@@ -26,6 +24,11 @@ public final class Pecio {
         for (int x = 30; x < 85; x++) for (int z = -4; z <= 4; z++) for (int y = 12; y < 14; y++) {
             boolean shell = x == 30 || x == 84 || Math.abs(z) == 4 || y == 13;
             if (shell) h.set(x, y, z, true);
+        }
+        // Chimeneas huecas con un remate mas ancho.
+        for (int k = 0; k < 3; k++) for (int y = 14; y < 24; y++) for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
+            int ring = Math.max(Math.abs(dx), Math.abs(dz));
+            if (ring == 2 && y < 23 || ring == 3 && y == 22) h.set(42 + 17 * k + dx, y, dz, true);
         }
         HullGrid g = h.g;
         if (cut) for (int i = 0; i < g.mask.length; i++) if (i % g.nx < 40) {
@@ -80,19 +83,33 @@ public final class Pecio {
             moved++;
         }
         CoreCheck.check(before == blocks(g), "no se pierde ningun bloque: " + before + ", movidos " + moved + ", trozos sueltos " + islands(g));
+        java.util.List<Loose.Drop> loose = Loose.find(g, c.axis, c.sense);
+        int down = -c.sense * (c.axis == 0 ? 1 : c.axis == 1 ? g.nx * g.nz : g.nx);
+        for (Loose.Drop d : loose) {
+            System.out.println("trozo suelto de " + d.cells().length + " baja " + d.steps());
+            byte[] kept = new byte[d.cells().length];
+            for (int q = 0; q < kept.length; q++) {
+                kept[q] = g.solid[d.cells()[q]];
+                g.solid[d.cells()[q]] = 0;
+            }
+            if (d.steps() >= 0) for (int q = 0; q < kept.length; q++) g.solid[d.cells()[q] + down * d.steps()] = kept[q];
+        }
+        CoreCheck.check(islands(g) == 0, "nada queda flotando sobre el casco");
         // Surco.
         Map<Long, Integer> dug = new HashMap<>();
-        Set<Long> covered = new HashSet<>();
+        Map<Long, Double> covered = new HashMap<>();
         for (int k = 0; k < n; k++) {
             if (c.first[k] < 0) continue;
             long key = Furrow.key((int) Math.floor(wx[k]), (int) Math.floor(wz[k]));
-            if (gap[k] < p + 2) covered.add(key);
+            if (gap[k] < p + 2) covered.merge(key, wy[k] - lowest - p + c.bottom[k] * uy, Math::min);
             int d = (int) Math.floor(Math.max(0, p - gap[k]) * (1.25 - share[k]) + 0.6);
             if (d > 0) dug.merge(key, d, Math::max);
         }
         int out = 0, up = 0;
         for (int d : dug.values()) out += d;
-        Map<Long, Integer> rim = Furrow.rim(covered, out, 4, 1.5, 0, 3);
+        long clock = System.nanoTime();
+        Map<Long, Integer> rim = Furrow.rim(covered, (x, z) -> ground(x + 0.5, z + 0.5) - dug.getOrDefault(Furrow.key(x, z), 0), (int) (out * 1.25), 4, 1.5, 0, 3);
+        System.out.println("monton en " + (System.nanoTime() - clock) / 1_000_000 + " ms");
         for (int d : rim.values()) up += d;
         System.out.println("excavado " + out + ", amontonado " + up);
         draw(g, a[3], ux, uy, -lowest - p, dug, rim);

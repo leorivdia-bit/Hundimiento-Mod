@@ -4,8 +4,10 @@ import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.StatePayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.net.WoundsPayload;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
@@ -13,6 +15,7 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -91,6 +94,18 @@ public final class ClientShips {
         ship.woundsFresh = true;
     }
 
+    public static void receive(StatePayload p) {
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
+    }
+
+    /** El barco cuya parcela contiene un bloque, si ya se conoce la forma de sus salas. */
+    private static @Nullable ClientShip owner(Level world, BlockPos cell) {
+        if (SHIPS.isEmpty() || !Minecraft.getInstance().isSameThread()) return null;
+        SubLevel body = Sable.HELPER.getContaining(world, cell);
+        ClientShip ship = body == null ? null : SHIPS.get(body.getUniqueId());
+        return ship == null || ship.layout == null || ship.sim == null ? null : ship;
+    }
+
     static void tick() {
         ClientLevel current = Minecraft.getInstance().level;
         if (current != level) {
@@ -110,6 +125,7 @@ public final class ClientShips {
     static void clear() {
         SHIPS.values().forEach(ClientShip::close);
         SHIPS.clear();
+        Lights.clear();
         SeaMask.disable();
     }
 
@@ -143,6 +159,29 @@ public final class ClientShips {
             ClientShip ship = SHIPS.isEmpty() ? null : containing(world, x, y, z);
             ClientSubLevel body = ship == null ? null : body(ship);
             return body == null || ship.jets.length == 0 ? Vec3.ZERO : ShipWater.current(ship.layout, body.logicalPose(), ship.jets, x, y, z);
+        }
+
+        @Override
+        public double headAt(Level world, BlockPos cell, double x, double y, double z) {
+            ClientShip ship = owner(world, cell);
+            if (ship == null) return Double.NaN;
+            int room = ship.layout.roomAtBlock(cell.getX(), cell.getY(), cell.getZ());
+            double top = room == 0 ? ship.sea : ship.sim.water[room] < 0.01 ? -1e9 : ship.sim.level[room];
+            return Math.max(0, top - y);
+        }
+
+        @Override
+        public @Nullable Vector3d worldOf(Level world, BlockPos cell, double x, double y, double z) {
+            ClientShip ship = owner(world, cell);
+            ClientSubLevel body = ship == null ? null : body(ship);
+            return body == null ? null : body.logicalPose().transformPosition(new Vector3d(x, y, z));
+        }
+
+        @Override
+        public boolean soaked(Level world, BlockPos block) {
+            ClientShip ship = owner(world, block);
+            ClientSubLevel body = ship == null ? null : body(ship);
+            return body != null && ship.soaked(body, block, 0.3);
         }
     };
 }

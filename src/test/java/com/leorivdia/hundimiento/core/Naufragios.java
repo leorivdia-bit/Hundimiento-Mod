@@ -14,7 +14,7 @@ public final class Naufragios {
             this.length = length;
             this.beam = beam;
             this.depth = depth;
-            g = new HullGrid(0, 0, 0, length + 4, depth + 4, beam + 5);
+            g = new HullGrid(0, 0, 0, length + 4, depth + 16, beam + 5);
             for (int x = 0; x < length; x++) for (int y = 0; y < depth; y++) for (int z = -beam; z <= beam; z++) {
                 if (!inside(x, z)) continue;
                 boolean shell = y == 0 || y == depth - 1 || !inside(x - 1, z) || !inside(x + 1, z) || !inside(x, z - 1) || !inside(x, z + 1);
