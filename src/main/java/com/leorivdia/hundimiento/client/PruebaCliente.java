@@ -40,7 +40,7 @@ final class PruebaCliente {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> run(Minecraft.getInstance()));
     }
 
-    private static void server(Consumer<ServerLevel> task) {
+    static void server(Consumer<ServerLevel> task) {
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
         server.execute(() -> task.accept(server.overworld()));
     }
@@ -53,7 +53,7 @@ final class PruebaCliente {
         });
     }
 
-    private static void aim(ServerLevel level, Vector3d from, Vector3d to) {
+    static void aim(ServerLevel level, Vector3d from, Vector3d to) {
         Vector3d d = to.sub(from, new Vector3d());
         float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)));
         for (ServerPlayer p : level.players()) {
@@ -62,7 +62,7 @@ final class PruebaCliente {
         }
     }
 
-    private static void shot(Minecraft mc, String name) {
+    static void shot(Minecraft mc, String name) {
         Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), c -> Hundimiento.LOG.info("[prueba] {}", c.getString()));
         for (ClientShip s : ClientShips.all()) {
             if (s.layout == null) continue;
@@ -85,6 +85,10 @@ final class PruebaCliente {
         if (mc.level == null || mc.player == null || mc.getSingleplayerServer() == null) return;
         if (mc.screen != null) mc.setScreen(null);
         tick++;
+        if (System.getProperty("hundimiento.guion", "todo").equals("vista")) {
+            if (PruebaVista.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (tick == 20) {
             server(level -> {
                 level.setDayTime(3000);
@@ -267,7 +271,7 @@ final class PruebaCliente {
     private static volatile Prueba.Hull liner;
 
     /** Transatlantico de 110: casco negro, superestructura blanca y tres chimeneas. */
-    private static BlockState liner(int x, int y, int z) {
+    static BlockState liner(int x, int y, int z) {
         BlockState black = Blocks.DARK_OAK_PLANKS.defaultBlockState(), red = Blocks.MANGROVE_PLANKS.defaultBlockState(), white = Blocks.BIRCH_PLANKS.defaultBlockState(),
                 deck = Blocks.OAK_PLANKS.defaultBlockState(), glass = Blocks.GLASS.defaultBlockState();
         double bow = Math.min(1, 0.12 + (109 - z) / 16.0), stern = Math.min(1, 0.45 + z / 14.0), half = 7.4 * bow * stern * Math.min(1, 0.62 + y / 8.0), off = Math.abs(x - 7);

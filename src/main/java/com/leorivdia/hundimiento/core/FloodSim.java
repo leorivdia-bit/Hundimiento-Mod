@@ -536,8 +536,6 @@ public final class FloodSim {
         return Math.max(formX, Math.max(formY, formZ));
     }
 
-    /** Freno a lo largo del casco comparado con el de los otros ejes: un casco alargado corta el agua de proa y se agarra de costado. */
-    public double along = 1;
     /** Bloques mojados en el ultimo calculo y su centro, en ejes de la rejilla. */
     public double wetBlocks, wetX, wetY, wetZ;
 
@@ -552,7 +550,6 @@ public final class FloodSim {
                           double cx, double cy, double cz) {
         dragX = dragY = dragZ = dragTorqueX = dragTorqueY = dragTorqueZ = wetSolids = wetBlocks = wetX = wetY = wetZ = 0;
         SolidBricks s = layout.solids;
-        double easyX = alongX ? along : 1, easyZ = alongX ? 1 : along;
         for (int b = 0; b < s.count; b++) {
             if (solidTop[b] <= DRY / 2) continue;
             double x = s.x[b], y = s.y[b], z = s.z[b];
@@ -582,7 +579,7 @@ public final class FloodSim {
             double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * (1 - fall) * wet;
             double ax = vx + wy * rz - wz * ry, ay = vy + wz * rx - wx * rz, az = vz + wx * ry - wy * rx;
             double q = -fall * s.volume[b] * (f - dry) * Math.sqrt(ax * ax + ay * ay + az * az);
-            double fx = (k * easyX + q * formX) * ax, fy = (k + q * formY) * ay, fz = (k * easyZ + q * formZ) * az;
+            double fx = (k + q * formX) * ax, fy = (k + q * formY) * ay, fz = (k + q * formZ) * az;
             dragX += fx;
             dragY += fy;
             dragZ += fz;
@@ -689,6 +686,11 @@ public final class FloodSim {
             water[r] = Math.min(water[r], capacity(r));
             air[r] += ATM * Math.max(0, capacity(r) - known[r]);
         }
+    }
+
+    /** Altura en el mundo de un punto de la rejilla. */
+    public double heightOf(double x, double y, double z) {
+        return h0 + ux * x + uy * y + uz * z;
     }
 
     /** Lo vertical que es un hueco, de -1 a 1: 1 si une una sala con la que tiene encima siguiendo el eje del barco. */

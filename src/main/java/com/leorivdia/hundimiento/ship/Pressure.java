@@ -44,7 +44,9 @@ final class Pressure {
     void tick(ServerLevel level, Ship ship) {
         FloodSim sim = ship.sim();
         HullLayout l = sim.layout;
-        if (!Config.IMPLOSIONES.get() || level.getGameTime() < quietUntil || l.roomCount == 0 || bursts > 4 + Math.max(l.nx, l.nz) / 25) return;
+        if (!Config.IMPLOSIONES.get() || level.getGameTime() < quietUntil || l.roomCount == 0 || bursts > 4 + Math.max(l.nx, l.nz) / 25
+                // Un barco a flote esta hecho para aguantar su propio calado, por hondo que sea.
+                || ship.exposed() > 0.03) return;
         RandomSource random = level.random;
         for (int k = 0; k < Math.min(ROOMS, l.roomCount); k++) {
             cursor = cursor % l.roomCount + 1;

@@ -5,6 +5,7 @@ import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.FlotsamPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
+import com.leorivdia.hundimiento.net.PanelPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
 import com.leorivdia.hundimiento.net.StatePayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
@@ -76,8 +77,9 @@ public final class ClientShips {
                 }
             }
             MaskMesh mask = MaskMesh.build(layout);
+            Panel.Profile profile = layout.roomCount == 0 ? null : new Panel.Profile(layout);
             return (Runnable) () -> {
-                if (SHIPS.get(ship.id) == ship && ship.partVersion == version) ship.setLayout(version, layout, full, mask);
+                if (SHIPS.get(ship.id) == ship && ship.partVersion == version) ship.setLayout(version, layout, full, mask, profile);
             };
         }).whenComplete((task, error) -> {
             if (error != null) Hundimiento.LOG.error("Forma de barco no valida", error);
@@ -98,6 +100,14 @@ public final class ClientShips {
 
     public static void receive(StatePayload p) {
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
+    }
+
+    static @Nullable ClientShip byId(UUID id) {
+        return SHIPS.get(id);
+    }
+
+    public static void receive(PanelPayload p) {
+        Panel.receive(p);
     }
 
     public static void receive(FlotsamPayload p) {
@@ -137,6 +147,7 @@ public final class ClientShips {
         SHIPS.values().forEach(ClientShip::close);
         SHIPS.clear();
         Lights.clear();
+        Panel.clear();
         SeaMask.disable();
     }
 

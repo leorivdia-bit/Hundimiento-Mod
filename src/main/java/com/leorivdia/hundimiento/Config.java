@@ -10,7 +10,7 @@ public final class Config {
             NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS, RESTOS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
-    public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PARTICULAS;
+    public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, ESTELA, PARTICULAS;
     public static final ModConfigSpec.DoubleValue VOLUMEN;
     public static final ModConfigSpec.IntValue DISTANCIA;
 
@@ -80,6 +80,7 @@ public final class Config {
         SUPERFICIE = b.comment("Dibujar el agua dentro del barco.").define("aguaInterior", true);
         OCULTAR_MAR = b.comment("No dibujar el mar dentro de las salas secas.").define("ocultarMar", true);
         CHORROS = b.comment("Dibujar los chorros de agua que entran por los huecos.").define("chorros", true);
+        ESTELA = b.comment("Dibujar la estela y las olas de proa de los barcos que navegan.").define("estela", true);
         PARTICULAS = b.comment("Salpicaduras, burbujas y espuma.").define("particulas", true);
         VOLUMEN = b.comment("Volumen de los sonidos de inundacion.").defineInRange("volumen", 0.6, 0.0, 1.0);
         DISTANCIA = b.comment("Distancia maxima a la que se dibuja el agua interior, en bloques.")

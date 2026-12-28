@@ -45,7 +45,8 @@ final class Hinge {
         this.at = at;
         this.joint = joint;
         double gravity = DimensionPhysicsData.getGravity(one.level()).length();
-        double a = one.body.getMassTracker().getMass() * gravity, b = two.body.getMassTracker().getMass() * gravity;
+        // Cuenta el barco con parte del agua que lleva dentro: un casco enorme y ligero tambien tiene mucha chapa en el fondo.
+        double a = heft(one, gravity), b = heft(two, gravity);
         life = Math.max(9, Math.min(40, 7 + plan.length / 12));
         // Lo que aguanta doblada la chapa que queda: una quinta parte de lo que dobla a un barco entero sobre una ola.
         moment = 0.006 * (a + b) * plan.length;
@@ -115,8 +116,12 @@ final class Hinge {
         }
     }
 
+    private static double heft(Ship ship, double gravity) {
+        return ship.body.getMassTracker().getMass() * gravity + 0.15 * Ship.WATER_WEIGHT * (ship.sim() == null ? 0 : ship.sim().layout.totalRoomCells());
+    }
+
     private static double hanging(Ship ship, double gravity) {
-        return ship.sim() == null ? 0 : ship.body.getMassTracker().getMass() * gravity - ship.sim().lift;
+        return ship.sim() == null || ship.sim().lift == 0 ? 0 : ship.body.getMassTracker().getMass() * gravity - ship.sim().lift;
     }
 
     private void rip(float volume) {

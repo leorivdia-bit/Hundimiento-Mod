@@ -14,6 +14,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -28,9 +29,11 @@ public final class HundimientoClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         ShipWater.client = ClientShips.WATER;
         modBus.addListener(HundimientoClient::registerShaders);
+        modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("panel"), Panel::render));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
         NeoForge.EVENT_BUS.addListener(WaterRenderer::onRenderStage);
         NeoForge.EVENT_BUS.addListener(Flotsam::onRenderStage);
+        NeoForge.EVENT_BUS.addListener(Wake::onRenderStage);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             ClientShips.tick();
             Effects.tick();
@@ -54,6 +57,8 @@ public final class HundimientoClient {
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.smokeShader = shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("mancha"),
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> Flotsam.slickShader = shader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("estela"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> Wake.shader = shader);
         } catch (IOException e) {
             Hundimiento.LOG.error("No se pueden cargar los shaders del agua interior", e);
         }

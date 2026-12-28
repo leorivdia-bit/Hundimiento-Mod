@@ -18,6 +18,8 @@ final class ClientShip {
     HullLayout layout;
     FloodSim sim;
     MaskMesh mask;
+    /** El barco visto de lado, para el cuadro de averias. */
+    Panel.Profile profile;
     /** Grupos completos de 8x8x8 celdas de una misma sala. */
     LongOpenHashSet fullBricks = new LongOpenHashSet();
     float[] target = new float[0];
@@ -41,6 +43,7 @@ final class ClientShip {
     final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap marks = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     final Vector3d up = new Vector3d(0, 1, 0);
     final Lights lights = new Lights(this);
+    final Wake wake = new Wake();
     /** Humo de cada sala, de 0 a 255 tal como llega, y el que se dibuja, que lo sigue sin saltos. */
     byte[] smoke = new byte[0];
     private float[] shown = new float[0];
@@ -67,7 +70,8 @@ final class ClientShip {
         return (long) room << 48 | (long) x << 32 | (long) y << 16 | z;
     }
 
-    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask) {
+    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask, Panel.Profile profile) {
+        this.profile = profile;
         if (this.mask != null) this.mask.close();
         this.version = version;
         this.layout = layout;

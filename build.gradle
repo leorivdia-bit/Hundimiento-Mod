@@ -51,6 +51,7 @@ neoForge {
             client()
             gameDirectory = file('run/cliente')
             systemProperty 'hundimiento.prueba', 'cliente'
+            systemProperty 'hundimiento.guion', System.getenv('PRUEBA_GUION') ?: 'todo'
             programArguments.addAll '--width', '1280', '--height', '720'
         }
         configureEach { jvmArgument '-Xmx5G' }

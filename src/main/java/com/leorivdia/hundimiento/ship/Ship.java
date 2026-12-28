@@ -1057,7 +1057,6 @@ public final class Ship {
         pose.orientation().transformInverse(angular.set(spin));
         sim.setMotion(linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
         sim.fall = fall;
-        cutWater(mass);
         if (solids) sim.addSolids(WATER_WEIGHT, SOLID_DRAG, linear.x, linear.y, linear.z, angular.x, angular.y, angular.z, cx, cy, cz);
         if (sim.lift == 0 && sim.displaced == 0) return false;
 
@@ -1081,7 +1080,7 @@ public final class Ship {
         torque.set((sim.momentX - sim.lift * cx) * hold - keel * ballast[0], (sim.momentY - sim.lift * cy) * hold - keel * ballast[1] + low, (sim.momentZ - sim.lift * cz) * hold - keel * ballast[2])
                 .cross(up).mul(dt);
         if (solids && fall > 0.05) planing(dt);
-        if (solids) keel(mass, weight, cx, cy, cz, dt);
+        if (solids) sail(mass, weight, cx, cy, cz, dt);
         if (mud > 0 || landing != null) {
             // El barro agarra: el casco se hunde despacio en el hueco que ha abierto.
             double grip = Math.min(0.5, 3.5 * dt);
@@ -1118,36 +1117,35 @@ public final class Ship {
     private double hullLength = 1, hullBeam = 1, slender;
 
     /**
-     * De proa el casco corta el agua: parado el motor sigue avanzando un buen trecho por su inercia. Al acercarse a la velocidad que
-     * le corresponde por su eslora levanta una ola que ya no puede adelantar y cada vez cuesta mas correr. Nunca frena mas que Sable.
+     * Como se mueve un casco por el agua. De proa la corta: parado el motor sigue avanzando un buen trecho por su inercia, y al acercarse a la
+     * velocidad que le corresponde por su eslora levanta una ola que ya no puede adelantar y cada vez cuesta mas correr. Nunca frena mas que
+     * Sable. De costado, en cambio, la quilla no le deja resbalar: al girar va por donde apunta la proa, y como el agua empuja por debajo
+     * del centro de masas, se tumba un poco hacia fuera de la curva. Solo cuenta el movimiento horizontal: hundirse no lo empuja hacia delante.
      */
-    private void cutWater(double mass) {
-        if (slender <= 0 || sim.wetBlocks <= 0 || !Config.NAVEGACION.get()) {
-            sim.along = 1;
-            return;
-        }
-        double speed = Math.abs(sim.alongX ? linear.x : linear.z), wave = Math.pow(speed / Math.sqrt(9.81 * hullLength) / 0.32, 6);
-        double coast = Math.max(10, Math.min(60, 8 + 0.2 * hullLength));
-        sim.along = 1 - slender * (1 - Math.min(1, mass / coast * (1 + wave) / (SOLID_DRAG * sim.wetBlocks)));
-    }
-
-    /**
-     * La quilla: el agua que corre a lo largo del casco no le deja resbalar de costado, asi que al girar va por donde apunta la proa.
-     * Como empuja por debajo del centro de masas, el barco se tumba un poco hacia fuera de la curva, igual que los de verdad.
-     */
-    private void keel(double mass, double weight, double cx, double cy, double cz, double dt) {
-        if (slender <= 0 || sim.wetBlocks <= 0 || !Config.NAVEGACION.get()) return;
+    private void sail(double mass, double weight, double cx, double cy, double cz, double dt) {
+        if (slender <= 0 || sim.wetBlocks <= 0 || fall > 0.9 || !Config.NAVEGACION.get()) return;
         Vector3d bow = sim.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1);
         bow.fma(-bow.dot(up), up);
         if (bow.lengthSquared() < 0.1) return;
         bow.normalize();
         Vector3d side = up.cross(bow, new Vector3d());
-        double slip = linear.dot(side), ahead = Math.abs(linear.dot(bow));
-        double grip = slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * ahead / (0.05 * hullLength);
-        double push = -Math.min(0.25, grip * dt) * slip * mass;
-        if (!(Math.abs(push) > 1e-9)) return;
+        double ahead = linear.dot(bow), slip = linear.dot(side), rx = sim.wetX - cx, ry = sim.wetY - cy, rz = sim.wetZ - cz;
+
+        double wave = Math.pow(Math.abs(ahead) / Math.sqrt(9.81 * hullLength) / 0.32, 6), coast = Math.max(10, Math.min(60, 8 + 0.2 * hullLength));
+        double full = SOLID_DRAG * (1 - fall) * sim.wetBlocks, easy = Math.min(full, mass / coast * (1 + wave));
+        double relief = slender * (full - easy) * ahead;
+        sim.dragX += relief * bow.x;
+        sim.dragY += relief * bow.y;
+        sim.dragZ += relief * bow.z;
+        sim.dragTorqueX += relief * (ry * bow.z - rz * bow.y);
+        sim.dragTorqueY += relief * (rz * bow.x - rx * bow.z);
+        sim.dragTorqueZ += relief * (rx * bow.y - ry * bow.x);
+
+        double grip = slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * Math.abs(ahead) / (0.05 * hullLength);
+        double push = -Math.max(0, Math.min(0.25, grip * dt)) * slip * mass;
+        if (Math.abs(push) < 1e-9) return;
         impulse.fma(push, side);
-        double arm = (sim.wetX - cx) * up.x + (sim.wetY - cy) * up.y + (sim.wetZ - cz) * up.z, most = 0.02 * hullBeam * weight * dt;
+        double arm = rx * up.x + ry * up.y + rz * up.z, most = 0.02 * hullBeam * weight * dt;
         torque.fma(Math.max(-most, Math.min(most, arm * push)), up.cross(side, new Vector3d()));
     }
 

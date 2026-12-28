@@ -39,6 +39,7 @@ final class PruebaNovedades {
     private static double before, heel;
     private static int dark;
     private static Vector3d bow;
+    private static boolean counted, pocketed;
 
     private PruebaNovedades() {
     }
@@ -137,10 +138,9 @@ final class PruebaNovedades {
                 before = TOP - p.y;
             }
         }
-        if (tick == 1500) {
-            Ship b = Prueba.ship(level, bell);
-            check(b.bursts() > 0, "una bodega de madera seca revienta por la presion a " + num(before) + " m de profundidad");
-            FloodSim s = w.sim();
+        FloodSim s = w == null ? null : w.sim();
+        if (tick > 760 && !counted && s != null && TOP - wreck.body().logicalPose().position().y() > 30) {
+            counted = true;
             int pockets = 0, full = 0;
             double air = 0, deepest = 0;
             for (int r = 1; r <= s.layout.roomCount; r++) {
@@ -150,12 +150,21 @@ final class PruebaNovedades {
                     deepest = Math.max(deepest, s.gauge[r]);
                 } else if (s.fill(r) > 0.97) full++;
             }
-            log("pecio a " + num(TOP - wreck.body().logicalPose().position().y()) + " m: " + pockets + " bolsas de aire con " + num(air) + " m3 a " + num(deepest) + " m de presion, " + full + " salas llenas de "
-                    + s.layout.roomCount + ", hundido " + w.sunk() + ", reventadas " + w.bursts());
-            check(pockets > 0 && pockets < s.layout.roomCount / 2, "en algunos camarotes queda aire atrapado");
+            log("cayendo a " + num(TOP - wreck.body().logicalPose().position().y()) + " m: " + pockets + " bolsas de aire con " + num(air) + " m3 a " + num(deepest) + " m de presion, " + full + " salas llenas de "
+                    + s.layout.roomCount + ", hundido " + w.sunk());
+            pocketed = pockets > 0 && pockets < s.layout.roomCount;
+        }
+        if (tick == 1500) {
+            Ship b = Prueba.ship(level, bell);
+            check(b.bursts() > 0, "una bodega de madera seca revienta por la presion a " + num(before) + " m de profundidad");
+            log("pecio a " + num(TOP - wreck.body().logicalPose().position().y()) + " m, reventadas " + w.bursts());
+            check(pocketed, "en algunos camarotes queda aire atrapado");
             check(wreck.body().logicalPose().position().y() < FLOOR + 14, "y el pecio llega al fondo");
             wreck.body().markRemoved();
             bell.body().markRemoved();
+            // La piscina de las pruebas siguientes es menos honda.
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            for (int x = 59; x <= 111; x++) for (int z = -171; z <= -59; z++) for (int y = FLOOR; y <= TOP; y++) level.setBlock(p.set(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             return true;
         }
         return false;

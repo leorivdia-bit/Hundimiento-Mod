@@ -6,9 +6,15 @@ license = "All Rights Reserved"
 modId = "hundimiento"
 version = "${version}"
 displayName = "Hundimiento"
+logoFile = "hundimiento.png"
+logoBlur = false
+authors = "leorivdia"
 description = '''
-Inundacion y hundimiento realistas para los barcos de Sable y Create Aeronautics: compartimentos estancos,
-aire atrapado, escora, superficie libre y agua visible dentro del casco.
+Barcos de verdad para Sable y Create Aeronautics.
+
+El agua entra por donde hay un hueco y se reparte por las salas; el barco escora, se queda sin energia, se dobla, se parte y cae al fondo, donde se arruga y deja su huella en la arena. Con puertas estancas, bolsas de aire, incendios con humo, calderas que revientan y pecios que con el tiempo se cubren de coral.
+
+Escribe /hundimiento ayuda para ver las ordenes.
 '''
 
 [[mixins]]
@@ -32,6 +38,13 @@ side = "BOTH"
 modId = "sable"
 type = "required"
 versionRange = "[2.0.4,3.0)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hundimiento]]
+modId = "create"
+type = "optional"
+versionRange = "[6.0,)"
 ordering = "AFTER"
 side = "BOTH"
 
