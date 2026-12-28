@@ -5,6 +5,7 @@ import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.leorivdia.hundimiento.net.WoundsPayload;
 import com.leorivdia.hundimiento.prueba.Prueba;
+import com.leorivdia.hundimiento.ship.Blasts;
 import com.leorivdia.hundimiento.ship.Buckets;
 import com.leorivdia.hundimiento.ship.Repairs;
 import com.leorivdia.hundimiento.wreck.Debris;
@@ -38,6 +39,7 @@ public final class Hundimiento {
         NeoForge.EVENT_BUS.addListener(Commands::tickPanel);
         NeoForge.EVENT_BUS.addListener(Buckets::onUse);
         NeoForge.EVENT_BUS.addListener(Repairs::onUse);
+        NeoForge.EVENT_BUS.addListener(Blasts::onExplosion);
         if (System.getProperty("hundimiento.prueba") != null) Prueba.start();
     }
 

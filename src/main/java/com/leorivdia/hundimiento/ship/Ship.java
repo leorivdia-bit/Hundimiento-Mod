@@ -29,6 +29,7 @@ import it.unimi.dsi.fastutil.longs.Long2FloatMap;
 import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -223,9 +224,10 @@ public final class Ship {
             return; // La lectura en curso ya recogera el cambio.
         }
         solidVolume += volumeOf(after, pos) - volumeOf(before, pos);
+        // El dano se borra con el bloque; antes de restarlo de la viga hay que devolverle lo que habia perdido.
+        if (before.getBlock() != after.getBlock()) heal(pos, before);
         beam(pos, before, -1);
         fittings.track(pos, after);
-        if (before.getBlock() != after.getBlock()) heal(pos);
         byte mask = BlockPassage.of(after);
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0) {
@@ -365,7 +367,7 @@ public final class Ship {
         }
         if (now % 10 == 0 && (anySea || sim.totalWater() > 0)) fittings.tick(level, this);
         if (!locked && anySea) {
-            if (now % 5 == 0) backbone.check(null, 0.25);
+            if (now % 5 == 0) backbone.check(null, null, 0.25);
             if (now % 10 == 5) pressure.tick(level, this);
         }
         if (now % 100 == 0) save();
@@ -638,19 +640,24 @@ public final class Ship {
         if (grid == null) return;
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0 || grid.solid[i] == 0) return;
-        wounds.put(pos.asLong(), value);
+        float old = wounds.put(pos.asLong(), value);
+        girder.weaken(pos.getX(), pos.getY(), pos.getZ(), Toughness.stress(level.getBlockState(pos)), value - old);
         woundsChanged = true;
         if (value < 0.25f || grid.mask[i] != 0) return;
         // Una costura abierta deja pasar entre 2 y 12 decimetros cuadrados de agua.
         float area = 0.02f + 0.10f * (value - 0.25f) / 0.75f;
-        Float old = grid.cracks.put(i, area);
-        if (old == null || Math.abs(old - area) > 0.02f) dirty = true;
+        Float leak = grid.cracks.put(i, area);
+        if (leak == null || Math.abs(leak - area) > 0.02f) dirty = true;
     }
 
     /** Repara un bloque agrietado. */
     public void heal(BlockPos pos) {
+        heal(pos, level.getBlockState(pos));
+    }
+
+    private void heal(BlockPos pos, BlockState state) {
         if (grid == null || wounds.isEmpty() || !wounds.containsKey(pos.asLong())) return;
-        wounds.remove(pos.asLong());
+        girder.weaken(pos.getX(), pos.getY(), pos.getZ(), Toughness.stress(state), -wounds.remove(pos.asLong()));
         woundsChanged = true;
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i >= 0 && grid.cracks.remove(i) != null) dirty = true;
@@ -775,33 +782,61 @@ public final class Ship {
     }
 
     /** Un golpe: dobla el casco y, si es fuerte, derrumba cubiertas y estructuras altas. */
-    void hit(double energy, double[] slices, double force, boolean broke) {
+    void hit(double energy, double[] slices, double force, boolean broke, Vector3dc point) {
         if (sim == null) return;
-        double change = before.distance(after), vertical = change > 1e-6 ? (after.y - before.y) / change : 0;
-        if (slices != null && Math.abs(vertical) > 0.2) {
-            for (int i = 0; i < slices.length; i++) slices[i] *= force * vertical;
-            backbone.check(slices, 0.05);
+        double change = before.distance(after);
+        if (slices != null && change > 1e-6) {
+            // Direccion del golpe vista desde el barco: lo que dobla el casco es lo que empuja de traves.
+            Vector3d push = body.logicalPose().orientation().transformInverse(after.sub(before, new Vector3d()).div(change));
+            bend(slices, force * push.y, force * (sim.alongX ? push.z : push.x));
         }
-        if (broke && change > 1) collapse(energy);
+        if (broke && change > 1) collapse(energy, point);
     }
 
-    private void collapse(double energy) {
+    /** Reparte una fuerza por las rebanadas y comprueba si el casco aguanta. */
+    void bend(double[] slices, double up, double side) {
+        double[] vertical = new double[slices.length], lateral = new double[slices.length];
+        for (int i = 0; i < slices.length; i++) {
+            vertical[i] = slices[i] * up;
+            lateral[i] = slices[i] * side;
+        }
+        backbone.check(vertical, lateral, 0.05);
+    }
+
+    /** Estado del mar de 0 a 1, donde 1 es el peor temporal previsto en las normas de construccion naval. */
+    double seaState() {
+        return Math.max(0, Math.min(1, Config.OLEAJE.get() * (waveHeight - 0.06) / 0.31 * 0.6));
+    }
+
+    /** Con el golpe caen cubiertas y mamparos ligeros de los alrededores. */
+    private void collapse(double energy, Vector3dc point) {
         RandomSource random = level.random;
         SolidBricks s = sim.layout.solids;
-        int wanted = (int) Math.min(24, 0.1 * energy / (300 * Config.RESISTENCIA.get()));
+        int wanted = (int) Math.min(20, 0.08 * energy / (300 * Config.RESISTENCIA.get()));
+        double reach = 6 + Math.min(30, Math.sqrt(energy) / 12);
+        Vector3d local = body.logicalPose().transformPositionInverse(new Vector3d(point));
         Vector3d speed = new Vector3d(before).mul(0.6);
         List<BlockPos> emptied = new ArrayList<>();
-        for (int k = 0; k < wanted * 8 && wanted > 0; k++) {
+        for (int k = 0; k < 400 && wanted > 0; k++) {
             int b = random.nextInt(Math.max(1, s.count));
             BlockPos at = BlockPos.containing(sim.layout.ox + s.x[b], sim.layout.oy + s.y[b], sim.layout.oz + s.z[b]);
             BlockState state = level.getBlockState(at);
-            // Ceden las cubiertas que no tienen nada debajo y lo que sobresale por arriba.
-            if (state.isAir() || state.hasBlockEntity() || !level.getBlockState(at.below()).canBeReplaced() && !level.getBlockState(at.above()).canBeReplaced()) continue;
+            if (state.isAir() || state.hasBlockEntity() || local.distanceSquared(at.getX(), at.getY(), at.getZ()) > reach * reach) continue;
+            // Solo planchas finas: con hueco a los dos lados y sin mar detras.
+            if (!thin(at)) continue;
             if (Toughness.energy(state) * Config.RESISTENCIA.get() > energy) continue;
             wanted--;
             emptied.addAll(Breaker.tear(this, at, 1 + random.nextInt(6), new Vector3d(speed), random));
         }
         Breaker.dropLoose(this, emptied, speed, random);
+    }
+
+    private boolean thin(BlockPos at) {
+        for (Direction d : new Direction[]{Direction.UP, Direction.NORTH, Direction.EAST}) {
+            BlockPos a = at.relative(d), b = at.relative(d.getOpposite());
+            if (roomAt(a) != 0 && roomAt(b) != 0) return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- partirse en dos

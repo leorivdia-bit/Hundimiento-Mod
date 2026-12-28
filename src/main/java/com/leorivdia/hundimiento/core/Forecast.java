@@ -65,6 +65,15 @@ public final class Forecast {
         for (double t = 0; t < seconds; t += 0.1) move(0.1);
     }
 
+    /** Avanza inundacion y movimiento unos segundos. */
+    public void advance(double seconds) {
+        for (double t = 0; t < seconds; t += 0.1) {
+            sim.setPose(ux, uy, uz, h);
+            sim.step(0.1);
+            move(0.1);
+        }
+    }
+
     /** Baja o sube el centro de masas segun la vertical y gira el barco hacia el equilibrio, con mucho amortiguamiento. */
     private void move(double dt) {
         double before = h + ux * body.cx + uy * body.cy + uz * body.cz;
@@ -113,7 +122,11 @@ public final class Forecast {
             trim = Math.max(trim, Math.toDegrees(Math.asin(Math.min(1, Math.abs(along)))));
             if (sunk(total) > 0.995 && v < 0) return new Result(Outcome.SE_HUNDE, t, sim.totalWater(), list, trim);
             if (girder != null && Math.floor(t) != Math.floor(t - dt)) {
-                double ratio = girder.bend(sim.alongX, sim.stations, null, body.gravity, Math.sqrt(Math.max(0, 1 - along * along))).ratio();
+                Girder.Load load = new Girder.Load();
+                load.stations = sim.stations;
+                load.gravity = body.gravity;
+                load.upright = Math.sqrt(Math.max(0, 1 - along * along));
+                double ratio = girder.bend(sim.alongX, load).ratio();
                 strain = Math.max(strain, ratio);
                 if (ratio > 1 && Double.isNaN(breaking)) breaking = t;
             }

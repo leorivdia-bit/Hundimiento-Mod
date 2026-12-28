@@ -155,6 +155,7 @@ public final class Prueba {
         if (step == 0 && GUION.equals("choques")) step = 50;
         if (step == 50) {
             Config.OLEAJE.set(0.0);
+            Config.CHOQUES.set(true);
             if (!PruebaChoques.run(server, level)) return;
             if (GUION.equals("choques")) {
                 finish(server, !failed);
@@ -167,6 +168,8 @@ public final class Prueba {
         switch (step) {
             case 0 -> {
                 Config.OLEAJE.set(0.0);
+                // Estas pruebas miden la inundacion: los golpes contra el fondo tienen las suyas.
+                Config.CHOQUES.set(false);
                 pool(level, 0, 0, 100, 60);
                 int y = WATER_TOP - 1;
                 a = build(level, new BlockPos(6, y, 6), 9, 7, 17, (i, j, k) -> box(i, j, k, 9, 7, 17, planks));

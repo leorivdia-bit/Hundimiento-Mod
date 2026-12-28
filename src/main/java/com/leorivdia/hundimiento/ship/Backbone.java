@@ -36,6 +36,7 @@ public final class Backbone {
     private double front, pace;
     private long seed;
     private int nextGroan;
+    private final Girder.Load load = new Girder.Load();
 
     Backbone(Ship ship) {
         this.ship = ship;
@@ -50,16 +51,24 @@ public final class Backbone {
         return cut;
     }
 
-    /** contact es la fuerza de un choque repartida por rebanadas, o null en el control normal. */
-    void check(double[] contact, double seconds) {
+    /** up y side son las fuerzas de un golpe por rebanadas, hacia arriba y de lado, o null en el control normal. */
+    void check(double[] up, double[] side, double seconds) {
         FloodSim sim = ship.sim();
         Girder girder = ship.girder();
         if (cut || sim == null || girder == null || sim.stations == null || !Config.SE_PARTE.get()) return;
         double along = ship.upAlong(sim.alongX);
-        Girder.Bending b = girder.bend(sim.alongX, sim.stations, contact, DimensionPhysicsData.getGravity(ship.level()).length(), Math.sqrt(Math.max(0, 1 - along * along)));
+        load.stations = sim.stations;
+        load.up = up;
+        load.side = side;
+        load.gravity = DimensionPhysicsData.getGravity(ship.level()).length();
+        load.upright = Math.sqrt(Math.max(0, 1 - along * along));
+        SolidBricks s = sim.layout.solids;
+        double length = 1 + (sim.alongX ? s.maxX - s.minX : s.maxZ - s.minZ), beam = 1 + (sim.alongX ? s.maxZ - s.minZ : s.maxX - s.minX);
+        load.waves = Girder.waveMoment(length, beam, ship.seaState());
+        Girder.Bending b = girder.bend(sim.alongX, load);
         ratio = b.ratio() / Config.RESISTENCIA.get();
         // Un barco sano nunca se parte por su propio peso, por raro que sea su reparto de bloques.
-        boolean hurt = contact != null || sim.totalWater() > 0.03 * sim.layout.totalRoomCells();
+        boolean hit = up != null || side != null, hurt = hit || ship.woundCount() > 20 || sim.totalWater() > 0.03 * sim.layout.totalRoomCells();
         if (!hurt || ratio < 1) {
             strain = Math.max(0, strain - 0.3 * seconds);
             if (hurt && ratio > 0.6 && --nextGroan <= 0) groan();
@@ -68,7 +77,7 @@ public final class Backbone {
         strain += (0.5 + ratio - 1) * seconds;
         if (--nextGroan <= 0) groan();
         // Un golpe solo parte el barco de inmediato si supera con creces lo que aguanta.
-        if (strain > 1.5 || contact != null && ratio > 2.5) start(b.slice(), sim.alongX, b.hogging());
+        if (strain > 1.5 || hit && ratio > 2.5) start(b.slice(), sim.alongX, b.fromTop());
     }
 
     /** El casco se queja mucho antes de romperse. */

@@ -41,7 +41,7 @@ import static com.leorivdia.hundimiento.prueba.Prueba.sim;
 final class PruebaChoques {
     private static final int DEEP_TOP = 30;
     private static int tick, phase;
-    private static Hull crash, gentle, ram, target, sinker, liner;
+    private static Hull crash, gentle, ram, target, sinker, liner, mangled, mined;
     private static final Map<Block, Integer> START = new HashMap<>();
     private static double fastest, landed, deepest, forecast = -1, sunkAt = -1, contactSpeed;
     private static boolean broke;
@@ -207,6 +207,40 @@ final class PruebaChoques {
                     log("propio " + num(ShipManager.averageMillis()) + " ms por tick");
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
                     liner.body().markRemoved();
+                    phase = 6;
+                    tick = 0;
+                }
+            }
+            case 6 -> {
+                log("--- barco de 100 con el centro destrozado, y mina bajo la quilla ---");
+                mangled = small(level, new BlockPos(66, DEEP_TOP - 4, -150), Blocks.JUNGLE_PLANKS);
+                mined = small(level, new BlockPos(88, DEEP_TOP - 4, -150), Blocks.MANGROVE_PLANKS);
+                ShipManager.SPLITS.clear();
+                phase = 7;
+                tick = 0;
+                sprint(server, 3000);
+            }
+            case 7 -> {
+                if (tick < 60) return false;
+                if (tick == 60) log("intactos: esfuerzo " + num(ship(level, mangled).backbone().ratio()) + " y " + num(ship(level, mined).backbone().ratio()));
+                if (tick == 80) {
+                    // Falta casi toda la seccion central: solo queda la cubierta y un trozo de costado.
+                    for (int k = 47; k <= 53; k++) for (int j = 0; j < 9; j++) for (int i = 0; i < 13; i++) {
+                        if (j < 6 || i > 3) level.setBlock(mangled.inPlot(i, j, k), Blocks.AIR.defaultBlockState(), 3);
+                    }
+                    Vector3d under = mined.world(6.5, -1.5, 50);
+                    level.explode(null, under.x, under.y, under.z, 6, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+                    log("la mina deja " + ship(level, mined).woundCount() + " bloques agrietados y " + count(mined.body()) + " en su sitio; esfuerzo " + num(ship(level, mined).backbone().ratio()));
+                }
+                if (tick > 80 && tick % 40 == 0 && tick < 400) {
+                    log((tick - 80) / 20 + " s: esfuerzo " + num(ship(level, mangled).backbone().ratio()) + " y " + num(ship(level, mined).backbone().ratio()));
+                }
+                if (tick == 700) {
+                    check(ShipManager.SPLITS.containsValue(mangled.body()), "un barco de 100 con el centro destrozado se parte");
+                    check(ShipManager.SPLITS.containsValue(mined.body()), "una mina bajo la quilla parte un barco de 100");
+                    ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
+                    mangled.body().markRemoved();
+                    mined.body().markRemoved();
                     return true;
                 }
             }
@@ -225,6 +259,11 @@ final class PruebaChoques {
             if (shell != null) return shell;
             return (alongZ ? k : i) % bulkheads == 0 && j < ly - 2 ? b : null;
         });
+    }
+
+    private static Hull small(ServerLevel level, BlockPos corner, Block block) {
+        BlockState b = block.defaultBlockState();
+        return build(level, corner, 13, 9, 101, (i, j, k) -> k % 11 == 0 && j < 7 && i > 0 && i < 12 ? b : box(i, j, k, 13, 9, 101, b));
     }
 
     private static void deepPool(ServerLevel level, int x0, int z0, int x1, int z1) {

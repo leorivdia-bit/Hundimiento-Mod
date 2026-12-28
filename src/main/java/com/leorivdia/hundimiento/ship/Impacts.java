@@ -182,7 +182,7 @@ public final class Impacts {
         }
         double left = Math.max(0, energy - used);
         boolean broke = !failures.isEmpty() || !soil.isEmpty();
-        for (Ship s : ships) s.hit(energy, contactSlices(s, pairs.values()), Math.min(force, s.lostMomentum() / 0.05), broke);
+        for (Ship s : ships) s.hit(energy, contactSlices(s, pairs.values()), Math.min(force, s.lostMomentum() / 0.05), broke, contacts.getFirst().point);
         if (!broke) return;
         sound(level, contacts.getFirst(), energy, random);
 

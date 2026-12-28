@@ -9,7 +9,10 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.RenderShape;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Quaternionf;
@@ -47,6 +50,23 @@ final class DebrisRenderer extends EntityRenderer<Debris> {
         }
         stack.popPose();
         super.render(debris, yaw, partial, stack, buffers, light);
+    }
+
+    /** Un trozo pegado a una pared quedaria negro: se toma la luz mas clara de alrededor. */
+    @Override
+    protected int getBlockLightLevel(Debris debris, BlockPos pos) {
+        return brightest(debris, pos, LightLayer.BLOCK);
+    }
+
+    @Override
+    protected int getSkyLightLevel(Debris debris, BlockPos pos) {
+        return brightest(debris, pos, LightLayer.SKY);
+    }
+
+    private static int brightest(Debris debris, BlockPos pos, LightLayer layer) {
+        int light = debris.level().getBrightness(layer, pos);
+        for (Direction d : Direction.values()) light = Math.max(light, debris.level().getBrightness(layer, pos.relative(d)) - 1);
+        return light;
     }
 
     @Override
