@@ -190,7 +190,7 @@ final class Commands {
         for (int o = 0; o < sim.layout.openingCount && sim.layout.oa[o] == 0; o++) in += sim.flow[o];
         byte outcome = 0;
         double seconds = 0, speed = Config.VELOCIDAD.get();
-        if (sim.totalWater() > 0.5 && ship.falling() < 0.3) {
+        if (sim.totalWater() > 0.5 && !ship.sunk() && ship.falling() < 0.3) {
             // El pronostico se repite cada pocos segundos mientras el panel esta abierto.
             Forecast.Result r = ship.forecastEvery(100);
             if (r != null) {
@@ -198,7 +198,8 @@ final class Commands {
                 seconds = r.seconds() / Math.max(0.01, speed);
             }
         }
-        int flags = (ship.isBurning() ? PanelPayload.FIRE : 0) | (ship.powerState() != Power.LIT ? PanelPayload.NO_POWER : 0) | (ship.isLocked() ? PanelPayload.LOCKED : 0) | (ship.isHinged() || ship.backbone().breaking() ? PanelPayload.BENDING : 0);
+        int flags = (ship.isBurning() ? PanelPayload.FIRE : 0) | (ship.powerState() != Power.LIT ? PanelPayload.NO_POWER : 0) | (ship.isLocked() ? PanelPayload.LOCKED : 0) | (ship.isHinged() || ship.backbone().breaking() ? PanelPayload.BENDING : 0)
+                | (ship.falling() > 0.3 || ship.sunk() ? PanelPayload.SUNK : 0);
         PacketDistributor.sendToPlayer(player, new PanelPayload(ship.body.getUniqueId(), (float) in, (float) ship.backbone().ratio(), outcome, (float) seconds, (float) ship.speed(), (float) ship.falling(), (byte) flags));
     }
 

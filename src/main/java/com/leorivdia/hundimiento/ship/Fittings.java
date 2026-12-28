@@ -95,8 +95,10 @@ final class Fittings {
 
     private boolean underwater(Ship ship, FloodSim sim, BlockPos pos) {
         int room = ship.roomAt(pos);
-        if (room == 0 || sim.water[room] < 0.05) return false;
-        return ship.body.logicalPose().transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.4, pos.getZ() + 0.5)).y < sim.level[room];
+        if (room != 0 && sim.water[room] < 0.05) return false;
+        ship.body.logicalPose().transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.4, pos.getZ() + 0.5));
+        // Por fuera del casco, lo que moja es el mar.
+        return tmp.y < (room != 0 ? sim.level[room] : ship.seaOver(tmp.x, tmp.z));
     }
 
     // ---------------------------------------------------------------- puertas, trampillas y ventanas

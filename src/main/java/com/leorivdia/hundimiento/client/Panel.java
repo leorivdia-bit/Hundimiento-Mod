@@ -108,7 +108,7 @@ public final class Panel {
         shownStrain += (Math.min(1.2f, last.strain()) - shownStrain) * k;
 
         Font font = mc.font;
-        boolean wreck = last.falling() > 0.3f;
+        boolean wreck = (last.flags() & PanelPayload.SUNK) != 0;
         int x = 6, y = 6, height = PLAN_H + 74;
         g.fill(x, y, x + WIDTH, y + height, 0xC00B1622);
         frame(g, x, y, WIDTH, height, 0xFF3C5A73);
@@ -165,9 +165,11 @@ public final class Panel {
         g.enableScissor(x + 1, y + 1, x + PLAN_W - 1, y + PLAN_H - 1);
         var box = body.boundingBox();
         double middle = (box.minY() + box.maxY()) / 2;
+        // Los barcos pequenos se amplian para que ocupen el cuadro.
+        float zoom = Mth.clamp(Math.min((PLAN_W - 14f) / (p.w + 2), (PLAN_H - 10f) / (p.h + 2)), 1, 4);
         // El mar, a su altura respecto al centro del barco.
         if (ship.sea > -1e8) {
-            int sea = (int) Math.round(y + PLAN_H / 2.0 - (ship.sea - middle) / p.scale);
+            int sea = (int) Math.round(y + PLAN_H / 2.0 - (ship.sea - middle) * zoom / p.scale);
             int top = Mth.clamp(sea, y, y + PLAN_H);
             g.fillGradient(x, top, x + PLAN_W, y + PLAN_H, 0xFF16354F, 0xFF0C1F31);
             if (sea > y && sea < y + PLAN_H) g.fill(x, sea, x + PLAN_W, sea + 1, 0xFF5D8FB4);
@@ -177,6 +179,7 @@ public final class Panel {
         g.pose().translate(x + PLAN_W / 2f, y + PLAN_H / 2f, 0);
         // up apunta a la vertical vista desde el barco: si su parte a lo largo es positiva, ese extremo esta mas alto.
         g.pose().mulPose(Axis.ZP.rotation((float) -Math.asin(Mth.clamp(along, -1, 1))));
+        g.pose().scale(zoom, zoom, 1);
         g.pose().translate(-(p.w + 2) / 2f, -(p.h + 2) / 2f, 0);
         g.blit(TEXTURE, 0, 0, 0, 0, p.w + 2, p.h + 2, texture.getPixels().getWidth(), texture.getPixels().getHeight());
         g.pose().popPose();
@@ -202,10 +205,10 @@ public final class Panel {
                 double height = ship.sim.heightOf(p.alongX ? along : middle, y, p.alongX ? middle : along);
                 boolean wet = ship.sim.water[r] > 0.02 && (ship.sim.water[r] >= l.roomCells[r] * 0.995 || height < ship.sim.level[r]);
                 float smoke = ship.shownSmoke(r);
-                color = wet ? abgr(0xFF, 0x3D, 0x92, 0xDE) : smoke > 0.05f && height > ship.smokeBase(r) ? abgr(0xFF, 0x6B, 0x55, 0x4A) : abgr(0xFF, 0x24, 0x33, 0x40);
+                color = wet ? abgr(0xFF, 0x3D, 0x92, 0xDE) : smoke > 0.05f && height > ship.smokeBase(r) ? abgr(0xFF, 0x6B, 0x55, 0x4A) : abgr(0xFF, 0x2B, 0x3C, 0x4A);
                 // Los mamparos entre salas se marcan un poco.
                 int side = at(p, u + 1, v), above = at(p, u, v + 1);
-                if (side != 0 && side != r || above != 0 && above != r) color = wet ? abgr(0xFF, 0x2A, 0x6C, 0xAB) : abgr(0xFF, 0x40, 0x54, 0x65);
+                if (side != 0 && side != r || above != 0 && above != r) color = wet ? abgr(0xFF, 0x2A, 0x6C, 0xAB) : abgr(0xFF, 0x4C, 0x62, 0x75);
             } else if (at(p, u - 1, v) != 0 || at(p, u + 1, v) != 0 || at(p, u, v - 1) != 0 || at(p, u, v + 1) != 0) {
                 color = abgr(0xFF, 0xC9, 0xD6, 0xDF);
             }
