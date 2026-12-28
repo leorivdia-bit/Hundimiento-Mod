@@ -727,6 +727,18 @@ public final class Ship {
         return out.add(work.cross(work2));
     }
 
+    boolean alive() {
+        if (body.isRemoved() || body.getMassTracker().isInvalid()) return false;
+        RigidBodyHandle handle = SubLevelPhysicsSystem.require(level).getPhysicsHandle(body);
+        return handle != null && handle.isValid();
+    }
+
+    String describe() {
+        BoundingBox3ic box = body.getPlot().getBoundingBox();
+        return (box.maxX() - box.minX() + 1) + "x" + (box.maxY() - box.minY() + 1) + "x" + (box.maxZ() - box.minZ() + 1) + " masa " + (long) body.getMassTracker().getMass()
+                + " de " + before + " a " + after;
+    }
+
     double lostMomentum() {
         return before.distance(after) * body.getMassTracker().getMass();
     }

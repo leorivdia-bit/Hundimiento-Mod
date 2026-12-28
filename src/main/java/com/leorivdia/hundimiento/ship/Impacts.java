@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -37,6 +38,7 @@ public final class Impacts {
     private record Contact(@Nullable Ship a, @Nullable Ship b, BlockPos cellA, BlockPos cellB, Vector3d inwardA, Vector3d inwardB, Vector3d point, double weight) {
     }
 
+    private static final boolean DEBUG = System.getProperty("hundimiento.prueba") != null;
     private static final int MAX_CONTACTS = 1500;
     /** Parte de su aguante que un bloque recupera sin danarse. */
     private static final double ELASTIC = 0.15;
@@ -125,7 +127,14 @@ public final class Impacts {
         }
         Map<Ship, List<Contact>> islands = new HashMap<>();
         for (Contact c : all) islands.computeIfAbsent(root(group, c.a != null ? c.a : c.b), s -> new ArrayList<>()).add(c);
-        for (List<Contact> island : islands.values()) resolve(level, island, ground);
+        for (List<Contact> island : islands.values()) {
+            try {
+                resolve(level, island, ground);
+            } catch (RuntimeException e) {
+                // Un fallo aqui no debe tumbar la partida: se pierde el dano de este golpe y nada mas.
+                Hundimiento.LOG.error("Fallo al calcular un choque", e);
+            }
+        }
     }
 
     private static Ship root(Map<Ship, Ship> group, Ship s) {
@@ -179,6 +188,12 @@ public final class Impacts {
 
         for (Map.Entry<Ship, List<Failure>> e : failures.entrySet()) damage(level, e.getKey(), e.getValue(), left / pairs.size(), random);
         dig(level, soil, random);
+        if (DEBUG) {
+            Hundimiento.LOG.info("[choque] energia {} gastada {} contactos {} rotos {} suelo {} barcos {}", (long) energy, (long) used, pairs.size(),
+                    failures.values().stream().mapToInt(List::size).sum(), soil.size(), ships.stream().map(Ship::describe).toList());
+        }
+        // Un barco pequeno puede haberse deshecho del todo.
+        ships.removeIf(s -> !s.alive());
         // Lo que no se ha gastado en romper sigue siendo movimiento.
         if (left > 0.02 * energy) giveBack(ships, left);
     }
