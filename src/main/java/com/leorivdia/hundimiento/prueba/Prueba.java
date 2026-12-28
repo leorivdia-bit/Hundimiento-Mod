@@ -125,6 +125,7 @@ public final class Prueba {
     private static Hull a, b, c, d, big;
     private static double before, trimMax, start, saved;
     private static Pig pig;
+    private static Perfil perfil;
     private static Vector3d home;
     private static long nativeStart, nativeSum;
     private static double native_;
@@ -272,6 +273,8 @@ public final class Prueba {
                     dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle h = dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(big.body);
                     h.addLinearAndAngularVelocity(h.getLinearVelocity(new Vector3d()).negate(), new Vector3d());
                 }
+                if (tick == 260) perfil = new Perfil(Thread.currentThread());
+                if (tick == 400) perfil.stop().forEach(Prueba::log);
                 if (tick == 240) {
                     int mid = size[2] / 2;
                     log("tick medio a flote: " + num(server.getAverageTickTimeNanos() / 1e6) + " ms; propio: " + num(ShipManager.averageMillis()) + " ms");
