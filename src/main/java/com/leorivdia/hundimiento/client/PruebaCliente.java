@@ -233,8 +233,8 @@ final class PruebaCliente {
         if (drained == 0 && t > 600 && t % 20 == 0) server(level -> {
             int down = 0;
             if (since % 400 == 0) for (var ship : com.leorivdia.hundimiento.ship.ShipManager.ships(level)) if (ship.sim() != null && ship.isPiece() && ship.sim().layout.totalRoomCells() > 500) Hundimiento.LOG.info("[prueba] {} s: {}", since / 20, ship.wreckState());
-            for (var ship : com.leorivdia.hundimiento.ship.ShipManager.ships(level)) if (ship.isPiece() && ship.sim() != null && ship.sim().layout.totalRoomCells() > 500 && ship.landings() > 0 && !ship.isLanding() && ship.body.logicalPose().position().y() < Prueba.FLOOR + 30) down++;
-            if (down >= 2 && ++calm > 20 || since > 5000) {
+            for (var ship : com.leorivdia.hundimiento.ship.ShipManager.ships(level)) if (ship.isPiece() && ship.sim() != null && ship.sim().layout.totalRoomCells() > 500 && ship.isResting() && ship.body.logicalPose().position().y() < Prueba.FLOOR + 30) down++;
+            if (down >= 2 && ++calm > 20 || since > 5600) {
                 Prueba.deep(level, 130, 0, 210, 150, 0, false);
                 drained = -1;
             }

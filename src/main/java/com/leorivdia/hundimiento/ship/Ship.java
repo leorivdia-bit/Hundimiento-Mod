@@ -318,9 +318,12 @@ public final class Ship {
         }
         if (mud > 0) mud--;
         double speed = motion().length();
-        still = speed < 0.06 ? still + 1 : 0;
+        still = speed < 0.06 && turning() < 0.012 ? still + 1 : 0;
         if (asleep && (speed > 0.15 || dirty || landing != null)) asleep = false;
-        else if (!asleep && sunk && still > 200 && landing == null && !dirty && running == null) asleep = true;
+        else if (!asleep && sunk && still > 200 && landing == null && !dirty && running == null) {
+            asleep = true;
+            seaMark = seaHeight();
+        }
         if (sunk && speed > 0.4 && now % 3 == 0 && sim.layout.solids.count > 0) {
             Vector3d p = somewhere(level.random);
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_COLUMN_UP, p.x, p.y, p.z, 4, 1.2, 0.6, 1.2, 0.05);
@@ -331,6 +334,24 @@ public final class Ship {
             return true;
         }
         return false;
+    }
+
+    private double seaMark;
+
+    /** Altura media del mar sobre el casco; sin mar cuenta como muy baja. */
+    private double seaHeight() {
+        double total = 0;
+        for (double h : sim.solidTop) total += Math.max(-200, h);
+        return total / Math.max(1, sim.solidTop.length);
+    }
+
+    private double turning() {
+        return SubLevelPhysicsSystem.require(level).getPhysicsHandle(body).getAngularVelocity(new Vector3d()).length();
+    }
+
+    /** Si lleva unos segundos quieto en el fondo. */
+    public boolean isResting() {
+        return landings > 0 && landing == null && still > 100;
     }
 
     /** Trozo suelto y pequeno de un barco roto. */
@@ -588,6 +609,14 @@ public final class Ship {
             if (now % 5 == 0) sync();
             return;
         }
+        if (asleep) {
+            // Si el mar ha subido o bajado, el empuje guardado ya no vale.
+            updateSea(now, false);
+            if (Math.abs(seaHeight() - seaMark) > 0.5) {
+                asleep = false;
+                still = 0;
+            }
+        }
         if (sim.layout.roomCount == 0) {
             updateSea(now, false);
             if (now % 5 == 0) sync();
@@ -769,7 +798,7 @@ public final class Ship {
         if (!push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), work, work2, dt)) return;
         unhook(body.logicalPose(), mass.getMass(), dt);
         // Despierta el cuerpo solo si el empuje ha cambiado; un barco en calma puede dormirse.
-        boolean wake = Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
+        boolean wake = sunk && still < 150 || Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
         if (wake) lastLift = sim.lift;
         handle.applyLinearAndAngularImpulse(impulse, torque, wake);
     }
