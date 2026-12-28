@@ -40,7 +40,8 @@ import static com.leorivdia.hundimiento.prueba.Prueba.sim;
 /** Golpes, rotura en dos y caida al fondo: que se rompa lo que toca y que no se pierda ningun bloque. */
 final class PruebaChoques {
     private static final int DEEP_TOP = 30;
-    private static int tick, phase;
+    private static int tick, phase = System.getProperty("hundimiento.guion", "todo").equals("estres") ? 8 : 0, round;
+    private static final List<Hull> MANY = new java.util.ArrayList<>();
     private static Hull crash, gentle, ram, target, sinker, liner, mangled, mined;
     private static final Map<Block, Integer> START = new HashMap<>();
     private static double fastest, landed, deepest, forecast = -1, sunkAt = -1, contactSpeed;
@@ -248,7 +249,42 @@ final class PruebaChoques {
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
                     mangled.body().markRemoved();
                     mined.body().markRemoved();
-                    return true;
+                    phase = 8;
+                    tick = 0;
+                }
+            }
+            case 8 -> {
+                log("--- muchos barcos partiendose a la vez ---");
+                deepPool(level, 60, -170, 110, -20);
+                phase = 9;
+                tick = 0;
+            }
+            case 9 -> {
+                // Cuatro tandas de seis barcos: busca los casos raros que solo salen de vez en cuando.
+                int t = tick % 700;
+                if (t == 1) {
+                    for (int k = 0; k < 6; k++) {
+                        int part = k;
+                        BlockState b = Blocks.SPRUCE_PLANKS.defaultBlockState(), iron = Blocks.IRON_BLOCK.defaultBlockState();
+                        MANY.add(build(level, new BlockPos(62 + 16 * (k % 3), DEEP_TOP - 5 - round, k < 3 ? -165 : -90), 13, 12, 60, (i, j, z) ->
+                                z % 9 == 0 && j < 7 && i > 0 && i < 12 ? b : j == 1 && z % 4 == part % 4 && i > 2 && i < 10 ? iron
+                                        : j == 7 ? (z % 9 == 5 ? null : b) : j < 8 ? box(i, j, z, 13, 8, 60, b) : i > 4 && i < 8 && z % 15 > 11 ? b : null));
+                    }
+                    sprint(server, 700);
+                }
+                if (t == 60) for (Hull h : MANY) for (int i = 4; i < 9; i++) for (int z = 50; z < 58; z += 3) level.setBlock(h.inPlot(i, 0, z), Blocks.AIR.defaultBlockState(), 3);
+                if (t == 120) for (Hull h : MANY) {
+                    Ship s = ShipManager.get(level, h.body());
+                    if (s != null && s.sim() != null) s.backbone().force();
+                }
+                if (t == 690) {
+                    log("tanda " + ++round + ": " + ShipManager.SPLITS.size() + " roturas, " + SubLevelContainer.getContainer(level).getAllSubLevels().size() + " cuerpos, " + debris(level) + " trozos");
+                    for (ServerSubLevel body : List.copyOf(SubLevelContainer.getContainer(level).getAllSubLevels())) if (!body.isRemoved()) body.markRemoved();
+                    MANY.clear();
+                    if (round == 4) {
+                        check(true, "el juego sigue en pie despues de 24 roturas");
+                        return true;
+                    }
                 }
             }
             default -> {

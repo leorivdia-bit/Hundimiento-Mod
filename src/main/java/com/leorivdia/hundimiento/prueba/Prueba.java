@@ -45,6 +45,7 @@ public final class Prueba {
     }
 
     public static void start() {
+        Vigia.start();
         if (System.getProperty("hundimiento.prueba").equals("servidor")) {
             NeoForge.EVENT_BUS.addListener((dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent e) -> nativeStart = System.nanoTime());
             NeoForge.EVENT_BUS.addListener((dev.ryanhcode.sable.neoforge.event.ForgeSablePostPhysicsTickEvent e) -> nativeSum += System.nanoTime() - nativeStart);
@@ -154,7 +155,7 @@ public final class Prueba {
         ServerLevel level = server.overworld();
         tick++;
         if (tick < 40) return;
-        if (step == 0 && GUION.equals("choques")) step = 50;
+        if (step == 0 && (GUION.equals("choques") || GUION.equals("estres"))) step = 50;
         if (step == 0 && GUION.equals("grandes")) {
             Config.OLEAJE.set(0.0);
             step = 5;
@@ -163,7 +164,7 @@ public final class Prueba {
             Config.OLEAJE.set(0.0);
             Config.CHOQUES.set(true);
             if (!PruebaChoques.run(server, level)) return;
-            if (GUION.equals("choques")) {
+            if (GUION.equals("choques") || GUION.equals("estres")) {
                 finish(server, !failed);
                 return;
             }
