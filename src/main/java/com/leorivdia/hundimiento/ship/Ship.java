@@ -158,6 +158,7 @@ public final class Ship {
         mired = data.getBoolean("enterrado");
         if (mired) mudLevel = data.getDouble("nivel");
         plating.load(data.getByteArray("chapa"));
+        plating.loadAge(data);
         if (data.contains("doblez")) bend = Bend.load(this, data.getCompound("doblez"));
         embedded = data.contains("clavado") ? data.getDouble("clavado") : Double.NaN;
         grown = data.getInt("algas");
@@ -197,6 +198,21 @@ public final class Ship {
     private boolean stuck;
     private @Nullable Bend bend;
     private final Plating plating = new Plating(this);
+
+    /** Solo para las pruebas: lo envejece de golpe, de 0 a 1. */
+    public void grow(double age) {
+        plating.age(age);
+    }
+
+    /** Solo para las pruebas: un muestrario de danos en un costado. at es un bloque del centro de ese costado. */
+    public void batter(BlockPos at) {
+        Vector3d in = new Vector3d(-1, 0, 0), out = new Vector3d(1, 0, 0);
+        plating.push(at.getX() + 1, at.getY(), at.getZ() - 18, in, 6, 1.1);
+        plating.sample(at.getX() + 1, at.getY(), at.getZ() + 2);
+        for (int y = -2; y <= 1; y++) for (int z = -2; z <= 2; z++) level.destroyBlock(at.offset(0, y + 1, z + 18), false);
+        plating.hole(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 18.5, out, 3, 2.4, 1.2);
+        plating.push(at.getX() - 9, at.getY() + 11, at.getZ(), new Vector3d(0, -1, 0), 7, 1.2);
+    }
 
     Plating plating() {
         return plating;
@@ -546,7 +562,6 @@ public final class Ship {
         if (landings > 0 && !bedded) ashore++;
         if (!tower && !bedded && now % 4 == 0 && (fall > 0.2 || landings > 0)) crushTowers();
         if (mire == null && !bedded && splitting == null && grid != null && scan == null && (!Double.isNaN(embedded) || now % 4 == 0 && nearSoil())) mire = new Mire(this, embedded);
-        if (now % 5 == 0 && landing == null) plating.sync();
         if (bend != null) {
             if (splitting != null || backbone.breaking() || mire == null) bend.stop();
             else if (mire.touched()) bend.settle(pitch());
@@ -1203,6 +1218,10 @@ public final class Ship {
         }
         if (age % 5 == 0) locked = PhysicsStaff.isLocked(level, body);
         if (age % 40 == 1) updateWeather();
+        if (now % 5 == 0 && splitting == null) {
+            plating.weather(now);
+            plating.sync();
+        }
         updateAnalysis(now);
         if (sim == null || waiting()) return;
         if (now % 10 == 0) syncWounds();
@@ -2566,6 +2585,7 @@ public final class Ship {
         data.putUUID("familia", family);
         data.putBoolean("trozo", true);
         if (plating.size() > 0) data.putByteArray("chapa", plating.save(anchor));
+        plating.saveAge(data);
         data.putBoolean("roto", broken || recentlyHurt());
         data.putLongArray("roturas", packBreaks(anchor));
         data.putLongArray("huecos", holes.toLongArray());
@@ -2946,6 +2966,7 @@ public final class Ship {
         if (bend != null && bend.degrees() > 0) data.put("doblez", bend.save());
         if (mire != null && mire.touched()) data.putDouble("clavado", mire.level());
         if (plating.size() > 0) data.putByteArray("chapa", plating.save());
+        plating.saveAge(data);
         if (grown > 0) data.putInt("algas", grown);
         if (mourned) data.putBoolean("llorado", true);
         if (tower) data.putBoolean("torre", true);

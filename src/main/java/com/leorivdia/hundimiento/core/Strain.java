@@ -259,7 +259,9 @@ public final class Strain {
      */
     public static final class Dent implements Entry {
         public final int kind, seed;
-        public final float cx, cy, cz, nx, ny, nz, tx, ty, tz, a, b, h, depth;
+        /** El centro, con toda su precision: las parcelas estan a veinte millones de bloques. */
+        public final double cx, cy, cz;
+        public final float nx, ny, nz, tx, ty, tz, a, b, h, depth;
         private final float sx, sy, sz;
 
         public Dent(int kind, int seed, double cx, double cy, double cz, double nx, double ny, double nz, double tx, double ty, double tz, double a, double b, double h, double depth) {
@@ -274,9 +276,9 @@ public final class Strain {
             ty -= k * ny;
             tz -= k * nz;
             double m = Math.sqrt(tx * tx + ty * ty + tz * tz);
-            this.cx = (float) cx;
-            this.cy = (float) cy;
-            this.cz = (float) cz;
+            this.cx = cx;
+            this.cy = cy;
+            this.cz = cz;
             this.nx = (float) nx;
             this.ny = (float) ny;
             this.nz = (float) nz;
@@ -418,7 +420,7 @@ public final class Strain {
         public void write(DataOutput out) throws IOException {
             out.writeByte(kind);
             out.writeInt(seed);
-            for (float v : new float[]{cx, cy, cz, nx, ny, nz, tx, ty, tz, a, b, h, depth}) out.writeFloat(v);
+            for (float v : new float[]{(float) cx, (float) cy, (float) cz, nx, ny, nz, tx, ty, tz, a, b, h, depth}) out.writeFloat(v);
         }
     }
 

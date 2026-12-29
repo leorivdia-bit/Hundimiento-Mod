@@ -6,10 +6,12 @@ import com.leorivdia.hundimiento.core.Crumple;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.Scars;
 import com.leorivdia.hundimiento.core.Strain;
+import com.leorivdia.hundimiento.net.PatinaPayload;
 import com.leorivdia.hundimiento.net.StrainPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -116,6 +118,14 @@ final class Plating {
         keep(all);
     }
 
+    /** Una grieta y unas arrugas bien marcadas, para las pruebas. */
+    void sample(double x, double y, double z) {
+        List<Strain.Entry> all = new ArrayList<>();
+        all.add(new Strain.Dent(Strain.CRACK, 3, x, y - 1, z, 1, 0, 0, 0, 1, 0, 8, 8, 2.5, 1.9));
+        all.add(new Strain.Dent(Strain.WRINKLE, 1, x, y - 2, z - 11, 1, 0, 0, 0, 0.5, 1, 9, 6, 2.5, 0.7));
+        keep(all);
+    }
+
     void hole(BlockPos at, Direction way, double long_, double tall, double depth) {
         hole(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5, new Vector3d(way.getStepX(), way.getStepY(), way.getStepZ()), long_, tall, depth);
     }
@@ -148,6 +158,57 @@ final class Plating {
             PacketDistributor.sendToPlayer(player, new StrainPayload(ship.body.getUniqueId(), from, pack(entries.subList(from, to))));
             sent.put(id, to);
         }
+    }
+
+    // ---------------------------------------------------------------- los anos
+
+    /** Lo que ha envejecido en el fondo, de 0 a 1, y cuando se conto por ultima vez, o -1 si ahora no envejece. */
+    private double aged;
+    private long counted = -1;
+    private int turn = 1;
+    private final Map<UUID, Integer> told = new HashMap<>();
+
+    /** Un pecio envejece desde que toca fondo, tambien con el mundo lejos o cerrado; si se reflota, se queda como estaba. */
+    void weather(long now) {
+        double hours = Config.VEJEZ.get();
+        boolean down = hours > 0 && ship.landings() > 0 && ship.sunk();
+        if (down) {
+            if (counted < 0) turn++;
+            else aged = Math.min(1, aged + Math.max(0, now - counted) / (hours * 72000));
+            counted = now;
+            if (now % 6000 == 0) turn++;
+        } else if (counted >= 0) {
+            counted = -1;
+            turn++;
+        }
+        if (aged <= 0 && !down || now % 20 != 0) return;
+        told.keySet().retainAll(ship.body.getTrackingPlayers());
+        for (UUID id : ship.body.getTrackingPlayers()) {
+            if (told.getOrDefault(id, 0) == turn) continue;
+            ServerPlayer player = ship.level().getServer().getPlayerList().getPlayer(id);
+            if (player == null) continue;
+            Vector3d up = ship.body.logicalPose().orientation().transformInverse(new Vector3d(0, 1, 0));
+            PacketDistributor.sendToPlayer(player, new PatinaPayload(ship.body.getUniqueId(), (float) aged, down ? (float) (1 / (hours * 72000)) : 0, (byte) Direction.getNearest(up.x, up.y, up.z).get3DDataValue()));
+            told.put(id, turn);
+        }
+    }
+
+    /** Para las pruebas: lo envejece de golpe. */
+    void age(double to) {
+        aged = to;
+        turn++;
+    }
+
+    void saveAge(CompoundTag data) {
+        if (aged <= 0 && counted < 0) return;
+        data.putDouble("edad", aged);
+        data.putLong("contado", counted);
+    }
+
+    void loadAge(CompoundTag data) {
+        if (!data.contains("edad")) return;
+        aged = data.getDouble("edad");
+        counted = data.getLong("contado");
     }
 
     // ---------------------------------------------------------------- guardado

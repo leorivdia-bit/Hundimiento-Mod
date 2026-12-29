@@ -45,7 +45,7 @@
     "ReachAroundPoolMixin",
     "ReachAroundSubLevelRenderDispatcherMixin",
     "SectionCompilerMixin",
-    "sodium.BlockRendererMixin"
+    "ModelBlockRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

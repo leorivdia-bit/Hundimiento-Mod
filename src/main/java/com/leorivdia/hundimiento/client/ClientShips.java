@@ -129,6 +129,11 @@ public final class ClientShips {
         Strains.receive(p);
     }
 
+    public static void receive(com.leorivdia.hundimiento.net.PatinaPayload p) {
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        Patina.receive(p);
+    }
+
     public static void receive(StatePayload p) {
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
     }
@@ -188,6 +193,7 @@ public final class ClientShips {
         Lights.clear();
         Bends.clear();
         Strains.clear();
+        Patina.clear();
         Panel.clear();
         SeaMask.disable();
     }

@@ -2,13 +2,15 @@ package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.core.Curve;
 import com.leorivdia.hundimiento.core.Strain;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.function.Supplier;
 
 /** Las ocho esquinas de un bloque de un casco deformado. Cada punto de su dibujo se mueve segun las que tenga mas cerca. Uno por hilo. */
 public final class Warp {
@@ -19,15 +21,21 @@ public final class Warp {
     private final Strain.Probe probe = new Strain.Probe();
     private final float[] point = new float[3];
     private final BlockPos.MutableBlockPos next = new BlockPos.MutableBlockPos();
-    private boolean bent, loose;
+    private final Patina.Look look = new Patina.Look();
+    private boolean bent, loose, aged;
 
     public static Warp get() {
         return HERE.get();
     }
 
     /** Prepara un bloque. Devuelve false si se dibuja donde siempre. */
-    public boolean start(BlockGetter level, BlockPos pos) {
+    public boolean start(BlockGetter level, BlockState state, BlockPos pos) {
         bent = loose = false;
+        aged = look.start(state, pos);
+        return shape(level, pos) || aged;
+    }
+
+    private boolean shape(BlockGetter level, BlockPos pos) {
         Strain.Entry[] entries = Strains.near(pos);
         Curve curve = Bends.at(pos.getX(), pos.getZ());
         if (entries == null && curve == null) return false;
@@ -64,6 +72,11 @@ public final class Warp {
         return bent;
     }
 
+    /** Si es de un pecio que ya ha empezado a cambiar de color. */
+    public boolean aged() {
+        return aged;
+    }
+
     /** Si se ha separado de algun vecino: entonces hay que dibujar tambien las caras que se tocaban. */
     public boolean loose() {
         return loose;
@@ -71,6 +84,10 @@ public final class Warp {
 
     /** Lo que se mueve un punto del bloque, de 0 a 1 en cada eje. */
     public float[] at(float x, float y, float z) {
+        if (!bent) {
+            point[0] = point[1] = point[2] = 0;
+            return point;
+        }
         x = Math.max(0, Math.min(1, x));
         y = Math.max(0, Math.min(1, y));
         z = Math.max(0, Math.min(1, z));
@@ -86,72 +103,92 @@ public final class Warp {
     }
 
     /** Cuanto se aclara u oscurece una cara que se ha inclinado. before y after son sus cuatro esquinas, x y z seguidas. */
-    public static float light(float[] before, float[] after) {
+    private static float light(float[] before, float[] after) {
         float[] a = normal(before), b = normal(after);
         return a == null || b == null ? 1 : Strain.light(a[0], a[1], a[2], b[0], b[1], b[2]);
     }
 
+    /** Hacia donde mira una cara con esas cuatro esquinas, o null si no tiene superficie. */
     private static float[] normal(float[] p) {
         float ax = p[6] - p[0], ay = p[7] - p[1], az = p[8] - p[2], bx = p[9] - p[3], by = p[10] - p[4], bz = p[11] - p[5];
         float x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, n = (float) Math.sqrt(x * x + y * y + z * z);
         return n < 1e-6f ? null : new float[]{x / n, y / n, z / n};
     }
 
-    /** El dibujo normal del juego, sin Sodium: mueve las esquinas de cada cara antes de pasarla. */
-    public VertexConsumer wrap(VertexConsumer out) {
-        return new Bent(out, this);
+    // ---------------------------------------------------------------- las caras
+
+    private boolean active;
+    private Supplier<VertexConsumer> stains;
+
+    /** Desde ahora y hasta stop, las caras que se dibujen en este hilo son las de este bloque. stains da donde se dibujan las manchas, o null. */
+    public void begin(Supplier<VertexConsumer> stains) {
+        active = true;
+        this.stains = stains;
     }
 
-    private record Bent(VertexConsumer out, Warp warp) implements VertexConsumer {
-        @Override
-        public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float[] brightness, float red, float green, float blue, float alpha, int[] light, int overlay, boolean read) {
-            int[] data = quad.getVertices().clone();
-            int stride = data.length / 4;
-            float[] before = new float[12], after = new float[12];
-            for (int i = 0; i < 4; i++) {
-                float x = Float.intBitsToFloat(data[i * stride]), y = Float.intBitsToFloat(data[i * stride + 1]), z = Float.intBitsToFloat(data[i * stride + 2]);
-                float[] move = warp.at(x, y, z);
-                before[3 * i] = x;
-                before[3 * i + 1] = y;
-                before[3 * i + 2] = z;
-                data[i * stride] = Float.floatToRawIntBits(after[3 * i] = x + move[0]);
-                data[i * stride + 1] = Float.floatToRawIntBits(after[3 * i + 1] = y + move[1]);
-                data[i * stride + 2] = Float.floatToRawIntBits(after[3 * i + 2] = z + move[2]);
-            }
-            float k = light(before, after);
-            float[] shade = new float[4];
-            for (int i = 0; i < 4; i++) shade[i] = Math.min(1, brightness[i] * k);
-            out.putBulkData(pose, new BakedQuad(data, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade()), shade, red, green, blue, alpha, light, overlay, read);
-        }
+    public void stop() {
+        active = false;
+        stains = null;
+    }
 
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
-            return out.addVertex(x, y, z);
-        }
+    public boolean active() {
+        return active;
+    }
 
-        @Override
-        public VertexConsumer setColor(int r, int g, int b, int a) {
-            return out.setColor(r, g, b, a);
-        }
+    private final float[] before = new float[12], after = new float[12];
+    /** Lo que se aclara la ultima cara que ha pasado por bend, y si le toca llevar manchas. */
+    public float glow = 1;
 
-        @Override
-        public VertexConsumer setUv(float u, float v) {
-            return out.setUv(u, v);
+    /** Una cara con la forma de la chapa. La direccion de verdad va en cada esquina: con ella calcula Sable la luz. */
+    public BakedQuad bend(BakedQuad quad) {
+        int[] data = quad.getVertices().clone();
+        int stride = data.length / 4;
+        for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) before[3 * i + k] = Float.intBitsToFloat(data[i * stride + k]);
+        for (int i = 0; i < 4; i++) {
+            float[] move = at(before[3 * i], before[3 * i + 1], before[3 * i + 2]);
+            for (int k = 0; k < 3; k++) data[i * stride + k] = Float.floatToRawIntBits(after[3 * i + k] = before[3 * i + k] + move[k]);
         }
+        glow = 1;
+        if (bent) {
+            float light = light(before, after);
+            glow = 1 + 0.7f * (light - 1);
+            float[] n = normal(after);
+            if (n != null && stride >= 8) for (int i = 0; i < 4; i++) data[i * stride + 7] = (byte) (n[0] * 127) & 255 | ((byte) (n[1] * 127) & 255) << 8 | ((byte) (n[2] * 127) & 255) << 16;
+        }
+        if (aged) for (int i = 0; i < 4; i++) data[i * stride + 3] = fade(data[i * stride + 3]);
+        return new BakedQuad(data, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
+    }
 
-        @Override
-        public VertexConsumer setUv1(int u, int v) {
-            return out.setUv1(u, v);
-        }
+    /** La pintura se apaga: el color va en rojo, verde, azul y opacidad, de menos a mas. */
+    private int fade(int color) {
+        int f = look.fade(), r = f >> 16 & 255, g = f >> 8 & 255, b = f & 255;
+        return color & 0xFF000000 | (color & 255) * r / 255 | (color >> 8 & 255) * g / 255 << 8 | (color >> 16 & 255) * b / 255 << 16;
+    }
 
-        @Override
-        public VertexConsumer setUv2(int u, int v) {
-            return out.setUv2(u, v);
-        }
+    /** Donde se dibujan las manchas de esa cara, o null si no lleva. */
+    public VertexConsumer stainsFor(BakedQuad quad) {
+        return !aged || stains == null || look.sprite(quad.getDirection()) == null ? null : stains.get();
+    }
 
-        @Override
-        public VertexConsumer setNormal(float x, float y, float z) {
-            return out.setNormal(x, y, z);
+    /** Una segunda piel, un pelo por delante de la cara que acaba de pasar por bend, con su mancha de oxido, limo o lodo. */
+    public BakedQuad stain(BakedQuad quad) {
+        TextureAtlasSprite to = look.sprite(quad.getDirection()), from = quad.getSprite();
+        float[] n = normal(after);
+        int[] data = quad.getVertices().clone();
+        int stride = data.length / 4, c = look.tint(quad.getDirection()), color = 0xFF000000 | (c & 255) << 16 | c & 0xFF00 | c >> 16 & 255;
+        for (int i = 0; i < 4; i++) {
+            int at = i * stride;
+            for (int k = 0; k < 3 && n != null; k++) data[at + k] = Float.floatToRawIntBits(after[3 * i + k] + 0.003f * n[k]);
+            data[at + 3] = color;
+            data[at + 4] = Float.floatToRawIntBits(remap(Float.intBitsToFloat(data[at + 4]), from.getU0(), from.getU1(), to.getU0(), to.getU1()));
+            data[at + 5] = Float.floatToRawIntBits(remap(Float.intBitsToFloat(data[at + 5]), from.getV0(), from.getV1(), to.getV0(), to.getV1()));
         }
+        return new BakedQuad(data, -1, quad.getDirection(), to, quad.isShade(), quad.hasAmbientOcclusion());
+    }
+
+    /** De la textura de un bloque a la de la mancha, en el mismo punto. */
+    private static float remap(float t, float a0, float a1, float b0, float b1) {
+        float k = a1 == a0 ? 0 : Math.max(0, Math.min(1, (t - a0) / (a1 - a0)));
+        return b0 + (b1 - b0) * k;
     }
 }

@@ -5,6 +5,7 @@ import com.leorivdia.hundimiento.net.BendPayload;
 import com.leorivdia.hundimiento.net.StrainPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.PanelPayload;
+import com.leorivdia.hundimiento.net.PatinaPayload;
 import com.leorivdia.hundimiento.net.FlotsamPayload;
 import com.leorivdia.hundimiento.net.SiltPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
@@ -72,6 +73,7 @@ public final class Hundimiento {
         registrar.playToClient(SiltPayload.TYPE, SiltPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(SmokePayload.TYPE, SmokePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(StatePayload.TYPE, StatePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(PatinaPayload.TYPE, PatinaPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(StrainPayload.TYPE, StrainPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(BendPayload.TYPE, BendPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));

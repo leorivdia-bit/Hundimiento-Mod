@@ -5,7 +5,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
-    public static final ModConfigSpec.DoubleValue VIDA, VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION, HELICES;
+    public static final ModConfigSpec.DoubleValue VIDA, VEJEZ, VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION, HELICES;
     public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, LASTRE,
             NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS, POLVORA, RESTOS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
@@ -73,6 +73,8 @@ public final class Config {
                 .define("restosEnLaSuperficie", true);
         VIDA = b.comment("Rapidez con la que los pecios se cubren de algas y corales. 0 = no crece nada.")
                 .defineInRange("vidaEnLosPecios", 1.0, 0.0, 50.0);
+        VEJEZ = b.comment("Horas de juego que tarda un pecio en coger el color de los que llevan un siglo en el fondo: oxido, limo y lodo. 0 = no cambia de color.")
+                .defineInRange("horasHastaElOxido", 3.0, 0.0, 1000.0);
         IMPLOSIONES = b.comment("Las salas cerradas con aire revientan hacia dentro por la presion cuando bajan demasiado.")
                 .define("implosiones", true);
         MAX_ESCOMBROS = b.comment("Trozos sueltos en movimiento a la vez. Los que sobran van directos al fondo, sin perderse.")

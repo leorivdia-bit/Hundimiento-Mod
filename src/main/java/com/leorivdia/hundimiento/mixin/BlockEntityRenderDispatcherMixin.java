@@ -20,7 +20,7 @@ public abstract class BlockEntityRenderDispatcherMixin {
         pose.pushPose();
         if (!entity.hasLevel() || !Bends.any() && !Strains.any()) return;
         Warp warp = Warp.get();
-        if (!warp.start(entity.getLevel(), entity.getBlockPos())) return;
+        if (!warp.start(entity.getLevel(), entity.getBlockState(), entity.getBlockPos())) return;
         float[] move = warp.at(0.5f, 0.5f, 0.5f);
         pose.translate(move[0], move[1], move[2]);
     }
