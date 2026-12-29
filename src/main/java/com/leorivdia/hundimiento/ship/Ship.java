@@ -373,7 +373,7 @@ public final class Ship {
     private double crest = Double.NaN;
 
     private boolean inert() {
-        return !body.isRemoved() && splitting == null && hung == 0 && hinges.isEmpty() && (mire != null && mire.stopped() || mired && bedded || perch != null || mire == null && !Double.isNaN(embedded));
+        return !body.isRemoved() && (splitting == null || mired && bedded) && hung == 0 && hinges.isEmpty() && (mire != null && mire.stopped() || mired && bedded || perch != null || mire == null && !Double.isNaN(embedded));
     }
 
     /** Si es un pecio que se guardo metido en la arena: hay que sujetarlo antes de que el motor de fisicas lo compare con el fondo ni una vez. */
@@ -446,7 +446,7 @@ public final class Ship {
 
     /** Un pecio clavado no se mueve, pase lo que pase: si un golpe imposible lo ha sacado de donde estaba, vuelve en el acto. */
     private void remain(long now) {
-        if (!mired || moored == null || splitting != null || locked) return;
+        if (!mired || moored == null || locked) return;
         Pose3dc pose = body.logicalPose();
         double far = pose.transformPosition(new Vector3d(mooredAt)).distance(moored), turned = turn(mooredTurn, pose.orientation());
         if (far < 0.7 && turned < 3) return;
@@ -1535,7 +1535,8 @@ public final class Ship {
     void physicsTick(SubLevelPhysicsSystem system, double dt) {
         if (splitting != null) {
             tracked = false;
-            splitting.physics(system, dt, locked);
+            // A un pecio clavado se le puede soltar un trozo, pero el no se mueve.
+            splitting.physics(system, dt, locked || mired);
             return;
         }
         if (locked || waiting() || body.isRemoved()) {
