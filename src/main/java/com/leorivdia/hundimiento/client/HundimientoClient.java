@@ -49,6 +49,7 @@ public final class HundimientoClient {
             Effects.tick();
             Flotsam.tick();
             Tremble.tick();
+            Bends.tick();
             LocalPlayer player = Minecraft.getInstance().player;
             while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");
         });

@@ -11,7 +11,9 @@ Mod para Minecraft 1.21.1 (NeoForge) que hace que los barcos de Sable y Create A
 - **Hundirse**: se apagan las maquinas y despues las luces, todo acaba en el fondo y las salas cerradas revientan por la presion.
 - **Partirse**: es raro, como en la realidad. Un barco sano se hunde entero; solo se parte si es larguisimo, si ha perdido casi toda una seccion o si le estalla debajo una carga enorme o el panol de polvora. Si es mas largo que el fondo y toca de proa con la popa todavia fuera del agua, la proa se raja y se queda colgando, como la del Britannic.
 - **Chimeneas y mastiles**: las chimeneas se vienen abajo una a una cuando el mar les llega al pie o el barco se tumba; los mastiles aguantan mas y a veces siguen en pie en el pecio. Se reconocen por la forma, no por el bloque.
-- **Pecios**: el barco se arruga al tocar fondo, se hunde en la arena, casi siempre de pie y a veces de costado o boca abajo, suelta tablas y aceite, y con el tiempo se cubre de coral.
+- **Llegar al fondo**: la arena y el barro no son una pared. El casco se va clavando poco a poco, abre un surco, la arena sale a los lados y se amontona contra la chapa, y se queda enterrado de verdad: mas cuanto mas grande es y mas de punta cae. Debajo de la arena, la roca lo para.
+- **Doblarse**: si toca primero con la proa, el casco se dobla mientras se acuesta, bloques incluidos, como la proa del Titanic.
+- **Pecios**: se quedan quietos donde caen, casi siempre de pie y a veces de costado o boca abajo, sueltan tablas y aceite, y con el tiempo se cubren de coral.
 
 ## Ordenes
 

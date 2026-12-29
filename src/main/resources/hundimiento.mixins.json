@@ -38,7 +38,10 @@
     "WaterOcclusionRendererMixin",
     "sodium.LightDataAccessMixin",
     "sodium.ShaderChunkRendererMixin",
-    "sodium.ShaderLoaderMixin"
+    "sodium.ShaderLoaderMixin",
+    "BlockEntityRenderDispatcherMixin",
+    "SectionCompilerMixin",
+    "sodium.BlockRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

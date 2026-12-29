@@ -41,7 +41,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * Un casco que toca fondo. Se clava en el terreno segun la energia que trae: el fondo se abre en un surco y el casco se arruga, con las
  * cubiertas desplomadas por el extremo roto. Dura unos segundos y no suelta bloques al mundo: los recoloca. Asi quedaron la proa del
- * Titanic, clavada en el barro, y su popa, con las cubiertas aplastadas. Lo que viene despues, acostarse y hundirse en la arena, es cosa de Bedding.
+ * Titanic, clavada en el barro, y su popa, con las cubiertas aplastadas. Como entra en un fondo blando es cosa de Mire.
  */
 final class Landing {
     private static final int SOFT = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
@@ -76,7 +76,7 @@ final class Landing {
     }
 
     /** Prepara el golpe. speed es la velocidad con la que baja y energy la que ha perdido, en kJ. Devuelve null si apenas roza. */
-    static @Nullable Landing plan(Ship ship, Vector3d velocity, double speed, double energy) {
+    static @Nullable Landing plan(Ship ship, Vector3d velocity, double speed, double energy, boolean mud) {
         ServerLevel level = ship.level();
         HullGrid g = ship.grid();
         RandomSource random = level.random;
@@ -188,7 +188,7 @@ final class Landing {
         double sx = Furrow.x(column[start]), sz = Furrow.z(column[start]);
         for (int k = 0; k < n; k++) {
             if (gap[k] > depth + 2) continue;
-            int down = digs ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.6 - share[k]) + 0.6) : 0;
+            int down = digs && !mud ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.6 - share[k]) + 0.6) : 0;
             if (down <= 0) continue;
             l.dug.merge(column[k], down, Math::max);
             where.put(column[k], tops[k]);
@@ -409,13 +409,7 @@ final class Landing {
     }
 
     private void restore(BlockPos to, CompoundTag data) {
-        BlockEntity entity = level.getBlockEntity(to);
-        if (entity == null) return;
-        data.putInt("x", to.getX());
-        data.putInt("y", to.getY());
-        data.putInt("z", to.getZ());
-        entity.loadWithComponents(data, level.registryAccess());
-        entity.setChanged();
+        Breaker.restore(level, to, data);
     }
 
     // ---------------------------------------------------------------- terreno

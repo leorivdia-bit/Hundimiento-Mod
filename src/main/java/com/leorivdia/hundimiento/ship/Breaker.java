@@ -139,6 +139,17 @@ final class Breaker {
         return data;
     }
 
+    /** Devuelve a un bloque recolocado lo que guardaba. */
+    static void restore(ServerLevel level, BlockPos to, CompoundTag data) {
+        BlockEntity entity = level.getBlockEntity(to);
+        if (entity == null) return;
+        data.putInt("x", to.getX());
+        data.putInt("y", to.getY());
+        data.putInt("z", to.getZ());
+        entity.loadWithComponents(data, level.registryAccess());
+        entity.setChanged();
+    }
+
     /** Lo que ha quedado en el aire tras un golpe se desprende. Sable tambien separaria los trozos grandes, pero mas tarde. */
     static void dropLoose(Ship ship, Collection<BlockPos> emptied, Vector3d velocity, RandomSource random) {
         ServerLevel level = ship.level();

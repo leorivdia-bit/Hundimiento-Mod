@@ -122,10 +122,10 @@ public final class PruebaLana {
         if (tick <= 1500) return false;
         List<Ship> pieces = pieces(level);
         boolean resting = pieces.size() > 1 + COPIES;
-        for (Ship p : pieces) resting &= p.isResting() && !p.backbone().breaking();
+        for (Ship p : pieces) resting &= p.isResting() && p.isBuried() && !p.backbone().breaking();
         last = resting ? last + 1 : 0;
         if ((tick - 1500) % 400 == 0) for (Ship p : pieces) log((tick - 1500) / 20 + " s: " + p.wreckState());
-        if (last < 200 && tick < 7500) return false;
+        if (last < 200 && tick < 16000) return false;
         log("en el fondo a los " + (tick - 1500) / 20 + " s, en " + pieces.size() + " trozos grandes");
         check(resting, "todos los trozos acaban quietos en el fondo");
         for (Ship p : ShipManager.ships(level)) if (blocks(p) <= 300) log("trozo de " + Math.round(blocks(p)) + ": " + p.wreckState());
@@ -184,7 +184,7 @@ public final class PruebaLana {
     /** Primer bloque firme del fondo visto desde arriba; los restos del barco no cuentan. */
     private static int bed(ServerLevel level, int x, int z) {
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(x, TOP, z);
-        while (at.getY() > FLOOR && !level.getBlockState(at).is(BlockTags.SAND)) at.move(0, -1, 0);
+        while (at.getY() > FLOOR && !level.getBlockState(at).is(BlockTags.SAND) && !level.getBlockState(at).is(Blocks.CLAY)) at.move(0, -1, 0);
         return at.getY() + 1;
     }
 

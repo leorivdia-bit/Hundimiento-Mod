@@ -57,7 +57,16 @@ final class Haze {
         return inside < 0.01f ? 0 : inside;
     }
 
+    /** Solo para las pruebas: agua limpia, para ver el fondo entero. */
+    static boolean clear;
+
     static void onFog(ViewportEvent.RenderFog event) {
+        if (clear) {
+            event.setNearPlaneDistance(60);
+            event.setFarPlaneDistance(220);
+            event.setCanceled(true);
+            return;
+        }
         float thick = around(event.getCamera().getPosition());
         if (thick <= 0) return;
         float far = (float) (3 + 40 * Math.pow(1 - thick, 2.5));
