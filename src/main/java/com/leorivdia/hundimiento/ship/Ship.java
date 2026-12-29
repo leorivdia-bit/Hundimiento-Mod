@@ -2005,7 +2005,7 @@ public final class Ship {
         for (int k = 0; k < 40 && !litter.isEmpty(); k++) {
             BlockState state = litter.poll();
             // Casi todo queda enterrado, como en un pecio de verdad: solo asoma algun trozo suelto.
-            if (!com.leorivdia.hundimiento.wreck.Toughness.isSoil(state) && level.random.nextInt(18) != 0) {
+            if (!com.leorivdia.hundimiento.wreck.Toughness.isSoil(state) && level.random.nextInt(40) != 0) {
                 boolean hidden = false;
                 for (int tries = 0; tries < 12 && !hidden; tries++)
                     hidden = Rubble.bury(level, (int) Math.floor(box.minX() - 3 + level.random.nextDouble() * (box.maxX() - box.minX() + 6)), (int) Math.floor(box.minZ() - 3 + level.random.nextDouble() * (box.maxZ() - box.minZ() + 6)), state, level.random);

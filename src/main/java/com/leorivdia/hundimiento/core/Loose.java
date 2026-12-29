@@ -34,11 +34,28 @@ public final class Loose {
         int[] faces = part.clone();
         for (int[] cells : loose) for (int i : cells) faces[i] = 0;
         for (int i = 0; i < faces.length; i++) if (faces[i] != 0) faces[i] = -1;
-        for (int[] cells : split(faces, new int[]{1, -1, nx, -nx, layer, -layer}, -1, 1)) {
-            if (cells.length > 24) continue;
-            int links = 0, mine = faces[cells[0]];
-            for (int i : cells) for (int d : near) if (i + d >= 0 && i + d < faces.length && faces[i + d] != 0 && faces[i + d] != mine) links++;
-            if (links < 2) loose.add(cells);
+        List<int[]> bits = new ArrayList<>();
+        for (int[] cells : split(faces, new int[]{1, -1, nx, -nx, layer, -layer}, -1, 1)) if (cells.length <= 24) bits.add(cells);
+        // Una pluma de carga o un cable hechos de tramos en diagonal solo se sujetan por sus puntas: si una queda al aire, caen todos, uno detras de otro.
+        for (boolean again = true; again; ) {
+            again = false;
+            for (var it = bits.iterator(); it.hasNext(); ) {
+                int[] cells = it.next();
+                int mine = faces[cells[0]], other = 0, links = 0;
+                boolean two = false;
+                for (int i : cells) for (int d : near) {
+                    int j = i + d;
+                    if (j < 0 || j >= faces.length || faces[j] == 0 || faces[j] == mine) continue;
+                    links++;
+                    two |= other != 0 && other != faces[j];
+                    other = faces[j];
+                }
+                if (two || links > 3) continue;
+                loose.add(cells);
+                for (int i : cells) faces[i] = 0;
+                it.remove();
+                again = true;
+            }
         }
         List<Drop> out = new ArrayList<>();
         if (loose.isEmpty()) return out;

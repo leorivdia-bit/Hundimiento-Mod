@@ -328,7 +328,7 @@ public final class Patina {
         if (state.isAir() || !state.getFluidState().isEmpty() && state.liquid()) return NONE;
         SoundType sound = state.getSoundType();
         String name = BuiltInRegistries.BLOCK.getKey(block).getPath();
-        if (Toughness.isSoil(state) || name.contains("coral") || name.contains("kelp") || name.contains("seagrass") || name.contains("sediment") || sound == SoundType.GRASS || sound == SoundType.WET_GRASS) return NONE;
+        if (Toughness.isSoil(state) && !name.contains("snow") || name.contains("coral") || name.contains("kelp") || name.contains("seagrass") || name.contains("sediment") || sound == SoundType.GRASS || sound == SoundType.WET_GRASS) return NONE;
         if (name.contains("gold") || name.contains("brass") || name.contains("rose_quartz")) return NONE;
         if (block instanceof WeatheringCopper || name.contains("copper") || sound == SoundType.COPPER) return Tint.COPPER;
         if (sound == SoundType.GLASS) return Tint.GLASS;
