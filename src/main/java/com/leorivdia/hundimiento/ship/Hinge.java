@@ -203,6 +203,10 @@ final class Hinge {
         if (joint.isValid()) joint.remove();
     }
 
+    Ship other() {
+        return two;
+    }
+
     /** El barco se descarga o desaparece: la bisagra se quita sin mas. */
     void undo() {
         release();
