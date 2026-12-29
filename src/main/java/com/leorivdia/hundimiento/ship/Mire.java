@@ -56,17 +56,23 @@ final class Mire {
     private double sunk;
     private int area = 1;
     private int age, calm, hitAt = -1;
-    private boolean slender, alongX;
+    private boolean slender, alongX, leaning;
+    /** Parte del largo que toca fondo, y ticks que lleva medio en el aire sin caer. */
+    private double reach;
+    private int tired;
     private double deepest, moved;
 
     /** Altura del fondo que tenia encima cuando se cerro el mundo a mitad de hundirse, o NaN. */
     private final double known;
-    private double average = Double.NaN;
+    private double average = Double.NaN, roof = Double.NaN;
 
     Mire(Ship ship, double known) {
         this.ship = ship;
         this.known = known;
-        if (!Double.isNaN(known)) hitAt = 0;
+        if (!Double.isNaN(known)) {
+            hitAt = 0;
+            roof = known + 10;
+        }
         this.level = ship.level();
         this.floor = SeaFloor.of(level);
         floor.enter(this);
@@ -187,9 +193,19 @@ final class Mire {
         }
         if (hitAt < 0) return false;
         backwash();
-        calm = speed < 0.05 ? calm + 1 : 0;
+        // El motor de fisicas hace temblar un poco a un casco enorme apoyado, sin moverlo del sitio: lo que cuenta es lo que avanza de verdad en dos segundos.
+        if (age % 40 == 0) {
+            drift = spot.isFinite() ? Math.max(was.distance(spot), wasFar.distance(spotFar)) / 2 : 1;
+            spot.set(was);
+            spotFar.set(wasFar);
+        }
+        calm = speed < 0.05 || drift < 0.05 && speed < 0.6 ? calm + 1 : 0;
         // Apoyado en cuatro puntos todavia le queda por asentarse, aunque ahora mismo parezca quieto.
-        boolean settled = points * each > 0.3 * area || calm > 600;
+        // Un barco largo clavado por la proa no se queda con la popa en el aire: el fondo va cediendo hasta que se tumba. Solo si es tan firme que no
+        // hay manera, acaba quedandose de pie, como el acorazado Victoria.
+        leaning = slender && reach < 0.45;
+        tired = leaning && speed < 0.8 ? tired + 1 : leaning ? tired : 0;
+        boolean settled = !leaning && points * each > 0.3 * area || calm > (leaning ? 2400 : 600);
         if (stoppedAt < 0) {
             if (calm < 50 || !settled || age - hitAt < 100) return false;
             stoppedAt = age;
@@ -217,7 +233,8 @@ final class Mire {
     }
 
     private boolean[] firmly = new boolean[256];
-    private final Vector3d was = new Vector3d(Double.NaN), wasFar = new Vector3d(), here = new Vector3d();
+    private final Vector3d was = new Vector3d(Double.NaN), wasFar = new Vector3d(), here = new Vector3d(), spot = new Vector3d(Double.NaN), spotFar = new Vector3d();
+    private double drift = 1;
 
     /** Lo que se ha movido de verdad desde el tick anterior, en m/s, mirando su centro y un extremo. */
     private double pace() {
@@ -245,8 +262,11 @@ final class Mire {
         int x0 = (int) Math.floor(box.minX()) - 2, z0 = (int) Math.floor(box.minZ()) - 2, w = (int) Math.ceil(box.maxX()) + 2 - x0, d = (int) Math.ceil(box.maxZ()) + 2 - z0;
         if (w <= 0 || d <= 0 || (long) w * d > 1_000_000) return;
         // Con el casco todavia lejos basta con mirar de vez en cuando.
-        floor.from(ship, box.minY() + 14);
-        double limit = box.minY() + 14;
+        // Un casco muy clavado tiene la quilla muy por debajo de la arena: si se buscara el fondo desde ella, se empezaria ya dentro de la arena, cada
+        // columna nueva saldria mas baja que la anterior y el barco se hundiria sin fin. Se busca siempre desde encima del fondo que ya se conoce.
+        if (!Double.isNaN(average)) roof = Double.isNaN(roof) ? average + 10 : Math.max(roof, average + 10);
+        double limit = Double.isNaN(roof) ? box.minY() + 14 : Math.max(box.minY() + 14, roof);
+        floor.from(ship, limit);
         if (print.size() == 0) {
             double top = -1e9;
             for (int k = 0; k < 9; k++) {
@@ -338,6 +358,13 @@ final class Mire {
             bed[points++] = first;
             deepest = Math.max(deepest, first - low[k]);
         }
+        double from = Double.MAX_VALUE, to = -Double.MAX_VALUE;
+        for (int i = 0; i < points; i++) {
+            double s = alongX ? px[i] : pz[i];
+            from = Math.min(from, s);
+            to = Math.max(to, s);
+        }
+        reach = points == 0 ? 0 : (to - from) / Math.max(1, (alongX ? g.nx : g.nz) - 2);
         average = points == 0 ? Double.NaN : sum / points;
         sunk = points == 0 ? 0 : into / points;
         // Hacia donde cae el terreno que tiene debajo.
@@ -439,6 +466,7 @@ final class Mire {
         // Un casco de pie, clavado por una punta, no se queda asi: el barro cede hacia los lados y acaba tumbandose.
         double upright = slender ? Math.max(0, Math.min(1, (Math.abs(alongX ? up.x() : up.z()) - 0.35) / 0.3)) : 0, firm = each * (1 - 0.5 * upright) / give, k = wreck ? heft : 1;
         // Ya quieto, la corriente y su propio peso van ablandando el fondo: en unos minutos queda como los pecios que llevan decadas ahi.
+        if (stoppedAt < 0 && leaning) firm *= Math.max(0.06, 1 / (1 + tired / 120.0));
         if (stoppedAt >= 0) firm *= Math.max(0.12, 1 / (1 + (age - stoppedAt) / 600.0));
         double capacity = 0;
         for (int i = 0; i < points; i++) {
