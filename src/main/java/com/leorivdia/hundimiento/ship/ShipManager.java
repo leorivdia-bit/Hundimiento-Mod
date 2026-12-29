@@ -106,15 +106,35 @@ public final class ShipManager {
         return best;
     }
 
+    private static Map<SubLevel, Ship> fleet(ServerLevel level, ServerSubLevelContainer container) {
+        return SHIPS.computeIfAbsent(level, l -> {
+            container.addObserver(HEIR);
+            return new HashMap<>();
+        });
+    }
+
+    /** Los pecios que acaban de cargarse metidos en la arena: si el motor de fisicas los viera asi, los sacaria de un empujon. */
+    private static void adopt(ServerLevel level) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) return;
+        Map<SubLevel, Ship> map = fleet(level, container);
+        List<Ship> fresh = null;
+        for (ServerSubLevel body : container.getAllSubLevels()) {
+            if (body.isRemoved() || map.containsKey(body) || Splitting.GUESTS.contains(body) || !Ship.buried(body)) continue;
+            if (fresh == null) fresh = new java.util.ArrayList<>();
+            fresh.add(new Ship(body));
+        }
+        if (fresh == null) return;
+        for (Ship ship : fresh) map.put(ship.body, ship);
+        for (Ship ship : fresh) guard(ship, ship::settle);
+    }
+
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         long begin = System.nanoTime();
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) return;
-        Map<SubLevel, Ship> map = SHIPS.computeIfAbsent(level, l -> {
-            container.addObserver(HEIR);
-            return new HashMap<>();
-        });
+        Map<SubLevel, Ship> map = fleet(level, container);
         inheritance = null;
         crumb = false;
         mother = null;
@@ -175,6 +195,7 @@ public final class ShipManager {
 
     public static void onPhysicsTick(ForgeSablePrePhysicsTickEvent event) {
         long begin = System.nanoTime();
+        guard(null, () -> adopt(event.getPhysicsSystem().getLevel()));
         for (Ship ship : ships(event.getPhysicsSystem().getLevel())) {
             guard(ship, () -> ship.physicsTick(event.getPhysicsSystem(), event.getTimeStep()));
         }

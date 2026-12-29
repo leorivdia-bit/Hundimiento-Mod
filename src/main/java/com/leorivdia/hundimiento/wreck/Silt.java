@@ -132,12 +132,25 @@ public final class Silt {
         }
     }
 
+    /** Si esa columna ya sobresale de todo lo que tiene cerca: esta encerrada entre cascos, no puede resbalar, y si se le echa mas arena se hace una torre. */
+    private boolean boxed(int x, int z, float height) {
+        float best = -OPEN;
+        for (int k = 0; k < 8; k++) {
+            int far = k < 4 ? 4 : 8, nx = x + ((k & 3) == 0 ? far : (k & 3) == 1 ? -far : 0), nz = z + ((k & 3) == 2 ? far : (k & 3) == 3 ? -far : 0);
+            Tile o = tile(nx, nz);
+            int j = slot(nx, nz);
+            if (known(o, j, nx, nz) && o.cap[j] >= OPEN) best = Math.max(best, o.now[j]);
+        }
+        return height > best + 2.5f;
+    }
+
     /** Echa arena en una columna. Devuelve false si ahi no se puede. */
     public boolean add(int x, int z, double volume) {
         Tile t = tile(x, z);
         int i = slot(x, z);
-        // Mas alto que esto no se amontona: seria un sitio encerrado del que no puede resbalar.
-        if (!known(t, i, x, z) || t.cap[i] < OPEN || t.now[i] - t.first[i] > 14) return false;
+        if (!known(t, i, x, z) || t.cap[i] < OPEN) return false;
+        if (t.now[i] - t.first[i] > 2 && boxed(x, z, t.now[i])) return false;
+        t = tile(x, z);
         t.now[i] += (float) volume;
         touch(t, i, x, z);
         return true;

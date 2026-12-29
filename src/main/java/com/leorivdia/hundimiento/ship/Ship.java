@@ -159,7 +159,7 @@ public final class Ship {
         if (mired) mudLevel = data.getDouble("nivel");
         plating.load(data.getByteArray("chapa"));
         plating.loadAge(data);
-        crest = mudLevel + 4;
+        crest = data.contains("cresta") ? data.getDouble("cresta") : mudLevel + 4;
         if (data.contains("doblez")) bend = Bend.load(this, data.getCompound("doblez"));
         embedded = data.contains("clavado") ? data.getDouble("clavado") : Double.NaN;
         grown = data.getInt("algas");
@@ -372,7 +372,19 @@ public final class Ship {
     private double crest = Double.NaN;
 
     private boolean inert() {
-        return !body.isRemoved() && splitting == null && hung == 0 && hinges.isEmpty() && (mire != null && mire.stopped() || mired && bedded || perch != null);
+        return !body.isRemoved() && splitting == null && hung == 0 && hinges.isEmpty() && (mire != null && mire.stopped() || mired && bedded || perch != null || mire == null && !Double.isNaN(embedded));
+    }
+
+    /** Si es un pecio que se guardo metido en la arena: hay que sujetarlo antes de que el motor de fisicas lo compare con el fondo ni una vez. */
+    static boolean buried(ServerSubLevel body) {
+        CompoundTag user = body.getUserDataTag();
+        if (user == null || !user.contains(TAG)) return false;
+        CompoundTag data = user.getCompound(TAG);
+        return data.getBoolean("enterrado") || data.contains("clavado");
+    }
+
+    void settle() {
+        thin();
     }
 
     /**
@@ -653,7 +665,10 @@ public final class Ship {
         }
         if (landings > 0 && !bedded) ashore++;
         if (!tower && !bedded && now % 4 == 0 && (fall > 0.2 || landings > 0)) crushTowers();
-        if (mire == null && !bedded && splitting == null && grid != null && scan == null && (!Double.isNaN(embedded) || now % 4 == 0 && nearSoil())) mire = new Mire(this, embedded);
+        if (mire == null && !bedded && splitting == null && grid != null && scan == null && (!Double.isNaN(embedded) || now % 4 == 0 && nearSoil())) {
+            mire = new Mire(this, embedded);
+            moored = null;
+        }
         if (bend != null) {
             if (splitting != null || backbone.breaking() || mire == null) bend.stop();
             else if (mire.touched()) bend.settle(pitch());
@@ -1498,7 +1513,7 @@ public final class Ship {
         RigidBodyHandle handle = system.getPhysicsHandle(body);
         if (tracked) measureLoss(handle, mass);
         // Un pecio dormido repite el ultimo empuje sin volver a calcularlo.
-        if (perch != null) anchor(handle, mass, dt);
+        if (perch != null || mire == null && !mired && !Double.isNaN(embedded)) anchor(handle, mass, dt);
         else if (mired) {
             // Solo se vuelve a mirar cuanto flota si algo ha cambiado: si alguien lo ha achicado y pesa menos que el agua, se suelta.
             boolean light = !asleep && !broken && sim != null && push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), handle.getLinearVelocity(work), handle.getAngularVelocity(work2), dt)
@@ -1543,7 +1558,7 @@ public final class Ship {
             }
             rattled++;
         }
-        double turn = preSpin.length(), most = (held ? 5 : 25) / Math.max(1, reach), speed = pre.length(), top = held ? 9 : 60;
+        double turn = preSpin.length(), most = Math.max(mired ? 0.15 : 0, (held ? 5 : 25) / Math.max(1, reach)), speed = pre.length(), top = held ? 9 : 60;
         if (!(turn > most) && !(speed > top)) return;
         if (held && age % 20 == 0) Hundimiento.LOG.info("[barro] {} iba a {} m/s y giraba a {} m/s clavado en el fondo: se frena", body.getUniqueId(), Math.round(10 * speed) / 10.0, Math.round(10 * turn * reach) / 10.0);
         // Un pecio ya clavado no va a ninguna parte: se para del todo, y no solo hasta el tope.
@@ -2055,7 +2070,7 @@ public final class Ship {
         RandomSource random = level.random;
         double roll = roll(), side = Math.abs(roll) > 0.05 ? Math.signum(roll) : random.nextBoolean() ? 1 : -1;
         if (Math.abs(roll) > 0.9) lean = side * Math.min(Math.PI, Math.max(Math.abs(roll), 1.3 + 0.5 * random.nextDouble()));
-        else if (random.nextFloat() < (broken ? 0.25f : 0.15f)) lean = side * (1.3 + 0.5 * random.nextDouble());
+        else if (random.nextFloat() < 0.1f) lean = side * (1.3 + 0.5 * random.nextDouble());
         else lean = 0.4 * roll + 0.15 * (2 * random.nextDouble() - 1);
         Hundimiento.LOG.info("El casco {} cae con una escora de {} grados hacia {}", body.getUniqueId(), Math.round(Math.toDegrees(roll)), Math.round(Math.toDegrees(lean)));
     }
@@ -3093,6 +3108,7 @@ public final class Ship {
         if (bedded) data.putBoolean("acostado", true);
         if (mired) data.putBoolean("enterrado", true);
         if (mired) data.putDouble("nivel", mudLevel);
+        if (mired && !Double.isNaN(crest)) data.putDouble("cresta", crest);
         if (bend != null && bend.degrees() > 0) data.put("doblez", bend.save());
         if (mire != null && mire.touched()) data.putDouble("clavado", mire.level());
         if (plating.size() > 0) data.putByteArray("chapa", plating.save());
@@ -3108,7 +3124,7 @@ public final class Ship {
         if (wanted != null) data.put("lastre", pack(wanted));
         CompoundTag user = body.getUserDataTag();
         if (user == null) {
-            if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty() && !piece) return;
+            if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty() && !piece && landings == 0 && !tower && !mired) return;
             user = new CompoundTag();
         }
         user.put(TAG, data);

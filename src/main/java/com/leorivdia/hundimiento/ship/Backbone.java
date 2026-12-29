@@ -55,6 +55,8 @@ public final class Backbone {
         FloodSim sim = ship.sim();
         Girder girder = ship.girder();
         if (cut || sim == null || girder == null || sim.stations == null || !Config.SE_PARTE.get()) return;
+        // Un pecio metido en la arena esta apoyado de punta a punta: ya no se parte.
+        if (ship.isBuried()) return;
         // Bajo el agua el peso y el empuje se reparten y el casco deja de doblarse; y medio barco solo vuelve a partirse si es muy largo.
         if (up == null && side == null && (ship.sunk() || ship.isPiece() && !ship.mayBreakAgain())) {
             strain = ratio = 0;
