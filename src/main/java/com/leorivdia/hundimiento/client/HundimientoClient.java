@@ -44,6 +44,7 @@ public final class HundimientoClient {
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> WaterRenderer.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Flotsam.onRenderStage(event)));
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Aboard.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Wake.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             guard(ClientShips::tick);
@@ -52,11 +53,14 @@ public final class HundimientoClient {
             guard(Tremble::tick);
             guard(Bends::tick);
             guard(Strains::tick);
+            guard(Foul::tick);
             guard(Wounds::tick);
             guard(Patina::tick);
             LocalPlayer player = Minecraft.getInstance().player;
             while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.PlayLevelSoundEvent.AtPosition event) -> guard(() -> Effects.onStep(event)));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.PlayLevelSoundEvent.AtEntity event) -> guard(() -> Effects.onStep(event)));
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientShips.clear());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> Drawn.clear());
         NeoForge.EVENT_BUS.addListener(Drawn::onFrame);

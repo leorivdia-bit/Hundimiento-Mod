@@ -33,7 +33,6 @@ public final class Warp {
     private final BlockPos.MutableBlockPos next = new BlockPos.MutableBlockPos();
     private final Patina.Look look = new Patina.Look();
     private final Wounds.Near hurt = new Wounds.Near();
-    private final Wear.Map marks = hurt::mark;
     private final double[] spot = new double[4];
     /** Hollin de cada esquina, de 0 a 1. */
     private final float[] smoke = new float[8];
@@ -41,6 +40,8 @@ public final class Warp {
     private boolean bent, loose, aged, sooty;
     /** Lo que tiene apuntado este bloque, de que esta hecho y los pedazos que le quedan. */
     private int mark, kind;
+    private Aboard.Tide tide;
+    private Foul.Hull foul;
     private long cells = Wear.WHOLE;
     private BlockGetter level;
     private final BlockPos.MutableBlockPos here = new BlockPos.MutableBlockPos();
@@ -52,6 +53,8 @@ public final class Warp {
     /** Lo mismo que start para lo que el juego dibuja aparte, como un cofre: solo hace falta saber cuanto se ha movido la chapa. */
     public boolean place(BlockGetter level, BlockState state, BlockPos pos) {
         bent = loose = sooty = aged = false;
+        tide = null;
+        foul = null;
         cells = Wear.WHOLE;
         mark = 0;
         shape(level, state, pos, false);
@@ -69,7 +72,9 @@ public final class Warp {
         aged = look.start(level, state, pos);
         boolean hurts = hurt.start(level, pos);
         shape(level, state, pos, hurts);
-        return bent || loose || sooty || aged || mark != 0;
+        tide = aged ? null : Aboard.tide(pos.getX(), pos.getZ());
+        foul = aged ? null : Foul.at(pos.getX(), pos.getZ());
+        return bent || loose || sooty || aged || mark != 0 || tide != null || foul != null;
     }
 
     private void shape(BlockGetter level, BlockState state, BlockPos pos, boolean hurts) {
@@ -92,7 +97,7 @@ public final class Warp {
                 z = (float) probe.dz;
             }
             if (hurts) {
-                Wear.corner(marks, pos.getX() + (c & 1), pos.getY() + (c >> 1 & 1), pos.getZ() + (c >> 2), spot);
+                Wear.corner(hurt, pos.getX() + (c & 1), pos.getY() + (c >> 1 & 1), pos.getZ() + (c >> 2), spot);
                 x += (float) spot[0];
                 y += (float) spot[1];
                 z += (float) spot[2];
@@ -269,6 +274,8 @@ public final class Warp {
         }
         int own = mark == 0 ? 0 : Patina.average(quad.getSprite());
         if (sooty) for (int i = 0; i < 4; i++) data[i * stride + 3] = times(data[i * stride + 3], Wear.smoke(0xFFFFFF, sootAt(i)));
+        if (tide != null) dirty(quad, data);
+        if (foul != null) grow(quad, data);
         if (mark != 0 && (!aged || look.ripe() < 0.6)) scar(quad, data, own);
         if (aged) {
             look.face(quad.getDirection(), quad.getSprite());
@@ -303,6 +310,83 @@ public final class Warp {
     /** Las marcas del golpe que lleva encima la ultima cara que ha pasado por bend. */
     public List<BakedQuad> extras() {
         return extras;
+    }
+
+    /** Lo que le crece a un casco que lleva tiempo en el agua: limo verde junto a la flotacion, algas pardas y percebes mas abajo, y por encima chorretones de oxido. */
+    private void grow(BakedQuad quad, int[] data) {
+        Direction face = quad.getDirection();
+        int x = here.getX(), y = here.getY(), z = here.getZ(), ox = x + face.getStepX(), oy = y + face.getStepY(), oz = z + face.getStepZ();
+        if (!outer(quad) || !foul.outside(ox, oy, oz) || level.getBlockState(next.set(ox, oy, oz)).isSolidRender(level, next)) return;
+        double deep = foul.depth(x + 0.5 + 0.5 * face.getStepX(), y + 0.5 + 0.5 * face.getStepY(), z + 0.5 + 0.5 * face.getStepZ()), luck = Strain.hash(x, y, z);
+        Marks art = Marks.get();
+        int axis = face.getAxis().ordinal(), u = axis == 0 ? 2 : 0, v = axis == 1 ? 2 : 1, pick = (int) (luck * 3.99);
+        if (deep > -0.35) {
+            // En corros de unos bloques, y menos donde el casco es plano por abajo: ahi no llega la luz.
+            double patch = 0.5 + 0.5 * Math.sin(0.55 * x + 1.3 * Math.sin(0.31 * z)) * Math.sin(0.47 * z + 0.8 * y + 1.1 * Math.sin(0.4 * x)), much = foul.amount * (1.35 - 0.8 * patch) * (face == Direction.DOWN ? 0.6 : 1) * (deep < 0.3 ? 0.8 : 1);
+            int stage = (int) Math.floor(much * 4.4) - 1 + (much * 4.4 % 1 > luck ? 1 : 0);
+            if (stage >= 0) {
+                int green = deep < 1.6 ? 0x5F7F30 : deep < 4 ? 0x505C2F : 0x57503A;
+                extras.add(paint(quad, data, art.weed()[pick][Math.min(3, stage)], 0.004f, green, u, v, luck < 0.5));
+            }
+            if (foul.amount > 0.35 && deep > 0.8 && Strain.hash(z, x, y) < 0.9 * (foul.amount - 0.25)) extras.add(paint(quad, data, art.shells()[pick][foul.amount < 0.55 ? 0 : foul.amount < 0.8 ? 1 : 2], 0.006f, 0xCFC8B4, u, v, luck > 0.5));
+            return;
+        }
+        if (foul.amount < 0.2 || axis == 1 || kind(level.getBlockState(here)) != Wear.METAL) return;
+        // De los imbornales, las ventanas y la borda baja el oxido, y solo de algunos.
+        for (int n = 1; n <= 3; n++) {
+            BlockState above = level.getBlockState(next.set(x, y + n, z));
+            if (above.isSolidRender(level, next)) continue;
+            double chance = Strain.hash(x, y + n, z + 7L * axis);
+            if (chance > 0.42 * foul.amount || n > 1 + 3 * foul.amount) return;
+            extras.add(paint(quad, data, Patina.run((int) (chance * 1000), n - 1), 0.004f, Wear.scuffed(Patina.average(quad.getSprite()), Wear.METAL, 6), u, v, false));
+            return;
+        }
+    }
+
+    private static int kind(BlockState state) {
+        return Wounds.kind(state);
+    }
+
+    private final double[] under = new double[4];
+
+    /** Lo que ha estado inundado y ya no: mugre por debajo de la marca del agua, y la raya donde se quedo quieta. */
+    private void dirty(BakedQuad quad, int[] data) {
+        Direction face = quad.getDirection();
+        float[] plane = tide.at(here.getX() + face.getStepX(), here.getY() + face.getStepY(), here.getZ() + face.getStepZ());
+        if (plane == null) return;
+        int stride = data.length / 4;
+        boolean below = false, above = false;
+        for (int i = 0; i < 4; i++) {
+            under[i] = tide.under(plane, here.getX() + before[3 * i], here.getY() + before[3 * i + 1], here.getZ() + before[3 * i + 2]);
+            if (under[i] > 0) {
+                below = true;
+                data[i * stride + 3] = times(data[i * stride + 3], 0xC6B598);
+            } else above = true;
+        }
+        if (!below || !above && under[0] + under[1] + under[2] + under[3] > 4 || face.getAxis() == Direction.Axis.Y) return;
+        TextureAtlasSprite sprite = Marks.get().tides()[(int) (3.99 * Strain.hash(here.getX(), here.getY(), here.getZ()))];
+        int[] over = data.clone();
+        float[] n = normal(after);
+        int wide = face.getAxis() == Direction.Axis.X ? 2 : 0;
+        for (int i = 0; i < 4; i++) {
+            int at = i * stride, pair = -1;
+            double deep = under[i], t = 0;
+            if (deep < 0) {
+                // El borde de arriba baja hasta la marca.
+                for (int j = 0; j < 4; j++) if (j != i && under[j] > 0 && Math.abs(before[3 * j + wide] - before[3 * i + wide]) < 0.01f) pair = j;
+                if (pair < 0) return;
+                t = deep / (deep - under[pair]);
+                deep = 0;
+            }
+            for (int k = 0; k < 3; k++) {
+                float p = pair < 0 ? after[3 * i + k] : (float) (after[3 * i + k] + t * (after[3 * pair + k] - after[3 * i + k]));
+                over[at + k] = Float.floatToRawIntBits(p + (n == null ? 0 : 0.004f * n[k]));
+            }
+            over[at + 3] = flip(0x5A4B36);
+            over[at + 4] = Float.floatToRawIntBits(sprite.getU(Math.max(0, Math.min(1, before[3 * i + wide]))));
+            over[at + 5] = Float.floatToRawIntBits(sprite.getV((float) Math.max(0, Math.min(1, deep))));
+        }
+        extras.add(new BakedQuad(over, -1, face, sprite, quad.isShade(), quad.hasAmbientOcclusion()));
     }
 
     /** Las marcas de un golpe en la cara que lo ha recibido: pintura rozada, surcos hasta el metal y desconchones; en un cristal, la estrella de grietas. */

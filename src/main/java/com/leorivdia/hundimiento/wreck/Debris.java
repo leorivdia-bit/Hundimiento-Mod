@@ -153,6 +153,8 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
         v = v.scale(1 - drag).add(0, up, 0);
         // La madera arrancada flota un buen rato, pero acaba empapandose y se hunde.
         if (wet > 0.3 && density < 1.12f) density += 0.00012f;
+        // La corriente se lleva lo que cae, y mas lo que mas tarda en bajar: por eso los restos quedan en abanico a un lado del pecio.
+        if (wet > 0.9 && !onGround()) v = v.add(0.0034 / Math.max(0.6, density), 0, 0.0029 / Math.max(0.6, density));
         setDeltaMovement(v);
         move(MoverType.SELF, v);
         if (onGround()) setDeltaMovement(getDeltaMovement().multiply(0.6, 0, 0.6));

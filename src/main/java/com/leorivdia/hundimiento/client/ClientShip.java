@@ -29,6 +29,7 @@ final class ClientShip {
     WaterPayload.Jet[] jets = new WaterPayload.Jet[0];
     /** El agua que corre por las salas cercanas al jugador. */
     final RoomWater running = new RoomWater(this);
+    final Aboard aboard = new Aboard(this);
     /** El agua que se ve caer por cada hueco. */
     final java.util.Map<Long, Stream> streams = new java.util.LinkedHashMap<>();
     /** Agitacion de cada sala segun el agua que le cae. */

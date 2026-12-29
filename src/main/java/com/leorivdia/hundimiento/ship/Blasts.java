@@ -54,7 +54,7 @@ public final class Blasts {
             for (Ship ship : List.copyOf(ShipManager.ships(level))) {
                 if (ship.isLocked() || ship.sim() == null || away(ship, at) > 25 * power * power) continue;
                 Vector3d local = ship.body.logicalPose().transformPositionInverse(new Vector3d(at.x, at.y, at.z));
-                scorch(level, ship, local, power, 1);
+                scorch(level, ship, local, power, 1, true);
                 scatter(level, ship, local, power);
                 ship.fittings().shatter(level, ship, local, 6 * power);
             }
@@ -81,15 +81,21 @@ public final class Blasts {
     }
 
     /** El cerco negro que deja alrededor. Bajo el agua la bola de fuego apenas toca la chapa: tizna mucho menos. */
-    private static void scorch(ServerLevel level, Ship ship, Vector3d from, double power, double strength) {
-        double crater = Blast.crater(power, 100), far = 2.4 * crater + 1.5;
+    private static void scorch(ServerLevel level, Ship ship, Vector3d from, double power, double strength, boolean tear) {
+        double crater = Blast.crater(power, 100), far = 2.8 * crater + 1.5;
         int reach = (int) Math.ceil(far);
         BlockPos middle = BlockPos.containing(from.x, from.y, from.z);
         for (BlockPos p : BlockPos.betweenClosed(middle.offset(-reach, -reach, -reach), middle.offset(reach, reach, reach))) {
             if (!ship.isWall(p)) continue;
             double dx = p.getX() + 0.5 - from.x, dy = p.getY() + 0.5 - from.y, dz = p.getZ() + 0.5 - from.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (d > far) continue;
-            int soot = (int) Math.round(strength * (7.8 * (1 - Math.max(0, d - 0.7 * crater) / (far - 0.7 * crater)) + 2 * level.random.nextDouble() - 1));
+            int soot = (int) Math.round(strength * (9.5 * (1 - Math.max(0, d - crater) / (far - crater)) + 2 * level.random.nextDouble() - 1));
+            // Los bordes quedan desgarrados y con las costuras abiertas.
+            double torn = tear ? 0.95 * (1.75 - d / (1.45 * power * Math.pow(57 / Math.max(57, Toughness.energy(level.getBlockState(p))), 0.25))) * (0.7 + 0.5 * level.random.nextDouble()) : 0;
+            if (tear && torn > 0.12) {
+                ship.trace(p.immutable(), Direction.getNearest(dx, dy, dz).get3DDataValue(), 0, 0, 0);
+                ship.setWound(p.immutable(), (float) Math.min(0.93, Math.max(ship.woundAt(p), torn)));
+            }
             if (soot > 0) ship.trace(p.immutable(), Direction.getNearest(dx, dy, dz).get3DDataValue(), 0, 0, Math.min(7, soot));
         }
     }
@@ -113,7 +119,9 @@ public final class Blasts {
                 }
                 float dose = (float) ((0.55 - 0.4 * d / far) * Math.min(1.6, Math.sqrt(300 / Math.max(20, Toughness.energy(state)))) * (0.6 + 0.8 * random.nextDouble()));
                 ship.trace(hit, Direction.getNearest(x, y, z).get3DDataValue(), 0, 0, d < 5 ? 2 : 0);
-                ship.setWound(hit, Math.min(0.92f, ship.woundAt(hit) + dose));
+                // Clavarse no es arrancar: por muchas que le den, el bloque sigue ahi. Las maquinas llevan su carcasa.
+                float most = state.hasBlockEntity() ? 0.4f : 0.85f;
+                if (ship.woundAt(hit) < most) ship.setWound(hit, Math.min(most, ship.woundAt(hit) + dose));
                 break;
             }
         }
@@ -155,7 +163,7 @@ public final class Blasts {
         if (hit == 0) return;
         ship.hurt();
         mark(ship, local, emptied, power);
-        scorch(level, ship, local, power, bubble ? 0.5 : 1);
+        scorch(level, ship, local, power, bubble ? 0.5 : 1, false);
         // El agua frena la metralla y se come la onda en los cristales secos; dentro del casco no hay nada que la pare.
         if (!bubble) scatter(level, ship, local, power);
         ship.fittings().shatter(level, ship, local, (bubble ? 3 : 6) * power);

@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.Traces;
@@ -488,9 +489,9 @@ public final class Impacts {
         float volume = (float) Math.min(2.5, 0.25 + 0.16 * speed), pitch = (float) Math.min(0.95, 0.45 + 0.03 * speed) + 0.08f * random.nextFloat();
         Vector3d p = loudest.point;
         switch (Toughness.kind(mine)) {
-            case Wear.WOOD -> level.playSound(null, p.x, p.y, p.z, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, volume, pitch);
+            case Wear.WOOD -> level.playSound(null, p.x, p.y, p.z, Sounds.SPLINTER, SoundSource.BLOCKS, volume, pitch);
             case Wear.GLASS -> level.playSound(null, p.x, p.y, p.z, SoundEvents.GLASS_HIT, SoundSource.BLOCKS, volume, pitch);
-            default -> level.playSound(null, p.x, p.y, p.z, Toughness.isSoil(other) ? SoundEvents.GRAVEL_BREAK : SoundEvents.GRINDSTONE_USE, SoundSource.BLOCKS, Toughness.isSoil(other) ? volume : 0.7f * volume, pitch);
+            default -> level.playSound(null, p.x, p.y, p.z, Toughness.isSoil(other) ? SoundEvents.GRAVEL_BREAK : Sounds.SCRAPE, SoundSource.BLOCKS, Toughness.isSoil(other) ? volume : 0.7f * volume, pitch);
         }
     }
 
@@ -501,8 +502,7 @@ public final class Impacts {
         BlockState state = level.getBlockState(c.a != null ? c.cellA : c.cellB);
         float volume = (float) Math.min(2.2, 0.3 + 0.2 * Math.log1p(energy / 60)), pitch = (float) Math.max(0.5, 0.95 - 0.07 * Math.log1p(energy / 60)) + 0.06f * random.nextFloat();
         if (Toughness.isPlating(state)) {
-            level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.NETHERITE_BLOCK_PLACE, SoundSource.BLOCKS, volume, pitch * 0.8f);
-            if (energy > 400) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.16f * volume, 0.5f);
+            level.playSound(null, c.point.x, c.point.y, c.point.z, Sounds.THUD, SoundSource.BLOCKS, volume, pitch);
         } else level.playSound(null, c.point.x, c.point.y, c.point.z, state.getSoundType().getHitSound(), SoundSource.BLOCKS, volume, pitch * 0.7f);
     }
 
@@ -567,12 +567,12 @@ public final class Impacts {
         float volume = (float) Math.min(3.5, 0.5 + 0.25 * Math.log1p(energy / 50));
         float pitch = (float) Math.max(0.5, 1.0 - 0.05 * Math.log1p(energy / 50)) + random.nextFloat() * 0.08f;
         if (Toughness.isPlating(state)) {
-            level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, volume * 0.6f, pitch * 0.7f);
+            level.playSound(null, c.point.x, c.point.y, c.point.z, Sounds.TEAR, SoundSource.BLOCKS, volume * 0.8f, pitch);
             // Un choque serio se oye en todo el barco: primero el golpe sordo y encima la chapa que canta.
-            if (energy > 1500) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.2f * volume, 0.5f);
-            if (energy > 12000) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, volume, 0.5f);
+            level.playSound(null, c.point.x, c.point.y, c.point.z, energy > 900 ? Sounds.CLANG : Sounds.THUD, SoundSource.BLOCKS, volume, pitch);
+            if (energy > 12000) level.playSound(null, c.point.x, c.point.y, c.point.z, Sounds.BOOM, SoundSource.BLOCKS, volume, pitch);
         }
-        else level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, volume * 0.25f, pitch * 0.75f);
+        else level.playSound(null, c.point.x, c.point.y, c.point.z, Sounds.SPLINTER, SoundSource.BLOCKS, volume, pitch);
         level.playSound(null, c.point.x, c.point.y, c.point.z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, volume * 0.6f, pitch * 0.6f);
     }
 }

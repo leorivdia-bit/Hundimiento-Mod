@@ -62,8 +62,10 @@ public final class Wear {
     /** Lo que se hunde una esquina de la rejilla, y en out[3] el hollin que le toca, de 0 a 1. Solo depende de los ocho bloques que la comparten, asi que la chapa no se separa. */
     public static void corner(Map map, int x, int y, int z, double[] out) {
         double dx = 0, dy = 0, dz = 0, soot = 0;
+        int solid = 0;
         for (int c = 0; c < 8; c++) {
             int w = map.at(x - (c & 1), y - (c >> 1 & 1), z - (c >> 2));
+            if (w != NOTHING) solid++;
             if (w <= 0) continue;
             soot += soot(w);
             int way = way(w);
@@ -77,7 +79,8 @@ public final class Wear {
         out[0] = k * dx;
         out[1] = k * dy;
         out[2] = k * dz;
-        out[3] = Math.min(1, soot / 28);
+        // Repartido entre los bloques que hay: el borde de un hueco sale tan negro como lo que lo rodea.
+        out[3] = Math.min(1, soot / (7.0 * Math.max(1, Math.min(4, solid))));
     }
 
     // ---------------------------------------------------------------- trozos que faltan

@@ -47,6 +47,7 @@ final class Effects {
             ship.feel(body);
             ship.updatePose(pose);
             ship.running.tick(mc.level, pose, ear);
+            ship.aboard.tick(mc.level, body, pose, ear);
             slap(mc.level, ship, pose, ear);
             if (ship.smoke.length > 0 && Config.PARTICULAS.get()) Haze.plumes(mc.level, ship, pose, ear);
             if (ship.jets.length > 0) {
@@ -55,7 +56,45 @@ final class Effects {
                 sound(mc.level, ship, pose, ear);
             }
             creak(mc.level, ship, body, pose, ear);
+            if (Config.PARTICULAS.get() && ship.drowned(body.boundingBox())) murk(mc.level, body, ear);
             if (Config.PARTICULAS.get()) drip(mc.level, ship, body, pose, ear);
+        }
+    }
+
+    /** Sobre una cubierta con la sala de abajo inundada los pasos suenan mas apagados y chapotean. */
+    static void onStep(net.neoforged.neoforge.event.PlayLevelSoundEvent.AtPosition event) {
+        muffle(event, event.getPosition());
+    }
+
+    static void onStep(net.neoforged.neoforge.event.PlayLevelSoundEvent.AtEntity event) {
+        muffle(event, event.getEntity().position());
+    }
+
+    private static void muffle(net.neoforged.neoforge.event.PlayLevelSoundEvent event, Vec3 at) {
+        if (!(event.getLevel() instanceof ClientLevel level) || event.getSound() == null || !event.getSound().value().getLocation().getPath().endsWith(".step")) return;
+        for (ClientShip ship : ClientShips.all()) {
+            ClientSubLevel body = ship.layout == null || ship.sim == null ? null : ClientShips.body(ship);
+            if (body == null || !body.boundingBox().contains(at.x, at.y, at.z)) continue;
+            for (double down = 0.5; down < 3; down += 0.8) {
+                int room = ship.roomAt(body, body.logicalPose(), at.x, at.y - down, at.z, new Vector3d());
+                if (room == 0 || ship.sim.water[room] < 0.35 * ship.layout.roomCells[room] || ship.sim.level[room] > at.y) continue;
+                double full = Math.max(0, 1 - (at.y - ship.sim.level[room]) / 3);
+                event.setNewPitch(event.getOriginalPitch() * (float) (1 - 0.3 * full));
+                if (level.random.nextInt(3) == 0) level.playLocalSound(at.x, at.y - 1, at.z, SoundEvents.GENERIC_SWIM, SoundSource.BLOCKS, (float) (0.12 * full * Config.VOLUMEN.get()), 0.6f, false);
+                return;
+            }
+        }
+    }
+
+    /** Cerca de un pecio el agua esta turbia: cae nieve marina y se levanta polvo fino. */
+    private static void murk(ClientLevel level, ClientSubLevel body, Vec3 ear) {
+        if (!level.getFluidState(BlockPos.containing(ear)).is(FluidTags.WATER)) return;
+        var box = body.boundingBox();
+        double dx = Math.max(0, Math.max(box.minX() - ear.x, ear.x - box.maxX())), dy = Math.max(0, Math.max(box.minY() - ear.y, ear.y - box.maxY())), dz = Math.max(0, Math.max(box.minZ() - ear.z, ear.z - box.maxZ()));
+        double far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (far > 30) return;
+        for (int k = 0; k < 3; k++) if (level.random.nextDouble() > far / 30) {
+            level.addParticle(ParticleTypes.WHITE_ASH, ear.x + (level.random.nextDouble() - 0.5) * 22, ear.y + (level.random.nextDouble() - 0.3) * 12, ear.z + (level.random.nextDouble() - 0.5) * 22, 0, -0.01, 0);
         }
     }
 
@@ -191,7 +230,7 @@ final class Effects {
         if (master <= 0 || --ship.nextFlowSound > 0) return;
         Vector3d p = new Vector3d(), best = new Vector3d();
         double loudest = 0, total = 0;
-        boolean air = false;
+        boolean air = false, hissing = false;
         for (WaterPayload.Jet jet : ship.jets) {
             pose.transformPosition(p.set(ship.layout.ox + jet.x(), ship.layout.oy + jet.y(), ship.layout.oz + jet.z()));
             double s = (jet.flow() + jet.air() * 0.5) / (p.distanceSquared(ear.x, ear.y, ear.z) + 9);
@@ -200,13 +239,15 @@ final class Effects {
                 loudest = s;
                 best.set(p);
                 air = jet.air() > 0 && jet.flow() < 0.3f;
+                // Por encima del agua el aire que se va por una rendija silba.
+                hissing = air && level.getFluidState(BlockPos.containing(p.x, p.y, p.z)).isEmpty();
             }
         }
         ship.nextFlowSound = 28 + level.random.nextInt(14);
         if (loudest <= 0 || best.distanceSquared(ear.x, ear.y, ear.z) > 28 * 28) return;
         float volume = (float) (master * Math.min(0.45, 0.10 + 0.09 * Math.log1p(total)));
         float pitch = (float) Math.max(0.6, 1.05 - 0.1 * Math.log1p(total)) + (level.random.nextFloat() - 0.5f) * 0.08f;
-        level.playLocalSound(best.x, best.y, best.z, air ? BUBBLES : FLOW, SoundSource.BLOCKS, volume, pitch, false);
+        level.playLocalSound(best.x, best.y, best.z, air ? hissing ? com.leorivdia.hundimiento.Sounds.WHISTLE : BUBBLES : FLOW, SoundSource.BLOCKS, hissing && air ? volume * 1.4f : volume, pitch, false);
     }
 
     /** Crujidos sueltos y lejanos mientras el casco trabaja: mas frecuentes cuanto mas inclinado. */

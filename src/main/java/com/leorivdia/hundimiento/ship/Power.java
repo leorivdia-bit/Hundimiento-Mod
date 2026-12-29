@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
@@ -141,7 +142,7 @@ public final class Power {
             }
             Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(b.corner().getX() + b.width() / 2.0, b.corner().getY() + b.height() / 2.0, b.corner().getZ() + b.width() / 2.0));
             ShipWater.puff(level, p.x, p.y, p.z, 12, b.width() * 0.6, b.height() * 0.4, b.width() * 0.6, 0.12);
-            level.playSound(null, p.x, p.y, p.z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1.4f, 0.5f);
+            level.playSound(null, p.x, p.y, p.z, Sounds.STEAM, SoundSource.BLOCKS, 1.6f, 0.8f + 0.3f * level.random.nextFloat());
             if (level.getGameTime() < e.getValue()) continue;
             it.remove();
             burst(level, ship, b, p);
@@ -182,7 +183,7 @@ public final class Power {
         if (kind == MOTOR) Machines.motor(level, pos);
         if (!off) return;
         Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5));
-        level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8f, 0.6f + 0.2f * level.random.nextFloat());
+        level.playSound(null, p.x, p.y, p.z, Sounds.STEAM, SoundSource.BLOCKS, 1, 0.9f + 0.3f * level.random.nextFloat());
         if (!ShipWater.isUnder(level, p.x, p.y, p.z)) level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y, p.z, 6, 0.3, 0.3, 0.3, 0.02);
         ShipWater.puff(level, p.x, p.y, p.z, 14, 0.4, 0.4, 0.4, 0.05);
     }

@@ -136,5 +136,15 @@
   "hundimiento.configuration.section.hundimiento.client.toml.title": "This computer (drawing and sound)",
   "hundimiento.configuration.estela": "Wake",
   "hundimiento.configuration.estela.tooltip": "Draw the foam trail and bow waves of moving ships.",
-  "block.hundimiento.sedimento": "Sediment"
+  "block.hundimiento.sedimento": "Sediment",
+  "subtitles.hundimiento.chirrido": "Hull scrapes",
+  "subtitles.hundimiento.golpe_sordo": "Hull thuds",
+  "subtitles.hundimiento.golpe_fuerte": "Hull is struck",
+  "subtitles.hundimiento.gemido": "Hull groans",
+  "subtitles.hundimiento.rasgado": "Plating tears",
+  "subtitles.hundimiento.silbido": "Air whistles",
+  "subtitles.hundimiento.vapor": "Steam hisses",
+  "subtitles.hundimiento.estruendo": "Underwater boom",
+  "subtitles.hundimiento.astillas": "Wood splinters",
+  "subtitles.hundimiento.madera_gime": "Wood creaks"
 }

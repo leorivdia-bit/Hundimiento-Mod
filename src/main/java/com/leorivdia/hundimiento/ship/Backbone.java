@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.Girder;
@@ -151,7 +152,7 @@ public final class Backbone {
             ship.setWound(p.immutable(), Math.max(ship.woundAt(p), (float) (0.45 + 0.5 * random.nextDouble())));
         }
         Vector3d q = ship.somewhere(random);
-        level.playSound(null, q.x, q.y, q.z, ship.isMetal() ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 2.5f, 0.5f);
+        level.playSound(null, q.x, q.y, q.z, ship.isMetal() ? Sounds.CLANG : Sounds.SPLINTER, SoundSource.BLOCKS, 2.5f, 0.8f);
         ship.hurt();
     }
 
@@ -180,7 +181,7 @@ public final class Backbone {
         Vector3d p = ship.somewhere(level.random);
         boolean metal = ship.isMetal();
         float volume = (float) Math.min(2.5, 0.6 + ratio * 0.8);
-        level.playSound(null, p.x, p.y, p.z, metal ? SoundEvents.IRON_DOOR_CLOSE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, volume, 0.5f + level.random.nextFloat() * 0.08f);
+        level.playSound(null, p.x, p.y, p.z, metal ? Sounds.GROAN : Sounds.WOOD_GROAN, SoundSource.BLOCKS, volume, 0.8f + level.random.nextFloat() * 0.3f);
     }
 
     // ---------------------------------------------------------------- rotura
@@ -298,7 +299,7 @@ public final class Backbone {
                 Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5));
                 boolean metal = Toughness.isPlating(state);
                 level.playSound(null, p.x, p.y, p.z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, 1.6f, 0.5f + random.nextFloat() * 0.15f);
-                if (metal && random.nextInt(3) == 0) level.playSound(null, p.x, p.y, p.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, 1.5f, 0.5f);
+                if (metal && random.nextInt(3) == 0) level.playSound(null, p.x, p.y, p.z, Sounds.TEAR, SoundSource.BLOCKS, 2.2f, 0.8f + 0.3f * random.nextFloat());
             }
         }
         Breaker.dropLoose(ship, emptied, new Vector3d(), random);

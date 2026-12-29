@@ -52,9 +52,11 @@ final class Flotsam {
             drift = 0.0006 + 0.0022 * r.nextDouble();
             phase = r.nextDouble() * 6.28;
             spin = (r.nextDouble() - 0.5) * 0.0022;
-            length = 0.5f + 1.1f * r.nextFloat();
-            width = 0.16f + 0.3f * r.nextFloat();
-            thick = 0.07f + 0.1f * r.nextFloat();
+            // Un barril flota entero; una tabla, un cojin o el respaldo de una silla, a trozos.
+            boolean barrel = state.is(net.minecraft.world.level.block.Blocks.BARREL), soft = state.is(net.minecraft.tags.BlockTags.WOOL);
+            length = barrel ? 0.85f : soft ? 0.4f + 0.4f * r.nextFloat() : 0.5f + 1.1f * r.nextFloat();
+            width = barrel ? 0.7f : soft ? 0.35f + 0.3f * r.nextFloat() : 0.16f + 0.3f * r.nextFloat();
+            thick = barrel ? 0.7f : soft ? 0.14f : 0.07f + 0.1f * r.nextFloat();
             this.state = state;
             // Unas se empapan enseguida y otras aguantan casi hasta el final.
             sinks = (int) (LIFE * (0.2 + 0.75 * r.nextDouble()));

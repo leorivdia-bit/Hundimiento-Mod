@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.wreck.Toughness;
@@ -112,7 +113,7 @@ final class Pressure {
         seams++;
         ship.setWound(w.at, Math.max(0.35f, Math.min(0.8f, ship.woundAt(w.at) + 0.2f)));
         boolean metal = Toughness.isPlating(w.state);
-        level.playSound(null, w.x, w.y, w.z, metal ? SoundEvents.IRON_DOOR_CLOSE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.2f, 0.5f);
+        level.playSound(null, w.x, w.y, w.z, metal ? Sounds.GROAN : Sounds.WOOD_GROAN, SoundSource.BLOCKS, 1.2f, 0.9f + 0.3f * random.nextFloat());
         level.playSound(null, w.x, w.y, w.z, w.state.getSoundType().getHitSound(), SoundSource.BLOCKS, 0.9f, 0.5f);
     }
 
@@ -192,8 +193,8 @@ final class Pressure {
         }
         ship.hurt();
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, w.x, w.y, w.z, (int) (50 * size), 0.6 * size, 0.6 * size, 0.6 * size, 0.12);
-        level.playSound(null, w.x, w.y, w.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2 + size, 0.5f);
-        level.playSound(null, w.x, w.y, w.z, Toughness.isPlating(w.state) ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.6f, 0.5f);
+        level.playSound(null, w.x, w.y, w.z, Sounds.BOOM, SoundSource.BLOCKS, 2 + size, 0.85f + 0.3f * level.random.nextFloat());
+        level.playSound(null, w.x, w.y, w.z, Toughness.isPlating(w.state) ? Sounds.TEAR : Sounds.SPLINTER, SoundSource.BLOCKS, 1.8f, 0.8f);
         ship.gush(w.x, w.y, w.z, size);
     }
 }

@@ -204,7 +204,9 @@ public final class Lights {
         for (int k = 0; k < Math.min(60, lamps.size()) && changed < PER_TICK; k++) {
             if (cursor >= lamps.size()) cursor = 0;
             Lamp lamp = lamps.get(cursor++);
-            boolean out = mine.contains(lamp.pos.asLong()), want = lamp.kind == FLAME && ship.layout != null && ship.sim != null && ship.soaked(body, lamp.pos, out ? 0.1 : 0.4);
+            boolean out = mine.contains(lamp.pos.asLong()), wet = ship.layout != null && ship.sim != null && ship.soaked(body, lamp.pos, out ? 0.1 : 0.4), want = lamp.kind == FLAME ? wet : wet && out;
+            // Una lampara electrica aguanta un rato bajo el agua, parpadeando, y luego se funde.
+            if (lamp.kind == ELECTRIC && wet && !out && level.random.nextInt(9) == 0) want = true;
             if (want == out) continue;
             turn(level, lamp.pos, want);
             changed++;

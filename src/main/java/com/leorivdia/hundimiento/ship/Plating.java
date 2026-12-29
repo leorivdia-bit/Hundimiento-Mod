@@ -6,6 +6,7 @@ import com.leorivdia.hundimiento.core.Crumple;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.Scars;
 import com.leorivdia.hundimiento.core.Strain;
+import com.leorivdia.hundimiento.net.FoulPayload;
 import com.leorivdia.hundimiento.net.PatinaPayload;
 import com.leorivdia.hundimiento.net.StrainPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
@@ -108,6 +109,14 @@ final class Plating {
         // La chapa que se hunde tira de la de alrededor, que se arruga.
         if (radius > 2.4) all.add(new Strain.Dent(Strain.WRINKLE, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1] + 0.6 * (r.nextDouble() - 0.5), t[2], 1.7 * radius, 1.2 * radius, 2.2, 0.45 * depth));
         keep(all);
+    }
+
+    /** El agua empuja una pared por un lado y se comba entera, sin aristas. */
+    void bulge(double x, double y, double z, Direction toward, double radius, double depth) {
+        if (off()) return;
+        double[] t = toward.getAxis() == Direction.Axis.X ? new double[]{0, 0.01, 1} : new double[]{1, 0.01, 0};
+        if (toward.getAxis() == Direction.Axis.Y) t = new double[]{1, 0, 0.01};
+        keep(List.of(new Strain.Dent(Strain.DISH, ship.level().random.nextInt(1 << 20), x, y, z, toward.getStepX(), toward.getStepY(), toward.getStepZ(), t[0], t[1], t[2], radius, radius, 1.6, depth)));
     }
 
     /** Un golpe de frente en la proa o en la popa: los costados se arrugan por detras como un acordeon. */
@@ -226,6 +235,48 @@ final class Plating {
         }
     }
 
+    // ---------------------------------------------------------------- a flote
+
+    /** Lo sucio que tiene el casco por debajo del agua, de 0 a 1. */
+    private double foul;
+    private float sentFoul = -1, sentLevel, sentUp;
+    private int foulTurn;
+    private final Map<UUID, Integer> toldFoul = new HashMap<>();
+
+    double foul() {
+        return foul;
+    }
+
+    void scrub(double part) {
+        foul = Math.max(0, foul - part);
+    }
+
+    void dirty(double to) {
+        foul = to;
+    }
+
+    /** Un segundo en el agua. Parado se ensucia; navegando deprisa, casi nada. up y level son el plano del mar visto desde el centro de la parcela. */
+    void soak(double speed, Vector3d up, double level) {
+        double hours = 0.6 * Config.VEJEZ.get();
+        if (hours > 0) foul = Math.min(1, foul + 20 / (hours * 72000) * (speed > 4 ? 0.15 : speed > 1 ? 0.6 : 1));
+        // Solo se vuelve a contar cuando se nota: cada vez hay que dibujar el barco de nuevo.
+        if (Math.round(foul * 24) != Math.round(sentFoul * 24) || foul > 0.02 && (Math.abs(level - sentLevel) > 0.9 || Math.abs(up.y - sentUp) > 0.03)) {
+            sentFoul = (float) foul;
+            sentLevel = (float) level;
+            sentUp = (float) up.y;
+            foulTurn++;
+        }
+        if (sentFoul < 0.02 && toldFoul.isEmpty()) return;
+        toldFoul.keySet().retainAll(ship.body.getTrackingPlayers());
+        for (UUID id : ship.body.getTrackingPlayers()) {
+            if (toldFoul.getOrDefault(id, 0) == foulTurn) continue;
+            ServerPlayer player = ship.level().getServer().getPlayerList().getPlayer(id);
+            if (player == null) continue;
+            PacketDistributor.sendToPlayer(player, new FoulPayload(ship.body.getUniqueId(), sentFoul, (float) up.x, (float) up.y, (float) up.z, sentLevel));
+            toldFoul.put(id, foulTurn);
+        }
+    }
+
     /** Para las pruebas: lo envejece de golpe. */
     void age(double to) {
         aged = to;
@@ -233,12 +284,14 @@ final class Plating {
     }
 
     void saveAge(CompoundTag data) {
+        if (foul > 0) data.putDouble("suciedad", foul);
         if (aged <= 0 && counted < 0) return;
         data.putDouble("edad", aged);
         data.putLong("contado", counted);
     }
 
     void loadAge(CompoundTag data) {
+        foul = data.getDouble("suciedad");
         if (!data.contains("edad")) return;
         aged = data.getDouble("edad");
         counted = data.getLong("contado");

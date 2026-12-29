@@ -100,6 +100,7 @@ final class PruebaFuego {
                 Ship s = ShipManager.get(level, hull.body());
                 Vector3d p = hull.world(40, 6, 40);
                 for (int k = 0; k < 4 && s != null; k++) Damage.strike(s, Damage.Kind.TORPEDO, new Vec3(p.x, p.y, p.z));
+                for (int z = 8; z < 76; z += 5) for (int x = 7; x < 12; x++) level.setBlock(hull.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), 3);
             });
         }
         if (tick > 860 && tick < 1300 && tick % 40 == 0) light(24, 58);
@@ -107,7 +108,7 @@ final class PruebaFuego {
             eye = new Vector3d(84, TOP + 16, 112);
             look = new Vector3d(46, TOP, 82);
         }
-        if (tick > 860 && tick % 200 == 0) shot(mc, "f8-hundiendose-" + (tick - 860) / 200);
-        return tick > 2300;
+        if (tick > 860 && tick % 400 == 0) shot(mc, "f8-hundiendose-" + (tick - 860) / 400);
+        return tick > 4100;
     }
 }

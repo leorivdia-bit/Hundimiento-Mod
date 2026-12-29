@@ -148,8 +148,10 @@ final class Smoke {
 
     /** El humo ennegrece lo que tiene cerca, y sobre todo lo que tiene encima. */
     private static void soot(Ship ship, BlockPos fire, RandomSource random) {
-        if (random.nextInt(3) != 0) return;
-        int dx = random.nextInt(5) - 2, dz = random.nextInt(5) - 2, dy = random.nextInt(6) - 1;
+        for (int k = 0; k < 4; k++) soot(ship, fire, random.nextInt(5) - 2, random.nextInt(6) - 1, random.nextInt(5) - 2);
+    }
+
+    private static void soot(Ship ship, BlockPos fire, int dx, int dy, int dz) {
         BlockPos at = fire.offset(dx, dy, dz);
         if (!ship.isWall(at)) return;
         // Hacia arriba llega lejos; hacia los lados se queda corto.
@@ -167,14 +169,12 @@ final class Smoke {
             int o = random.nextInt(l.openingCount);
             if (l.oa[o] != 0 || l.crack[o] || thick[l.ob[o]] < 0.12f || sim.isDrowned(o) || Math.abs(sim.steepness(o)) > 0.5) continue;
             BlockPos hole = BlockPos.containing(l.ox + l.px[o] + (random.nextDouble() - 0.5) * Math.sqrt(l.area[o]), l.oy + l.py[o], l.oz + l.pz[o]);
-            for (int n = 1; n <= 7; n++) {
-                BlockPos at = hole.relative(rise, n);
+            Direction out = Direction.fromAxisAndDirection(l.axis[o] == 0 ? Direction.Axis.X : l.axis[o] == 1 ? Direction.Axis.Y : Direction.Axis.Z, Direction.AxisDirection.POSITIVE);
+            for (int n = 1; n <= 7; n++) for (int side = -1; side <= 1; side++) {
+                BlockPos at = hole.relative(rise, n).relative(out, side);
                 if (!ship.isWall(at)) continue;
                 int old = Traces.soot(ship.traceAt(at));
-                if (old < 7.5 - 1.1 * n) {
-                    ship.trace(at, Traces.UNKNOWN, 0, 0, old + 1);
-                    break;
-                }
+                if (old < 8 - n) ship.trace(at, Traces.UNKNOWN, 0, 0, old + 1);
             }
         }
     }

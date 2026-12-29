@@ -136,5 +136,15 @@
   "hundimiento.configuration.section.hundimiento.client.toml.title": "De este ordenador (dibujo y sonido)",
   "hundimiento.configuration.estela": "Estela",
   "hundimiento.configuration.estela.tooltip": "Dibujar la espuma que dejan los barcos y las olas que abre la proa.",
-  "block.hundimiento.sedimento": "Sedimento"
+  "block.hundimiento.sedimento": "Sedimento",
+  "subtitles.hundimiento.chirrido": "El casco roza",
+  "subtitles.hundimiento.golpe_sordo": "Golpe en el casco",
+  "subtitles.hundimiento.golpe_fuerte": "Choque contra el casco",
+  "subtitles.hundimiento.gemido": "El casco gime",
+  "subtitles.hundimiento.rasgado": "La chapa se rasga",
+  "subtitles.hundimiento.silbido": "Silba el aire",
+  "subtitles.hundimiento.vapor": "Sale vapor",
+  "subtitles.hundimiento.estruendo": "Estruendo bajo el agua",
+  "subtitles.hundimiento.astillas": "Parte la madera",
+  "subtitles.hundimiento.madera_gime": "Cruje la madera"
 }

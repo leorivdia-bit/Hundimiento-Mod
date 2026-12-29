@@ -47,7 +47,7 @@ jobs:
 
   # Con [vista] solo se hacen las capturas de lo nuevo; con [compilar] solo se compila; con [choques] o [corta] la prueba del servidor es mas breve.
   prueba-servidor:
-    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[vista]') && !contains(github.event.head_commit.message, '[salida]') && !contains(github.event.head_commit.message, '[helice]') && !contains(github.event.head_commit.message, '[britanico]') && !contains(github.event.head_commit.message, '[cascadas]') && !contains(github.event.head_commit.message, '[fluido]') && !contains(github.event.head_commit.message, '[pecio]') && !contains(github.event.head_commit.message, '[chapa]') && !contains(github.event.head_commit.message, '[golpes]') && !contains(github.event.head_commit.message, '[fuego]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[vista]') && !contains(github.event.head_commit.message, '[salida]') && !contains(github.event.head_commit.message, '[helice]') && !contains(github.event.head_commit.message, '[britanico]') && !contains(github.event.head_commit.message, '[cascadas]') && !contains(github.event.head_commit.message, '[fluido]') && !contains(github.event.head_commit.message, '[pecio]') && !contains(github.event.head_commit.message, '[chapa]') && !contains(github.event.head_commit.message, '[golpes]') && !contains(github.event.head_commit.message, '[fuego]') && !contains(github.event.head_commit.message, '[agua]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dibujo: ${{ fromJSON((contains(github.event.head_commit.message, '[vista]') || contains(github.event.head_commit.message, '[lana]') || contains(github.event.head_commit.message, '[helice]') || contains(github.event.head_commit.message, '[britanico]') || contains(github.event.head_commit.message, '[cascadas]') || contains(github.event.head_commit.message, '[fluido]') || contains(github.event.head_commit.message, '[pecio]') || contains(github.event.head_commit.message, '[golpes]') || contains(github.event.head_commit.message, '[fuego]')) && '["sodium"]' || '["sodium", "normal"]') }}
+        dibujo: ${{ fromJSON((contains(github.event.head_commit.message, '[vista]') || contains(github.event.head_commit.message, '[lana]') || contains(github.event.head_commit.message, '[helice]') || contains(github.event.head_commit.message, '[britanico]') || contains(github.event.head_commit.message, '[cascadas]') || contains(github.event.head_commit.message, '[fluido]') || contains(github.event.head_commit.message, '[pecio]') || contains(github.event.head_commit.message, '[golpes]') || contains(github.event.head_commit.message, '[fuego]') || contains(github.event.head_commit.message, '[agua]')) && '["sodium"]' || '["sodium", "normal"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -100,7 +100,7 @@ jobs:
       - name: Jugar la escena
         env:
           PRUEBA_FONDO: ${{ contains(github.event.head_commit.message, '[arcilla]') && 'arcilla' || '' }}
-          PRUEBA_GUION: ${{ contains(github.event.head_commit.message, '[lana]') && 'lana' || contains(github.event.head_commit.message, '[helice]') && 'helice' || contains(github.event.head_commit.message, '[britanico]') && 'britanico' || contains(github.event.head_commit.message, '[cascadas]') && 'cascadas' || contains(github.event.head_commit.message, '[fluido]') && 'fluido' || contains(github.event.head_commit.message, '[chapa]') && 'chapa' || contains(github.event.head_commit.message, '[golpes]') && 'golpes' || contains(github.event.head_commit.message, '[fuego]') && 'fuego' || contains(github.event.head_commit.message, '[pecio]') && 'pecio' || contains(github.event.head_commit.message, '[vista]') && 'vista' || 'todo' }}
+          PRUEBA_GUION: ${{ contains(github.event.head_commit.message, '[lana]') && 'lana' || contains(github.event.head_commit.message, '[helice]') && 'helice' || contains(github.event.head_commit.message, '[britanico]') && 'britanico' || contains(github.event.head_commit.message, '[cascadas]') && 'cascadas' || contains(github.event.head_commit.message, '[fluido]') && 'fluido' || contains(github.event.head_commit.message, '[chapa]') && 'chapa' || contains(github.event.head_commit.message, '[golpes]') && 'golpes' || contains(github.event.head_commit.message, '[fuego]') && 'fuego' || contains(github.event.head_commit.message, '[agua]') && 'agua' || contains(github.event.head_commit.message, '[pecio]') && 'pecio' || contains(github.event.head_commit.message, '[vista]') && 'vista' || 'todo' }}
         run: |
           export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_GL_VERSION_OVERRIDE=4.5
           timeout 1800 xvfb-run -a -s "-screen 0 1280x720x24" gradle runPruebaCliente || true

@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.Balance;
 import com.leorivdia.hundimiento.core.Blast;
@@ -165,6 +166,7 @@ public final class Ship {
         if (mired) mudLevel = data.getDouble("nivel");
         plating.load(data.getByteArray("chapa"));
         plating.loadAge(data);
+        aftermath.load(data);
         crest = data.contains("cresta") ? data.getDouble("cresta") : mudLevel + 4;
         if (data.contains("doblez")) bend = Bend.load(this, data.getCompound("doblez"));
         embedded = data.contains("clavado") ? data.getDouble("clavado") : Double.NaN;
@@ -222,6 +224,22 @@ public final class Ship {
         plating.push(at.getX() - 9, at.getY() + 11, at.getZ(), new Vector3d(0, -1, 0), 7, 1.2);
     }
 
+    /** Solo para las pruebas: ensucia el casco de golpe. */
+    public void barnacle(double amount) {
+        plating.dirty(amount);
+    }
+
+    /** Solo para las pruebas: llena hasta esa parte la sala que haya ahi. */
+    public void flood(BlockPos at, double part) {
+        int r = roomAt(at);
+        if (r > 0) sim.water[r] = part * sim.layout.roomCells[r];
+    }
+
+    /** Solo para las pruebas: saca esa parte del agua de todas las salas. */
+    public void pump(double part) {
+        for (int r = 1; r <= sim.layout.roomCount; r++) sim.water[r] *= 1 - part;
+    }
+
     /** Solo para las pruebas: un golpe a medida en un bloque. */
     public void bruise(BlockPos at, float wound, int way, int axis, int scrape, int soot) {
         trace(at, way, axis, scrape, soot);
@@ -239,8 +257,8 @@ public final class Ship {
     /** Un crujido en un bloque suyo. */
     void creak(BlockPos at) {
         Vector3d p = body.logicalPose().transformPosition(new Vector3d(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5));
-        level.playSound(null, p.x, p.y, p.z, Toughness.isPlating(level.getBlockState(at)) ? net.minecraft.sounds.SoundEvents.IRON_DOOR_CLOSE : net.minecraft.sounds.SoundEvents.WOODEN_TRAPDOOR_CLOSE,
-                net.minecraft.sounds.SoundSource.BLOCKS, 1.3f, 0.45f + 0.1f * level.random.nextFloat());
+        level.playSound(null, p.x, p.y, p.z, Toughness.isPlating(level.getBlockState(at)) ? Sounds.THUD : Sounds.WOOD_GROAN,
+                net.minecraft.sounds.SoundSource.BLOCKS, 1.3f, 0.75f + 0.35f * level.random.nextFloat());
     }
 
     private boolean bedded;
@@ -1261,7 +1279,15 @@ public final class Ship {
             BlockState state = level.getBlockState(BlockPos.containing(sim.layout.ox + sim.layout.solids.x[b], sim.layout.oy + sim.layout.solids.y[b], sim.layout.oz + sim.layout.solids.z[b]));
             if (state.is(net.minecraft.tags.BlockTags.PLANKS) || state.is(net.minecraft.tags.BlockTags.LOGS) || state.is(net.minecraft.tags.BlockTags.WOOL)) kinds.add(net.minecraft.world.level.block.Block.getId(state.getBlock().defaultBlockState()));
         }
-        boolean oil = !power.isEmpty() || isMetal();
+        // Y lo suelto que flota de verdad: barriles, cajas y cojines de las camas.
+        for (int k = 0; k < 400 && kinds.size() < 8; k++) {
+            int b = level.random.nextInt(sim.layout.solids.count);
+            BlockState state = level.getBlockState(BlockPos.containing(sim.layout.ox + sim.layout.solids.x[b] + level.random.nextInt(5) - 2, sim.layout.oy + sim.layout.solids.y[b] + level.random.nextInt(3) - 1, sim.layout.oz + sim.layout.solids.z[b] + level.random.nextInt(5) - 2));
+            if (state.is(net.minecraft.world.level.block.Blocks.BARREL)) kinds.add(net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState()));
+            else if (state.is(net.minecraft.tags.BlockTags.BEDS)) kinds.add(net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.WHITE_WOOL.defaultBlockState()));
+            else if (state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock) kinds.add(net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.OAK_PLANKS.defaultBlockState()));
+        }
+        boolean oil = oily();
         if (kinds.isEmpty()) kinds.add(net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState()));
         float radius = (float) Math.min(45, 3 + 0.28 * Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()));
         // Si se va al fondo ardiendo, el aceite que suelta arde encima del mar.
@@ -1423,6 +1449,12 @@ public final class Ship {
             if (anySea && flooding()) masts.tick(now);
             else if (!flooding()) masts.forget();
             if (body.isRemoved()) return;
+        }
+        aftermath.tick(level, now, fall);
+        if (now % 20 == 3 && anySea && !flooding() && !tower && landings == 0 && Math.abs(up.y) > 0.5) {
+            BlockPos c = body.getPlot().getCenterBlock();
+            Vector3d mid = body.logicalPose().transformPosition(new Vector3d(c.getX() + 0.5, c.getY() + 0.5, c.getZ() + 0.5));
+            plating.soak(linear.length(), body.logicalPose().orientation().transformInverse(new Vector3d(0, 1, 0)), seaHeight() - mid.y);
         }
         int pause = isResting() && sunk && mire == null ? Overgrowth.pause() : 0;
         if (shedAt > 0 && now >= shedAt && hung == 0 && splitting == null && landing == null && (mire == null || !mire.touched() || mire.sinceHit() > 200) && !breaks.isEmpty()) {
@@ -1803,7 +1835,7 @@ public final class Ship {
             double waterMass = sim.displaced * 0.95;
             double vertical = linear.dot(up);
             double limit = 0.25 * mass;
-            double kv = Math.min(limit, damping * 0.35 * waterMass * dt), kh = Math.min(limit, damping * 0.02 * waterMass * dt);
+            double kv = Math.min(limit, damping * 0.35 * waterMass * dt), kh = Math.min(limit, damping * 0.02 * (1 + 0.7 * plating.foul()) * waterMass * dt);
             impulse.fma(-kh, linear).fma(-(kv - kh) * vertical, up);
             double kr = Math.min(0.25, damping * 0.15 * Math.min(1.5, waterMass / mass) * dt);
             inertia.transform(angular, tmp);
@@ -1913,8 +1945,8 @@ public final class Ship {
         if (sim == null || sim.layout.solids.count == 0) return;
         Vector3d p = somewhere(level.random);
         boolean metal = isMetal();
-        level.playSound(null, p.x, p.y, p.z, metal ? net.minecraft.sounds.SoundEvents.IRON_GOLEM_DAMAGE : net.minecraft.sounds.SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, net.minecraft.sounds.SoundSource.BLOCKS,
-                metal ? volume : 0.45f * volume, 0.45f + 0.1f * level.random.nextFloat());
+        level.playSound(null, p.x, p.y, p.z, metal ? Sounds.GROAN : Sounds.WOOD_GROAN, net.minecraft.sounds.SoundSource.BLOCKS,
+                volume, 0.85f + 0.25f * level.random.nextFloat());
     }
 
     private void rest() {
@@ -2020,6 +2052,10 @@ public final class Ship {
         sim.dragTorqueX += relief * (ry * bow.z - rz * bow.y);
         sim.dragTorqueY += relief * (rz * bow.x - rx * bow.z);
         sim.dragTorqueZ += relief * (rx * bow.y - ry * bow.x);
+
+        // A buena marcha el barco se monta en su propia ola: la proa sube y la popa se hunde un poco.
+        double froude = Math.abs(ahead) / Math.sqrt(9.81 * hullLength), squat = Math.min(1, Math.pow(froude / 0.3, 2)) * 0.016 * weight * hullLength * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight));
+        if (squat > 0) torque.fma(-Math.signum(ahead) * squat * dt, side);
 
         double grip = Math.max(0, Math.min(0.25, dt * slender * (1 - fall) * Math.min(1, sim.lift / Math.max(1, weight)) * Math.abs(ahead) / (0.05 * hullLength))) * mass;
         double roll = up.cross(side, new Vector3d()).dot(angular), arm = rx * up.x + ry * up.y + rz * up.z, most = 0.02 * hullBeam * weight * dt;
@@ -2657,6 +2693,16 @@ public final class Ship {
     }
 
     private long lastGrind;
+    private final Aftermath aftermath = new Aftermath(this);
+
+    boolean isMired() {
+        return mired;
+    }
+
+    /** Si lleva combustible que se pueda escapar. */
+    boolean oily() {
+        return !power.isEmpty() || isMetal();
+    }
 
     boolean mayCrash() {
         long now = level.getGameTime();
@@ -2884,6 +2930,7 @@ public final class Ship {
         data.putBoolean("trozo", true);
         if (plating.size() > 0) data.putByteArray("chapa", plating.save(anchor));
         plating.saveAge(data);
+        aftermath.save(data);
         data.putBoolean("roto", broken || recentlyHurt());
         data.putLongArray("roturas", packBreaks(anchor));
         data.putLongArray("huecos", holes.toLongArray());
@@ -3282,6 +3329,7 @@ public final class Ship {
         if (mire != null && mire.touched()) data.putDouble("clavado", mire.level());
         if (plating.size() > 0) data.putByteArray("chapa", plating.save());
         plating.saveAge(data);
+        aftermath.save(data);
         if (grown > 0) data.putInt("algas", grown);
         if (mourned) data.putBoolean("llorado", true);
         if (tower) data.putBoolean("torre", true);

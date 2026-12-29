@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.FloodSim;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
@@ -79,7 +80,7 @@ final class Fittings {
                 if (state.getBlock() instanceof BaseFireBlock) {
                     // Agua sobre las brasas: silba y se llena todo de vapor.
                     ship.body.logicalPose().transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.6, pos.getZ() + 0.5));
-                    level.playSound(null, tmp.x, tmp.y, tmp.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.7f, 0.7f + 0.3f * level.random.nextFloat());
+                    level.playSound(null, tmp.x, tmp.y, tmp.z, Sounds.STEAM, SoundSource.BLOCKS, 0.8f, 1 + 0.3f * level.random.nextFloat());
                     ShipWater.puff(level, tmp.x, tmp.y + 0.5, tmp.z, 16, 0.6, 0.5, 0.6, 0.07);
                 }
             }
@@ -188,8 +189,11 @@ final class Fittings {
             // Cada etapa filtra mas y se oye mas.
             boolean glass = state.getSoundType() == SoundType.GLASS;
             if (glass) {
+                ship.trace(pos, flow.get3DDataValue(), 0, 0, 0);
                 ship.setWound(pos, 0.2f + 0.2f * stage);
             } else {
+                // La hoja se comba hacia el lado seco, cada vez mas.
+                ship.plating().bulge(pos.getX() + 0.5, pos.getY() + (door ? 1 : 0.5), pos.getZ() + 0.5, flow, 1.1, 0.1 + 0.07 * stage);
                 float area = 0.008f + 0.018f * (stage - 1);
                 ship.leak(pos, area);
                 if (door) ship.leak(pos.above(), area);
@@ -220,13 +224,25 @@ final class Fittings {
                 if (a == b || a == 0 || b == 0) continue;
                 pose.transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
                 double push = Math.abs(ship.headAt(pos.relative(d), tmp.x, tmp.y, tmp.z) - ship.headAt(pos.relative(d.getOpposite()), tmp.x, tmp.y, tmp.z));
+                double hold = Toughness.pressure(level.getBlockState(pos)) * Config.RESISTENCIA.get();
+                // Mucho antes de ceder ya se comba hacia el lado seco, y cruje.
+                if (push > 1.5 && push > 0.25 * hold && swollen.size() < 14 && random.nextInt(3) == 0) {
+                    boolean near = false;
+                    for (BlockPos q : swollen) near |= q.distSqr(pos) < 36;
+                    if (!near) {
+                        swollen.add(pos);
+                        boolean ahead = ship.headAt(pos.relative(d), tmp.x, tmp.y, tmp.z) > ship.headAt(pos.relative(d.getOpposite()), tmp.x, tmp.y, tmp.z);
+                        ship.plating().bulge(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, ahead ? d.getOpposite() : d, 3.2, Math.min(0.75, 0.25 + 0.4 * push / hold));
+                        ship.creak(pos);
+                    }
+                }
                 if (push < 2 || !broken && push < 0.8 * Toughness.pressure(level.getBlockState(pos)) * Config.RESISTENCIA.get() || random.nextDouble() > push / 12) continue;
                 opened++;
                 ship.setWound(pos, broken ? 0.95f : 0.7f);
                 ship.leak(pos, broken ? 0.45f : 0.15f);
                 if (random.nextInt(3) == 0) {
                     boolean metal = Toughness.isPlating(level.getBlockState(pos));
-                    level.playSound(null, tmp.x, tmp.y, tmp.z, metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.1f, 0.5f);
+                    level.playSound(null, tmp.x, tmp.y, tmp.z, metal ? Sounds.GROAN : Sounds.WOOD_GROAN, SoundSource.BLOCKS, 1.3f, 0.9f);
                 }
                 break;
             }
@@ -256,6 +272,9 @@ final class Fittings {
             }
         }
     }
+
+    /** Mamparos que ya se han combado. */
+    private final java.util.ArrayList<BlockPos> swollen = new java.util.ArrayList<>();
 
     private static final Direction[] AXES = {Direction.NORTH, Direction.EAST, Direction.UP}, UPWARD = {Direction.UP};
 

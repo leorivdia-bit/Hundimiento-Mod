@@ -83,6 +83,8 @@ public final class Overgrowth {
         int kind = species % FANS.length;
         // La parcela del barco solo entiende de arriba y de lados: si el pecio esta tumbado, sus cubiertas son paredes.
         if (face == Direction.UP) {
+            // Anemonas y erizos: en las cubiertas a media profundidad, donde ya no llega bastante luz para el coral.
+            if (depth > 12 && depth < 90 && species % 5 == 0) return dry(Blocks.SEA_PICKLE.defaultBlockState()).setValue(BlockStateProperties.PICKLES, 1 + random.nextInt(4));
             if (warm && bright) return dry((random.nextInt(3) == 0 ? PLANTS : FANS)[kind].defaultBlockState());
             return bright || species % 3 > 0 ? Blocks.MOSS_CARPET.defaultBlockState() : dry(DEAD_FANS[species % DEAD_FANS.length].defaultBlockState());
         }

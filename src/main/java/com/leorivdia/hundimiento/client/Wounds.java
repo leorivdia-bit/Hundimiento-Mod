@@ -134,6 +134,11 @@ public final class Wounds {
         }
     }
 
+    /** Vuelve a dibujar un trozo cuando le toque. */
+    static void redraw(int x, int y, int z) {
+        DIRTY.add(SectionPos.asLong(x, y, z));
+    }
+
     static void forget(UUID ship) {
         if (HULLS.remove(ship) != null) all = HULLS.values().toArray(new Hull[0]);
         EARLY.remove(ship);

@@ -18,6 +18,7 @@ out float skyLight;
 out vec2 uv;
 out vec3 fromCamera;
 out float fogDistance;
+out float oil;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
@@ -25,7 +26,9 @@ void main() {
     fromCamera = Position;
     fogDistance = fog_distance(Position, FogShape);
     tint = Color;
-    uv = UV0;
+    // Con 4096 de mas en la primera coordenada, es agua con aceite.
+    oil = step(2048.0, UV0.x);
+    uv = vec2(UV0.x - 4096.0 * oil, UV0.y);
     vec2 lightUv = clamp(vec2(UV2) / 256.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
     light = texture(Sampler2, lightUv).rgb;
     skyLight = lightUv.y;

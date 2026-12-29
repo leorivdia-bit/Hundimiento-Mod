@@ -240,6 +240,7 @@ public final class WaterRenderer {
             // Sobre un hueco no se sostiene una lamina de agua: se ve caer, no flotar.
             if (ship.floorless[r] && uy > 0.7 && d - ship.floor[r] * uy < 0.9) continue;
             float churn = Math.min(1, ship.turbulence[r] + 0.35f * (float) ship.sim.churn(r));
+            oil = ship.aboard.oily(r) ? OILY : 0;
             for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
                 int bx = (int) l.bx[b] / size, by = (int) l.by[b] / size, bz = (int) l.bz[b] / size;
                 double cx = (bx + 0.5) * size, cy = (by + 0.5) * size, cz = (bz + 0.5) * size;
@@ -269,6 +270,9 @@ public final class WaterRenderer {
 
     /** Color de un punto de agua: rojo y verde, la corriente a lo largo de x y de z del mundo; azul, lo honda que es; opaco, la espuma. */
     private static final int STILL = 0x8080FF;
+    /** Lo que se le suma a la coordenada del dibujo para decirle al sombreado que esa agua lleva aceite. */
+    private static final float OILY = 4096;
+    private static float oil;
     private static final double SWIFT = 16;
 
     private static int current(double foam, double vx, double vz, double deep) {
@@ -402,7 +406,7 @@ public final class WaterRenderer {
                 VY[k] = (float) (TMP.y - camera.y);
                 VZ[k] = (float) (TMP.z - camera.z);
                 near |= VX[k] * VX[k] + VY[k] * VY[k] + VZ[k] * VZ[k] < (float) range * range;
-                VU[k] = (float) (TMP.x - baseX);
+                VU[k] = (float) (TMP.x - baseX) + (ship.aboard.oily(f.room[i]) ? OILY : 0);
                 VV[k] = (float) (TMP.z - baseZ);
                 pose.orientation().transform(f.axis == 0 ? TMP2.set(0, p[6], p[5]) : f.axis == 1 ? TMP2.set(p[5], 0, p[6]) : TMP2.set(p[5], p[6], 0));
                 VC[k] = current(Math.min(1, p[4]), TMP2.x, TMP2.z, p[3]);
@@ -726,7 +730,7 @@ public final class WaterRenderer {
             VX[k] = (float) (TMP.x - camera.x);
             VY[k] = (float) (TMP.y - camera.y);
             VZ[k] = (float) (TMP.z - camera.z);
-            VU[k] = (float) (TMP.x - baseX);
+            VU[k] = (float) (TMP.x - baseX) + oil;
             VV[k] = (float) (TMP.z - baseZ);
             float foam = churn * 0.24f;
             if (cell >= 0) foam = Math.max(foam, 0.24f * edge(l, cell, x - cx, z - cz) + churn * 0.24f);
@@ -754,7 +758,7 @@ public final class WaterRenderer {
         return (float) e;
     }
 
-    private static int light(Minecraft mc, ClientSubLevel body, HullLayout l, double x, double y, double z) {
+    static int light(Minecraft mc, ClientSubLevel body, HullLayout l, double x, double y, double z) {
         int bx = l.ox + (int) Math.floor(x), by = l.oy + (int) Math.floor(y + 0.3), bz = l.oz + (int) Math.floor(z);
         long key = BlockPos.asLong(bx, by, bz);
         int light = LIGHT.get(key);

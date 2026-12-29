@@ -167,6 +167,11 @@ public final class Patina {
         });
     }
 
+    /** Un chorreton de oxido, segun los bloques que haya bajado desde donde empieza. */
+    static TextureAtlasSprite run(int variant, int down) {
+        return art().runs[variant & 3][Math.min(3, down)];
+    }
+
     /** El color medio del dibujo de una cara. */
     static int average(TextureAtlasSprite sprite) {
         return own(sprite) & 0xFFFFFF;

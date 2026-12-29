@@ -290,6 +290,7 @@ final class PruebaChoques {
                 // Se espera a que los pecios acaben de repartir lo que han apartado: la cuenta tiene que salir exacta, sin nada pendiente.
                 if (broke && tick >= deepest + 4200 && (waiting(level, Blocks.ACACIA_PLANKS) == 0 || tick >= deepest + 11000) || tick == 14500) {
                     log("se cuenta a los " + (tick - (int) deepest) / 20 + " s");
+                    for (Ship w : ShipManager.ships(level)) if (w.unplaced(Blocks.ACACIA_PLANKS) > 0) log("le quedan " + w.unplaced(Blocks.ACACIA_PLANKS) + " a uno de " + count(w.body) + ": " + w.wreckState() + (w.isResting() ? ", descansa" : ", no descansa"));
                     boolean settling = false;
                     for (Ship w : ShipManager.ships(level)) settling |= w.sunk() && !w.isBuried();
                     // Mientras un pecio se asienta guarda lo que ha apartado, para no meterselo debajo.

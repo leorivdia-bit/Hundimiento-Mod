@@ -17,6 +17,7 @@ in float skyLight;
 in vec2 uv;
 in vec3 fromCamera;
 in float fogDistance;
+in float oil;
 
 out vec4 fragColor;
 
@@ -87,6 +88,17 @@ void main() {
     vec4 texel = textureGrad(Sampler0, SpriteRect.xy + fract(one + ripple * 0.8) * SpriteRect.zw, dx, dy);
     if (rapid > 0.12) texel = mix(texel, textureGrad(Sampler0, SpriteRect.xy + fract(two + ripple * 0.8) * SpriteRect.zw, dx, dy), blend);
     vec3 water = texel.rgb * WaterTint * light;
+    float slick = 0.0;
+    vec3 sheen = vec3(0.0);
+    if (oil > 0.5) {
+        // Agua de sala de maquinas: turbia y parda, con manchas que hacen aguas de colores.
+        vec2 q = floor(one * 16.0) / 16.0;
+        float film = noise(q * 0.45 + vec2(Seconds * 0.05, -Seconds * 0.04)) * 0.65 + noise(q * 1.7 - vec2(Seconds * 0.07, 0.0)) * 0.35;
+        water = mix(water, light * vec3(0.10, 0.085, 0.06), 0.62);
+        slick = smoothstep(0.46, 0.60, film);
+        float band = film * 9.0 + dot(ripple, vec2(3.0));
+        sheen = 0.5 + 0.5 * cos(6.2832 * (band + vec3(0.0, 0.33, 0.67)));
+    }
 
     // Reflejo: casi nada mirando hacia abajo, casi un espejo a ras del agua.
     float facing = clamp(-dot(view, normal), 0.0, 1.0);
@@ -98,6 +110,8 @@ void main() {
     vec3 sun = normalize(vec3(0.35, 0.8, 0.25));
     float glint = pow(max(dot(reflect(view, normal), sun), 0.0), 120.0);
     color += light * glint * (0.08 + 0.35 * open);
+
+    color = mix(color, light * (vec3(0.05, 0.045, 0.04) + 0.30 * sheen * clamp(0.35 + fresnel * 2.0, 0.0, 1.0)), slick * 0.72);
 
     // Espuma en los bordes y donde cae el agua, dibujada en la rejilla de 16 pixeles por bloque del juego.
     float beat = floor(Seconds * 6.0) / 6.0;

@@ -7,6 +7,7 @@ import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.PanelPayload;
 import com.leorivdia.hundimiento.net.PatinaPayload;
 import com.leorivdia.hundimiento.net.FlotsamPayload;
+import com.leorivdia.hundimiento.net.FoulPayload;
 import com.leorivdia.hundimiento.net.SiltPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
 import com.leorivdia.hundimiento.net.StatePayload;
@@ -66,7 +67,7 @@ public final class Hundimiento {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("7");
+        PayloadRegistrar registrar = event.registrar("8");
         registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(PanelPayload.TYPE, PanelPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(FlotsamPayload.TYPE, FlotsamPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
@@ -74,6 +75,7 @@ public final class Hundimiento {
         registrar.playToClient(SmokePayload.TYPE, SmokePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(StatePayload.TYPE, StatePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(PatinaPayload.TYPE, PatinaPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(FoulPayload.TYPE, FoulPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(StrainPayload.TYPE, StrainPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(BendPayload.TYPE, BendPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
