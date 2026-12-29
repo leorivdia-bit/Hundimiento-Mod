@@ -70,7 +70,7 @@ public final class Damage {
 
     /** El hielo no abrio un gran boquete en el Titanic: fue saltando remaches y abriendo costuras a lo largo de seis compartimentos. */
     private static boolean iceberg(Ship ship, ServerLevel level, boolean alongX, int side, int bow, int step, int length, RandomSource random) {
-        int from = (int) (length * 0.06), to = (int) (length * 0.36), done = 0, run = 0;
+        int from = (int) (length * 0.06), to = (int) (length * 0.36), done = 0, run = 3 + random.nextInt(3);
         double depth = 2.2;
         for (int k = from; k <= to; k++) {
             if (run <= 0) {

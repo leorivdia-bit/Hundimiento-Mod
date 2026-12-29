@@ -64,6 +64,7 @@ final class Mire {
 
     /** Altura del fondo que tenia encima cuando se cerro el mundo a mitad de hundirse, o NaN. */
     private final double known;
+    private double top = Double.NaN;
     private double average = Double.NaN, roof = Double.NaN;
 
     Mire(Ship ship, double known) {
@@ -167,6 +168,11 @@ final class Mire {
     /** Si ya se ha clavado en algo. */
     boolean touched() {
         return hitAt >= 0;
+    }
+
+    /** Lo mas alto del fondo en el que esta metido. */
+    double crest() {
+        return top;
     }
 
     double level() {
@@ -359,14 +365,17 @@ final class Mire {
             deepest = Math.max(deepest, first - low[k]);
         }
         double from = Double.MAX_VALUE, to = -Double.MAX_VALUE;
+        top = points == 0 ? Double.NaN : -Double.MAX_VALUE;
         for (int i = 0; i < points; i++) {
+            top = Math.max(top, bed[i]);
             double s = alongX ? px[i] : pz[i];
             from = Math.min(from, s);
             to = Math.max(to, s);
         }
         reach = points == 0 ? 0 : (to - from) / Math.max(1, (alongX ? g.nx : g.nz) - 2);
         average = points == 0 ? Double.NaN : sum / points;
-        sunk = points == 0 ? 0 : into / points;
+        // De media en toda su planta, no solo donde toca: un barco apoyado en una loma todavia tiene mucho que bajar.
+        sunk = points == 0 ? 0 : into * stride / Math.max(points * stride, 0.8 * area);
         // Hacia donde cae el terreno que tiene debajo.
         slide.set(0, 0, 0);
         if (points > 30) {
@@ -467,7 +476,7 @@ final class Mire {
         double upright = slender ? Math.max(0, Math.min(1, (Math.abs(alongX ? up.x() : up.z()) - 0.35) / 0.3)) : 0, firm = each * (1 - 0.5 * upright) / give, k = wreck ? heft : 1;
         // Ya quieto, la corriente y su propio peso van ablandando el fondo: en unos minutos queda como los pecios que llevan decadas ahi.
         if (stoppedAt < 0 && leaning) firm *= Math.max(0.06, 1 / (1 + tired / 120.0));
-        if (stoppedAt >= 0) firm *= Math.max(0.12, 1 / (1 + (age - stoppedAt) / 600.0));
+        if (stoppedAt >= 0) firm *= Math.max(0.05, 1 / (1 + (age - stoppedAt) / 450.0));
         double capacity = 0;
         for (int i = 0; i < points; i++) {
             double under = bed[i] - height - px[i] * up.x() - py[i] * up.y() - pz[i] * up.z();
