@@ -162,6 +162,7 @@ public final class Ship {
         crest = data.contains("cresta") ? data.getDouble("cresta") : mudLevel + 4;
         if (data.contains("doblez")) bend = Bend.load(this, data.getCompound("doblez"));
         embedded = data.contains("clavado") ? data.getDouble("clavado") : Double.NaN;
+        if (mired || !Double.isNaN(embedded)) aloneUntil = level.getGameTime() + 100;
         grown = data.getInt("algas");
         mourned = data.getBoolean("llorado") || data.getBoolean("trozo");
         tower = data.getBoolean("torre");
@@ -440,7 +441,28 @@ public final class Ship {
         }
     }
 
+    /** Hasta cuando no choca con nada de nada: recien cargado, o si algo acaba de moverlo de su sitio. */
+    private long aloneUntil;
+
+    /** Un pecio clavado no se mueve, pase lo que pase: si un golpe imposible lo ha sacado de donde estaba, vuelve en el acto. */
+    private void remain(long now) {
+        if (!mired || moored == null || splitting != null || locked) return;
+        Pose3dc pose = body.logicalPose();
+        double far = pose.transformPosition(new Vector3d(mooredAt)).distance(moored), turned = turn(mooredTurn, pose.orientation());
+        if (far < 0.7 && turned < 3) return;
+        SubLevelPhysicsSystem system = SubLevelPhysicsSystem.require(level);
+        RigidBodyHandle handle = system.getPhysicsHandle(body);
+        Vector3d v = handle.getLinearVelocity(new Vector3d()).negate(), w = handle.getAngularVelocity(new Vector3d()).negate();
+        if (!v.isFinite() || !w.isFinite()) return;
+        Vector3d to = mooredTurn.transform(new Vector3d(pose.rotationPoint()).sub(mooredAt)).add(moored);
+        system.getPipeline().teleport(body, to, mooredTurn);
+        handle.addLinearAndAngularVelocity(v, w);
+        aloneUntil = now + 400;
+        Hundimiento.LOG.info("El pecio {} se habia ido {} bloques y {} grados de su sitio: vuelve a el", body.getUniqueId(), Math.round(10 * far) / 10.0, Math.round(turned));
+    }
+
     private boolean visited() {
+        if (level.getGameTime() < aloneUntil) return false;
         BoundingBox3dc a = body.boundingBox();
         for (Ship other : ShipManager.ships(level)) {
             if (other == this || other.body.isRemoved() || other.inert()) continue;
@@ -1346,6 +1368,13 @@ public final class Ship {
             plating.sync();
         }
         updateAnalysis(now);
+        remain(now);
+        if (hung > 0 && now % 100 == 17) {
+            // Las bisagras de un trozo que ya ha desaparecido no cuentan.
+            int real = hinges.size();
+            for (Ship other : ShipManager.ships(level)) for (Hinge joint : other.hinges) if (joint.other() == this) real++;
+            hung = real;
+        }
         if (sim == null || waiting()) return;
         if (now % 10 == 0) syncWounds();
         if (splitting != null) {
@@ -3125,9 +3154,11 @@ public final class Ship {
         data.put("salas", rooms);
         if (!spent.isEmpty()) data.putLongArray("reventadas", spent.toLongArray());
         if (landings > 0) data.putInt("posado", landings);
-        if (bedded) data.putBoolean("acostado", true);
-        if (mired) data.putBoolean("enterrado", true);
-        if (mired) data.putDouble("nivel", mudLevel);
+        // Lo que descansa encima de un pecio se guarda como si estuviera clavado: al volver a entrar no puede empujarlo.
+        boolean fixed = mired || perch != null;
+        if (bedded || fixed) data.putBoolean("acostado", true);
+        if (fixed) data.putBoolean("enterrado", true);
+        if (fixed) data.putDouble("nivel", mired ? mudLevel : body.boundingBox().minY());
         if (mired && !Double.isNaN(crest)) data.putDouble("cresta", crest);
         if (bend != null && bend.degrees() > 0) data.put("doblez", bend.save());
         if (mire != null && mire.touched()) data.putDouble("clavado", mire.level());
@@ -3144,7 +3175,7 @@ public final class Ship {
         if (wanted != null) data.put("lastre", pack(wanted));
         CompoundTag user = body.getUserDataTag();
         if (user == null) {
-            if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty() && !piece && landings == 0 && !tower && !mired) return;
+            if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty() && !piece && landings == 0 && !tower && !fixed) return;
             user = new CompoundTag();
         }
         user.put(TAG, data);
