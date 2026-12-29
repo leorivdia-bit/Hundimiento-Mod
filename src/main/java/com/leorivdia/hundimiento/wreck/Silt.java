@@ -136,7 +136,8 @@ public final class Silt {
     public boolean add(int x, int z, double volume) {
         Tile t = tile(x, z);
         int i = slot(x, z);
-        if (!known(t, i, x, z) || t.cap[i] < OPEN) return false;
+        // Mas alto que esto no se amontona: seria un sitio encerrado del que no puede resbalar.
+        if (!known(t, i, x, z) || t.cap[i] < OPEN || t.now[i] - t.first[i] > 14) return false;
         t.now[i] += (float) volume;
         touch(t, i, x, z);
         return true;
@@ -157,13 +158,32 @@ public final class Silt {
             rim = new int[n];
             line = new int[n];
         }
-        for (int k = 0; k < n; k++) rim[k] = -1;
+        // Un hueco rodeado de casco, como el de una chimenea o una escalera, no es un borde: la arena que sale se va por fuera. Si no, subiria por el
+        // como una columna. Se marca con -2 lo que de verdad da al mar.
+        for (int k = 0; k < n; k++) {
+            int x = k % w, z = k / w;
+            rim[k] = -1;
+            if ((x == 0 || z == 0 || x == w - 1 || z == d - 1) && Float.isNaN(low[k])) {
+                rim[k] = -2;
+                line[tail++] = k;
+            }
+        }
+        for (int head = 0; head < tail; head++) {
+            int k = line[head], x = k % w, z = k / w;
+            for (int e = 0; e < 4; e++) {
+                int nx = x + (e == 0 ? 1 : e == 1 ? -1 : 0), nz = z + (e == 2 ? 1 : e == 3 ? -1 : 0), m = nx + w * nz;
+                if (nx < 0 || nz < 0 || nx >= w || nz >= d || rim[m] == -2 || !Float.isNaN(low[m])) continue;
+                rim[m] = -2;
+                line[tail++] = m;
+            }
+        }
+        tail = 0;
         for (int k = 0; k < n; k++) {
             if (Float.isNaN(low[k])) continue;
             int x = k % w, z = k / w;
             for (int e = 0; e < 4 && rim[k] < 0; e++) {
                 int nx = x + (e == 0 ? 1 : e == 1 ? -1 : 0), nz = z + (e == 2 ? 1 : e == 3 ? -1 : 0);
-                if (nx >= 0 && nz >= 0 && nx < w && nz < d && Float.isNaN(low[nx + w * nz])) rim[k] = nx + w * nz;
+                if (nx >= 0 && nz >= 0 && nx < w && nz < d && rim[nx + w * nz] == -2) rim[k] = nx + w * nz;
             }
             if (rim[k] >= 0) line[tail++] = k;
         }
