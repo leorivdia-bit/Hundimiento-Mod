@@ -1105,10 +1105,11 @@ public final class Ship {
 
         // Con todo el casco bajo el agua y mas peso que empuje deja de ser un barco: cae cada vez mas deprisa hasta su velocidad limite.
         double weight = DimensionPhysicsData.getGravity(level).length() * mass;
-        // Un trozo suelto de madera se va empapando y acaba en el fondo: no se queda flotando para siempre.
+        // Un trozo suelto de madera se va empapando y acaba en el fondo, y medio barco tambien: ninguno se queda flotando para siempre.
         double lift = sim.lift;
-        if (raised == null && scrap() && anySea) {
-            soaked = Math.min(1, soaked + dt / 40);
+        boolean scrap = scrap();
+        if (raised == null && (scrap || broken) && anySea) {
+            soaked = Math.min(1, soaked + dt / (scrap ? 40 : 150));
             lift = Math.min(lift, weight * (1.3 - 0.45 * soaked));
         }
         double pull = raised == null || !solids ? 0 : raised.pull(weight, lift, exposed(), linear.dot(up), dt);
@@ -1441,6 +1442,7 @@ public final class Ship {
         long[] all = wounds.keySet().toLongArray();
         for (long key : all) heal(BlockPos.of(key));
         broken = false;
+        soaked = 0;
         return all.length;
     }
 
