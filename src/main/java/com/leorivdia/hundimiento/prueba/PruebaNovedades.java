@@ -177,12 +177,12 @@ final class PruebaNovedades {
             check(bottom < FLOOR + 14, "y el pecio llega al fondo");
             bell.body().markRemoved();
             check(w.raise(), "se le atan los globos para reflotarlo");
-            server.tickRateManager().requestGameToSprint(1500);
+            server.tickRateManager().requestGameToSprint(2000);
         }
         if (tick > 1500 && tick % 200 == 0) log("reflotando, " + (tick - 1500) / 20 + " s: " + w.wreckState());
-        if (tick == 2700) {
+        if (tick == 3300) {
             double high = wreck.body().logicalPose().position().y();
-            check(high > bottom + 20 && w.exposed() > 0.2, "el pecio sube " + num(high - bottom) + " m y asoma: " + Math.round(100 * w.exposed()) + "% fuera del agua");
+            check(high > bottom + 60 && w.exposed() > 0.3, "el pecio sube " + num(high - bottom) + " m y asoma: " + Math.round(100 * w.exposed()) + "% fuera del agua");
             wreck.body().markRemoved();
             // La piscina de las pruebas siguientes es menos honda.
             BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();

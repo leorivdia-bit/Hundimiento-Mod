@@ -54,7 +54,7 @@ final class Hinge {
         life = Math.max(14, Math.min(45, 10 + plan.length / 10));
         // Lo que aguanta doblada la chapa que queda: una quinceava parte de lo que dobla a un barco entero sobre una ola.
         moment = 0.006 * (a + b) * plan.length;
-        strength = 0.6 * Math.min(a, b);
+        strength = Math.min(a, b);
     }
 
     /** Une las dos mitades recien separadas. Devuelve null si no se puede y hay que soltarlas del todo. */
@@ -148,7 +148,7 @@ final class Hinge {
         turnOver(bend);
         // La mitad que se hunde cuelga de la que flota.
         double pull = 0.5 * Math.abs(hanging(one, gravity) - hanging(two, gravity)) / strength;
-        torn += 0.05 * (1 / life + 0.35 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
+        torn += 0.05 * (1 / life + 0.25 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
         if (torn >= 1 || angle >= WIDEST || one.landings() + two.landings() > 0 || one.isLocked()) {
             Hundimiento.LOG.info("Las mitades de {} se desgarran dobladas {} grados, con {}", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)), bend < 0 ? "los extremos arriba" : "el centro arriba");
             rip(2.2f);

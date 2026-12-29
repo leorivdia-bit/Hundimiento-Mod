@@ -30,12 +30,20 @@ final class PruebaVista {
     private static volatile boolean pushing;
     private static volatile int broke, stage;
     private static int since, mark, held;
-    private static volatile boolean blown;
+    private static volatile boolean blown, ready;
 
     private PruebaVista() {
     }
 
     static boolean tick(Minecraft mc, int clock) {
+        // La piscina tarda en llenarse: no se empieza hasta que los dos barcos flotan de verdad.
+        if (clock - held == 128 && !ready && held < 900) {
+            if (held++ % 5 == 0) server(level -> {
+                Ship a = ship == null ? null : ShipManager.get(level, ship.body()), b = torch == null ? null : ShipManager.get(level, torch.body());
+                ready = a != null && b != null && a.sim() != null && b.sim() != null && a.exposed() < 0.95 && b.exposed() < 0.95;
+            });
+            return false;
+        }
         // Se espera a que el fuego llegue a la polvora.
         if (clock - held == 407 && !blown && held < 700) {
             if (held++ % 5 == 0) server(level -> {
@@ -75,7 +83,7 @@ final class PruebaVista {
             }
             case 378 -> {
                 shot(mc, "n01-humo-fuera");
-                server(level -> aim(level, torch.world(5.5, 0.4, 21), torch.world(5.5, 2.6, 8)));
+                server(level -> aim(level, torch.world(5.5, 1.7, 21), torch.world(5.5, 2.9, 8)));
             }
             case 404 -> {
                 shot(mc, "n01-humo-dentro");

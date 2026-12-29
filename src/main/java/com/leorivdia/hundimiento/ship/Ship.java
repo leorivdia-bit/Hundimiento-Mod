@@ -171,7 +171,7 @@ public final class Ship {
     /** Si se solto a golpes y nadie lo ha reparado: hace agua por todas partes. Un trozo separado a mano con cuidado, no. */
     private boolean broken;
     /** Segundos que tarda el mar en colarse por las costuras de medio barco. */
-    private static final double SEEP = 75;
+    private static final double SEEP = 45;
     private final LongArrayList loadedBreaks = new LongArrayList();
     /** Secciones por las que se ha partido: si iba a lo largo de x (1 o 0) y en que rebanada de la parcela. */
     private final List<int[]> breaks = new ArrayList<>();
@@ -323,7 +323,7 @@ public final class Ship {
     /** El casco toca fondo. Devuelve true si el golpe queda atendido y no hay que romper nada mas. */
     boolean touchdown(Vector3dc point, double energy) {
         long now = level.getGameTime();
-        if (landing != null || now < nextLanding || grid == null || scan != null || splitting != null || Config.DEFORMACION.get() <= 0) return true;
+        if (raised != null || landing != null || now < nextLanding || grid == null || scan != null || splitting != null || Config.DEFORMACION.get() <= 0) return true;
         Vector3d v = speedBefore(point, new Vector3d());
         double speed = Math.max(-v.y, 0.4 * v.length());
         nextLanding = now + 5;
@@ -1090,7 +1090,7 @@ public final class Ship {
             soaked = Math.min(1, soaked + dt / 40);
             lift = Math.min(lift, weight * (1.3 - 0.45 * soaked));
         }
-        double pull = raised == null || !solids ? 0 : raised.pull(weight, lift, exposed(), dt);
+        double pull = raised == null || !solids ? 0 : raised.pull(weight, lift, exposed(), linear.dot(up), dt);
         lift += pull;
         boolean falling = solids && sim.wetSolids > 0.97 * simVolume && lift < weight;
         fall = Math.max(0, Math.min(0.97, fall + (falling ? dt / 2 : -dt)));

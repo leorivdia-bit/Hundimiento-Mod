@@ -521,6 +521,7 @@ final class Landing {
         for (int k = 0; k < count; k++) {
             Hole h = holes.get(random.nextInt(holes.size()));
             BlockPos at = new BlockPos(h.x + random.nextInt(7) - 3, h.top - 1 + random.nextInt(2), h.z + random.nextInt(7) - 3);
+            if (!level.isLoaded(at)) continue;
             BlockState state = level.getBlockState(at.below());
             if (state.isAir() || !state.getFluidState().isEmpty()) state = Blocks.SAND.defaultBlockState();
             Seabed.cloud(level, at, state, power);
