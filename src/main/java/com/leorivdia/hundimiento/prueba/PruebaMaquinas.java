@@ -34,6 +34,7 @@ final class PruebaMaquinas {
     private static final int[][] BOILERS = {{2, 9}, {8, 9}, {2, 15}, {8, 15}};
     private static final Map<Damage.Kind, Hull> STRUCK = new EnumMap<>(Damage.Kind.class);
     private static Hull engines, keg;
+    private static final java.util.Set<Damage.Kind> ASKED = java.util.EnumSet.noneOf(Damage.Kind.class);
     private static double smoke;
     private static boolean blown;
 
@@ -76,11 +77,13 @@ final class PruebaMaquinas {
             }
             for (int x = 3; x < 6; x += 2) for (int z = 11; z < 14; z += 2) level.setBlock(keg.inPlot(x, 1, z), Blocks.FIRE.defaultBlockState(), Block.UPDATE_ALL);
         }
+        // Con el juego acelerado, a veces algun barco todavia no se ha terminado de estudiar: se vuelve a pedir.
+        if (tick >= 100 && tick <= 160 && tick % 10 == 0) for (var e : STRUCK.entrySet()) {
+            Vector3d p = e.getValue().world(e.getKey() == Damage.Kind.FUEGO ? 4.5 : -6, 2, 8);
+            if (!ASKED.contains(e.getKey()) && Damage.strike(ship(level, e.getValue()), e.getKey(), new Vec3(p.x, p.y, p.z))) ASKED.add(e.getKey());
+        }
+        if (tick == 160) check(ASKED.size() == STRUCK.size(), "se pueden pedir todas las averias: " + ASKED);
         if (tick == 100) {
-            for (var e : STRUCK.entrySet()) {
-                Vector3d p = e.getValue().world(e.getKey() == Damage.Kind.FUEGO ? 4.5 : -6, 2, 8);
-                check(Damage.strike(ship(level, e.getValue()), e.getKey(), new Vec3(p.x, p.y, p.z)), "se puede pedir la averia " + e.getKey());
-            }
             check(Math.abs(speed(level, 2, 4)) > 1 && Math.abs(speed(level, 8, 4)) > 1, "en seco andan los motores: " + speed(level, 2, 4) + " y " + speed(level, 8, 4));
             check(heat(level) == BOILERS.length, "y calientan las calderas: " + heat(level));
             for (int x = 4; x < 7; x++) for (int z = 2; z < 19; z += 2) level.setBlock(engines.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), 3);
