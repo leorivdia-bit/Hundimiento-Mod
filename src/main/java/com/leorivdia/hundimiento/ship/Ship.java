@@ -157,6 +157,7 @@ public final class Ship {
         bedded = data.getBoolean("acostado");
         mired = data.getBoolean("enterrado");
         if (mired) mudLevel = data.getDouble("nivel");
+        plating.load(data.getByteArray("chapa"));
         if (data.contains("doblez")) bend = Bend.load(this, data.getCompound("doblez"));
         embedded = data.contains("clavado") ? data.getDouble("clavado") : Double.NaN;
         grown = data.getInt("algas");
@@ -195,6 +196,12 @@ public final class Ship {
     /** Hundido y ya clavado en el fondo blando. */
     private boolean stuck;
     private @Nullable Bend bend;
+    private final Plating plating = new Plating(this);
+
+    Plating plating() {
+        return plating;
+    }
+
     private boolean bedded;
     /** Quieto para siempre dentro de un fondo blando. */
     private boolean mired;
@@ -417,6 +424,7 @@ public final class Ship {
     void rend() {
         if (breaks.isEmpty() || grid == null || sim == null || !anySea) return;
         ruin.tear();
+        plating.torn();
         int[] b = breaks.getLast();
         boolean alongX = b[0] == 1;
         Direction d = alongX ? Direction.EAST : Direction.SOUTH;
@@ -493,7 +501,7 @@ public final class Ship {
     private boolean pinned;
 
     /** Cuando toca volver a buscar a mano con que esta chocando. */
-    long nextProbe;
+    long nextProbe, nextDish;
 
     /** Si lleva bastante agua dentro como para darlo por perdido. */
     boolean flooding() {
@@ -538,6 +546,7 @@ public final class Ship {
         if (landings > 0 && !bedded) ashore++;
         if (!tower && !bedded && now % 4 == 0 && (fall > 0.2 || landings > 0)) crushTowers();
         if (mire == null && !bedded && splitting == null && grid != null && scan == null && (!Double.isNaN(embedded) || now % 4 == 0 && nearSoil())) mire = new Mire(this, embedded);
+        if (now % 5 == 0 && landing == null) plating.sync();
         if (bend != null) {
             if (splitting != null || backbone.breaking() || mire == null) bend.stop();
             else if (mire.touched()) bend.settle(pitch());
@@ -2556,6 +2565,7 @@ public final class Ship {
         leaving = gone;
         data.putUUID("familia", family);
         data.putBoolean("trozo", true);
+        if (plating.size() > 0) data.putByteArray("chapa", plating.save(anchor));
         data.putBoolean("roto", broken || recentlyHurt());
         data.putLongArray("roturas", packBreaks(anchor));
         data.putLongArray("huecos", holes.toLongArray());
@@ -2935,6 +2945,7 @@ public final class Ship {
         if (mired) data.putDouble("nivel", mudLevel);
         if (bend != null && bend.degrees() > 0) data.put("doblez", bend.save());
         if (mire != null && mire.touched()) data.putDouble("clavado", mire.level());
+        if (plating.size() > 0) data.putByteArray("chapa", plating.save());
         if (grown > 0) data.putInt("algas", grown);
         if (mourned) data.putBoolean("llorado", true);
         if (tower) data.putBoolean("torre", true);

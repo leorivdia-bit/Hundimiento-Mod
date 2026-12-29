@@ -53,12 +53,14 @@ final class Landing {
     private final ServerLevel level;
     private final Crumple crumple;
     private final int ox, oy, oz, nx, layer;
+    /** Donde estaba la rejilla cuando empezo; solo se usa su origen y su tamano. */
+    private final HullGrid box;
     private final List<Hole> holes = new ArrayList<>();
     private final Map<Long, Integer> dug = new HashMap<>();
     private final ArrayDeque<BlockState> spoil = new ArrayDeque<>();
     private final double power;
     private int group, hole, age, cracked, moved;
-    private boolean tidying, done;
+    private boolean tidying, done, shaped;
     private @Nullable CompletableFuture<List<Loose.Drop>> loose;
     private @Nullable ArrayDeque<PlotChunkHolder> unchecked;
 
@@ -67,6 +69,7 @@ final class Landing {
         this.level = ship.level();
         this.crumple = crumple;
         this.power = power;
+        box = g;
         ox = g.ox;
         oy = g.oy;
         oz = g.oz;
@@ -274,6 +277,10 @@ final class Landing {
         long end = System.nanoTime() + 4_000_000;
         int most = Math.max(30, holes.size() / 30);
         for (int k = 0; k < most && hole < holes.size() && System.nanoTime() < end; k++) dig(holes.get(hole++));
+        if (!shaped && group >= crumple.groups()) {
+            shaped = true;
+            ship.plating().landing(crumple, box, power);
+        }
         // Cuando ya se ha arrugado, lo que se ha quedado suelto cae en su sitio.
         if (hole >= holes.size() && group >= crumple.groups() && age > 20) tidying = true;
         if (tidying && !done) done = tidy(end);

@@ -177,6 +177,10 @@ final class Ruin {
         }
         if (cells.size() < 2) return false;
         lost += cells.size();
+        // Los bordes se quedan doblados hacia donde ha tirado el agua.
+        Vector3d pull = ship.body.logicalPose().orientation().transformInverse(new Vector3d(velocity));
+        double side = axis == Direction.Axis.X ? pull.x : axis == Direction.Axis.Y ? pull.y : pull.z;
+        ship.plating().hole(center, Direction.fromAxisAndDirection(axis, side >= 0 ? Direction.AxisDirection.POSITIVE : Direction.AxisDirection.NEGATIVE), long_ / 2.0 + 0.6, tall / 2.0 + 0.6, 0.7 + 0.5 * random.nextDouble());
         Breaker.launch(ship, cells, velocity, random);
         for (Direction d : Direction.values()) {
             BlockPos p = center.relative(d, 2);

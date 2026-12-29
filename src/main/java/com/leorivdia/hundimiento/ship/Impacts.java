@@ -380,8 +380,26 @@ public final class Impacts {
             int size = 1 + random.nextInt(1 + (int) Math.min(5, 1 + spare / (0.3 * strength)));
             emptied.addAll(Breaker.tear(ship, f.cell, size, velocity.add(kick), random));
         }
+        dish(ship, list);
         ship.speedBefore(list.getFirst().point, velocity).mul(0.6);
         Breaker.dropLoose(ship, emptied, velocity, random);
+    }
+
+    /** La chapa de alrededor del golpe se hunde con el, tanto mas cuanto mas grande ha sido. */
+    private static void dish(Ship ship, List<Failure> list) {
+        long now = ship.level().getGameTime();
+        if (list.size() < 2 || now < ship.nextDish) return;
+        ship.nextDish = now + 6;
+        Vector3d at = new Vector3d(), in = new Vector3d();
+        for (Failure f : list) {
+            at.add(f.cell.getX() + 0.5, f.cell.getY() + 0.5, f.cell.getZ() + 0.5);
+            in.add(f.inward);
+        }
+        at.div(list.size());
+        double spread = 0;
+        for (Failure f : list) spread += at.distanceSquared(f.cell.getX() + 0.5, f.cell.getY() + 0.5, f.cell.getZ() + 0.5);
+        double radius = Math.min(9, 1.8 + 1.5 * Math.sqrt(spread / list.size()));
+        ship.plating().push(at.x, at.y, at.z, in, radius, Math.min(1.1, 0.3 + 0.12 * Math.sqrt(list.size())));
     }
 
     private static void dig(ServerLevel level, List<Contact> soil, RandomSource random) {

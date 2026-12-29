@@ -95,12 +95,30 @@ public final class Blasts {
         ship.magazine().shock(level, ship, local, power);
         if (hit == 0) return;
         ship.hurt();
+        mark(ship, local, emptied, power);
         Breaker.dropLoose(ship, emptied, new Vector3d(0, 3, 0), random);
         if (slices == null || !bubble) return;
         for (int i = 0; i < slices.length; i++) slices[i] /= hit;
         // La burbuja empuja el casco hacia arriba y lo deja sin apoyo al deshacerse: el latigazo que rompe la quilla si la carga es muy grande.
         double whip = Blast.whip(power) * (inside(ship, middle) ? Blast.confined(power) : Math.min(1, power / Math.max(1, Math.abs(local.y - closest(ship, middle)))));
         ship.jolt(slices, whip);
+    }
+
+    /** El boquete queda con los bordes doblados hacia donde iba la explosion, y la chapa de alrededor hundida. */
+    private static void mark(Ship ship, Vector3d from, List<BlockPos> emptied, double power) {
+        if (emptied.isEmpty()) return;
+        Vector3d at = new Vector3d();
+        for (BlockPos p : emptied) at.add(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
+        at.div(emptied.size());
+        double spread = 0;
+        for (BlockPos p : emptied) spread += at.distanceSquared(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
+        double radius = Math.min(8, 1 + 1.2 * Math.sqrt(spread / emptied.size()));
+        Vector3d way = new Vector3d(at).sub(from);
+        if (way.length() < 0.3) return;
+        net.minecraft.core.Direction d = net.minecraft.core.Direction.getNearest(way.x, way.y, way.z);
+        way.set(d.getStepX(), d.getStepY(), d.getStepZ());
+        ship.plating().hole(at.x, at.y, at.z, way, radius, radius, 0.6 + 0.12 * power);
+        ship.plating().push(at.x, at.y, at.z, way, Math.min(10, 2.2 * radius), 0.3 + 0.1 * power);
     }
 
     private static boolean inside(Ship ship, BlockPos at) {

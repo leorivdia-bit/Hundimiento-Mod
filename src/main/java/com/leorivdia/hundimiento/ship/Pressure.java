@@ -127,6 +127,8 @@ final class Pressure {
             else ship.setWound(cell, Math.max(0.5f, ship.woundAt(cell)));
         }
         Vector3d into = ship.body.logicalPose().orientation().transform(new Vector3d(inward.getStepX(), inward.getStepY(), inward.getStepZ()));
+        ship.plating().push(w.at, inward, 2.2 + 1.2 * reach, 0.7 + 0.3 * reach);
+        ship.plating().hole(w.at, inward, reach + 0.6, reach + 0.4, 0.8);
         List<BlockPos> emptied = new ArrayList<>(Breaker.tear(ship, w.at, 1 + random.nextInt(2), new Vector3d(into).mul(7), random));
         Breaker.dropLoose(ship, emptied, new Vector3d(into).mul(4), random);
         // Quien este dentro recibe el golpe de agua.
@@ -147,6 +149,7 @@ final class Pressure {
             else ship.setWound(cell, Math.max(0.55f, ship.woundAt(cell)));
         }
         Breaker.dropLoose(ship, emptied, new Vector3d(out).mul(3), random);
+        ship.plating().hole(w.at, w.out, 1.6, 1.4, 1.1);
         ship.spend(room);
         shock(level, ship, room, out, Math.min(14, 4 + 0.2 * sim.gauge[room]));
         boom(level, ship, w, (float) Math.min(2, 0.7 + air * 0.05));
