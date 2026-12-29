@@ -45,8 +45,10 @@ public abstract class RapierPhysicsPipelineMixin {
     @WrapOperation(method = "onStatsChanged", at = @At(value = "INVOKE", target = "Ldev/ryanhcode/sable/physics/impl/rapier/Rapier3D;setLocalBounds(JIIIIIII)V"))
     private void hundimiento$thinWreck(long scene, int id, int x0, int y0, int z0, int x1, int y1, int z1, Operation<Void> original, @Local(argsOnly = true) ServerSubLevel body) {
         Ship ship = ShipManager.get(level, body);
-        if (ship == null || !ship.isThin()) {
-            original.call(scene, id, x0, y0, z0, x1, y1, z1);
+        int[] box = ship == null ? null : ship.touchable();
+        if (box == null || box.length > 0) {
+            if (box == null) original.call(scene, id, x0, y0, z0, x1, y1, z1);
+            else original.call(scene, id, box[0], box[1], box[2], box[3], box[4], box[5]);
             return;
         }
         int x = x0 & ~15, y = (y1 & ~15) + 64, z = z0 & ~15;

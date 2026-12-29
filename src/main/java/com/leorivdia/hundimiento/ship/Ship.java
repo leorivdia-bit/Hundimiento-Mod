@@ -159,6 +159,7 @@ public final class Ship {
         if (mired) mudLevel = data.getDouble("nivel");
         plating.load(data.getByteArray("chapa"));
         plating.loadAge(data);
+        crest = mudLevel + 4;
         if (data.contains("doblez")) bend = Bend.load(this, data.getCompound("doblez"));
         embedded = data.contains("clavado") ? data.getDouble("clavado") : Double.NaN;
         grown = data.getInt("algas");
@@ -367,28 +368,119 @@ public final class Ship {
      * cuerpo, el motor de fisicas no lo compara con nada. A los jugadores no les afecta: andar por cubierta no pasa por el.
      */
     private boolean thin;
+    /** Lo mas alto que llega la arena alrededor del casco. */
+    private double crest = Double.NaN;
 
     private boolean inert() {
-        return !body.isRemoved() && splitting == null && hung == 0 && hinges.isEmpty() && (mire != null && mire.stopped() || mired && bedded);
+        return !body.isRemoved() && splitting == null && hung == 0 && hinges.isEmpty() && (mire != null && mire.stopped() || mired && bedded || perch != null);
+    }
+
+    /**
+     * Una chimenea caida sobre la cubierta de un pecio parado se queda ahi, y baja con el si se va enterrando. Sin esto seguiria chocando con el para
+     * siempre, y por su culpa habria que seguir comparando el barco entero con el fondo.
+     */
+    private @Nullable Ship perch;
+    private final Vector3d perchAt = new Vector3d(), roostAt = new Vector3d(Double.NaN);
+    private final Quaterniond perchTurn = new Quaterniond(), roostTurn = new Quaterniond();
+    private int settled;
+
+    private void roost(long now) {
+        if (perch != null) {
+            Ship under = perch;
+            if (under.body.isRemoved() || !under.inert() || under.perch != null || splitting != null) {
+                perch = null;
+                moored = null;
+                settled = 0;
+                return;
+            }
+            if (moored == null) return;
+            Vector3d to = under.body.logicalPose().transformPosition(new Vector3d(perchAt));
+            // Si el pecio pega un salto, que caiga por su cuenta.
+            if (to.distance(moored) > 0.5) {
+                perch = null;
+                moored = null;
+                settled = 0;
+                return;
+            }
+            moored.set(to);
+            under.body.logicalPose().orientation().mul(perchTurn, mooredTurn);
+            return;
+        }
+        if (now % 100 != 3 || !tower && !scrap() || mired || mire != null || splitting != null || hung != 0) return;
+        Pose3dc pose = body.logicalPose();
+        boolean quiet = roostAt.isFinite() && roostAt.distance(pose.position()) < 0.15 && turn(roostTurn, pose.orientation()) < 1.5;
+        roostAt.set(pose.position());
+        roostTurn.set(pose.orientation());
+        settled = quiet ? settled + 1 : 0;
+        if (settled < 2) return;
+        BoundingBox3dc a = body.boundingBox();
+        for (Ship other : ShipManager.ships(level)) {
+            if (other == this || other.tower || other.perch != null || other.body.isRemoved() || !other.inert()) continue;
+            BoundingBox3dc b = other.body.boundingBox();
+            if (a.minX() > b.maxX() || b.minX() > a.maxX() || a.minY() > b.maxY() || b.minY() > a.maxY() || a.minZ() > b.maxZ() || b.minZ() > a.maxZ()) continue;
+            perch = other;
+            mooredAt.set(pose.rotationPoint());
+            moored = pose.transformPosition(new Vector3d(mooredAt));
+            mooredTurn.set(pose.orientation());
+            other.body.logicalPose().transformPositionInverse(new Vector3d(moored), perchAt);
+            other.body.logicalPose().orientation().conjugate(perchTurn).mul(mooredTurn);
+            return;
+        }
+    }
+
+    private boolean visited() {
+        BoundingBox3dc a = body.boundingBox();
+        for (Ship other : ShipManager.ships(level)) {
+            if (other == this || other.body.isRemoved() || other.inert()) continue;
+            BoundingBox3dc b = other.body.boundingBox();
+            double room = 6 + 0.6 * Math.max(0, other.motion().length());
+            if (a.minX() < b.maxX() + room && b.minX() < a.maxX() + room && a.minY() < b.maxY() + room && b.minY() < a.maxY() + room && a.minZ() < b.maxZ() + room && b.minZ() < a.maxZ() + room) return true;
+        }
+        return false;
     }
 
     private void thin() {
-        boolean want = inert();
-        if (want) {
-            BoundingBox3dc a = body.boundingBox();
-            for (Ship other : ShipManager.ships(level)) {
-                if (other == this || other.body.isRemoved() || other.inert()) continue;
-                BoundingBox3dc b = other.body.boundingBox();
-                double room = 6 + 0.6 * Math.max(0, other.motion().length());
-                if (a.minX() < b.maxX() + room && b.minX() < a.maxX() + room && a.minY() < b.maxY() + room && b.minY() < a.maxY() + room && a.minZ() < b.maxZ() + room && b.minZ() < a.maxZ() + room) {
-                    want = false;
-                    break;
-                }
-            }
-        }
-        if (want == thin) return;
-        thin = want;
+        int[] box = null;
+        if (inert()) box = perch == null && visited() ? above() : new int[0];
+        if (java.util.Arrays.equals(box, touchable)) return;
+        touchable = box;
+        thin = box != null && box.length == 0;
         SubLevelPhysicsSystem.require(level).getPipeline().onStatsChanged(body);
+    }
+
+    /** La parte del casco que puede chocar: null si es todo, vacia si nada, o seis limites de bloque de la parcela. */
+    private int @Nullable [] touchable;
+
+    public int @Nullable [] touchable() {
+        return touchable;
+    }
+
+    /**
+     * Cuando algo se le acerca, un pecio clavado vuelve a poder chocar, pero solo con lo que asoma de la arena. Si se le devolviera el casco entero, el
+     * motor de fisicas lo encontraria metido veinte bloques en el suelo y lo sacaria de un empujon a treinta metros por segundo. Va por secciones enteras.
+     */
+    private int[] above() {
+        BoundingBox3ic b = body.getPlot().getBoundingBox();
+        Pose3dc pose = body.logicalPose();
+        Vector3d u = pose.orientation().transformInverse(new Vector3d(0, 1, 0));
+        int axis = Math.abs(u.y) >= Math.max(Math.abs(u.x), Math.abs(u.z)) ? 1 : Math.abs(u.x) >= Math.abs(u.z) ? 0 : 2, i = (axis + 1) % 3, j = (axis + 2) % 3;
+        double sand = 2 + (mire != null ? mire.crest() : crest);
+        if (Double.isNaN(sand)) return new int[0];
+        int[] low = {b.minX(), b.minY(), b.minZ()}, high = {b.maxX(), b.maxY(), b.maxZ()};
+        double[] up = {u.x, u.y, u.z}, at = {pose.rotationPoint().x(), pose.rotationPoint().y(), pose.rotationPoint().z()};
+        double limit = up[axis] > 0 ? -Double.MAX_VALUE : Double.MAX_VALUE;
+        for (int c = 0; c < 4; c++) {
+            double p = (c & 1) == 0 ? low[i] : high[i] + 1, q = (c & 2) == 0 ? low[j] : high[j] + 1;
+            double t = at[axis] + (sand - pose.position().y() - up[i] * (p - at[i]) - up[j] * (q - at[j])) / up[axis];
+            limit = up[axis] > 0 ? Math.max(limit, t) : Math.min(limit, t);
+        }
+        for (int k = 0; k < 3; k++) {
+            low[k] &= ~15;
+            high[k] |= 15;
+        }
+        if (up[axis] > 0) low[axis] = Math.max(low[axis], (int) Math.ceil(limit) + 15 & ~15);
+        else high[axis] = Math.min(high[axis], ((int) Math.floor(limit) & ~15) - 1);
+        return low[axis] > high[axis] ? new int[0] : new int[]{low[0], low[1], low[2], high[0], high[1], high[2]};
     }
 
     /** Si el motor de fisicas no tiene que compararlo con nada. */
@@ -571,6 +663,7 @@ public final class Ship {
         // Si el golpe lo esta partiendo, primero acaba de partirse.
         if (mire != null && splitting == null && !backbone.breaking() && mire.tick(landing == null && hung == 0 && (bend == null || !bend.busy()) && (sunk || !anySea) && !settling(now))) {
             mudLevel = mire.level();
+            crest = mire.crest();
             mire = null;
             mired = bedded = true;
             embedded = Double.NaN;
@@ -603,7 +696,10 @@ public final class Ship {
         if (mud > 0) mud--;
         if (splitting == null && grid != null && scan == null) ruin.tick(now);
         if (body.isRemoved()) return true;
-        if (now % 10 == 3) thin();
+        if (now % 10 == 3) {
+            roost(now);
+            thin();
+        }
         double speed = motion().length();
         // La velocidad de un cuerpo apoyado tiembla en cada paso: se mira cuanto se ha movido de verdad en medio segundo.
         if (now % 10 == 0) {
@@ -1395,7 +1491,8 @@ public final class Ship {
         RigidBodyHandle handle = system.getPhysicsHandle(body);
         if (tracked) measureLoss(handle, mass);
         // Un pecio dormido repite el ultimo empuje sin volver a calcularlo.
-        if (mired) {
+        if (perch != null) anchor(handle, mass, dt);
+        else if (mired) {
             // Solo se vuelve a mirar cuanto flota si algo ha cambiado: si alguien lo ha achicado y pesa menos que el agua, se suelta.
             boolean light = !asleep && !broken && sim != null && push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), handle.getLinearVelocity(work), handle.getAngularVelocity(work2), dt)
                     && upthrust > 1.02 * weight();
