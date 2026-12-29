@@ -144,7 +144,7 @@ public final class Panel {
             text = Component.translatable("hundimiento.panel.hunde", time(last.seconds()));
             // Con poco tiempo por delante, parpadea.
             color = last.seconds() < 60 && System.currentTimeMillis() / 400 % 2 == 0 ? 0xFFFFD0C8 : 0xFFE8604F;
-        } else if (last.outcome() == 1 || fill < 0.002) {
+        } else if ((last.flags() & PanelPayload.BENDING) == 0 && (last.outcome() == 1 || fill < 0.002)) {
             text = Component.translatable(fill < 0.002 ? "hundimiento.panel.bien" : "hundimiento.panel.aguanta");
         } else {
             text = Component.translatable("hundimiento.panel.calculando");

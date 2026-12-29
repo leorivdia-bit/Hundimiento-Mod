@@ -1,7 +1,9 @@
 package com.leorivdia.hundimiento.mixin.prueba;
 
 import com.leorivdia.hundimiento.Hundimiento;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,7 +24,10 @@ public abstract class ServerChunkCacheMixin {
     @Inject(method = "getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;", require = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerChunkCache;getChunkFutureMainThread(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Ljava/util/concurrent/CompletableFuture;"))
     private void hundimiento$forced(int x, int z, ChunkStatus status, boolean load, CallbackInfoReturnable<ChunkAccess> cir) {
-        if (!load || ((ServerChunkCache) (Object) this).getChunkNow(x, z) != null) return;
+        ServerChunkCache cache = (ServerChunkCache) (Object) this;
+        SubLevelContainer container = cache.getLevel() instanceof Level level ? SubLevelContainer.getContainer(level) : null;
+        // Lo que cae en las parcelas de los barcos lo contesta Sable sin cargar nada.
+        if (!load || container != null && container.inBounds(x, z) || cache.getChunkNow(x, z) != null) return;
         for (StackTraceElement line : Thread.currentThread().getStackTrace()) {
             if (!line.getClassName().startsWith("com.leorivdia.hundimiento.") || line.getClassName().contains(".prueba.") || line.getClassName().contains("Prueba")
                     || line.getMethodName().contains("$forced")) continue;

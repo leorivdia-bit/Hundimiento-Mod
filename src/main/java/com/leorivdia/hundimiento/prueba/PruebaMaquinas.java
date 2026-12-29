@@ -46,7 +46,7 @@ final class PruebaMaquinas {
             int y = WATER_TOP - 1, x = 2;
             for (Damage.Kind kind : Damage.Kind.values()) {
                 boolean fire = kind == Damage.Kind.FUEGO;
-                STRUCK.put(kind, build(level, fire ? new BlockPos(46, y, -86) : new BlockPos(x, y, -55), 9, 7, fire ? 20 : 35, (i, j, k) -> box(i, j, k, 9, 7, fire ? 20 : 35, planks)));
+                STRUCK.put(kind, build(level, fire ? new BlockPos(46, y, -86) : new BlockPos(x, y, -55), 9, 7, fire ? 20 : 35, (i, j, k) -> fire && j == 0 && i > 2 && i < 6 && k > 5 && k < 11 ? Blocks.NETHERRACK.defaultBlockState() : box(i, j, k, 9, 7, fire ? 20 : 35, planks)));
                 x += 14;
             }
             // Barcaza con un barril de polvora junto al fuego.

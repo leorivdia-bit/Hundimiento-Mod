@@ -65,21 +65,21 @@ final class PruebaVista {
                 Prueba.deep(level, 0, 0, 60, 200, TOP, true);
                 ship = Prueba.build(level, new BlockPos(24, TOP - 3, 6), 13, 11, 45, PruebaVista::steamer);
                 BlockState spruce = Blocks.SPRUCE_PLANKS.defaultBlockState();
-                torch = Prueba.build(level, new BlockPos(4, TOP - 1, 120), 11, 7, 24, (x, y, z) -> y == 6 && x > 3 && x < 7 && z > 8 && z < 13 ? null : Prueba.box(x, y, z, 11, 7, 24, spruce));
+                torch = Prueba.build(level, new BlockPos(4, TOP - 1, 120), 11, 7, 24, (x, y, z) -> y == 6 && x > 3 && x < 7 && z > 8 && z < 13 ? null
+                        : y == 0 && x > 3 && x < 8 && z > 7 && z < 13 ? Blocks.NETHERRACK.defaultBlockState() : Prueba.box(x, y, z, 11, 7, 24, spruce));
                 aim(level, new Vector3d(56, TOP + 16, 20), new Vector3d(30, TOP, 38));
             });
             case 130 -> {
                 pushing = true;
                 command(mc, "hundimiento panel");
                 server(level -> {
-                    Vector3d p = torch.world(5.5, 1.5, 11);
-                    Damage.strike(ShipManager.get(level, torch.body()), Damage.Kind.FUEGO, new net.minecraft.world.phys.Vec3(p.x, p.y, p.z));
+                    for (int z = 9; z < 12; z++) for (int x = 5; x < 7; x++) level.setBlock(torch.inPlot(x, 1, z), Blocks.FIRE.defaultBlockState(), Block.UPDATE_ALL);
                 });
             }
             case 324 -> {
                 shot(mc, "n01-estela");
                 pushing = false;
-                server(level -> aim(level, torch.world(26, 9, -8), torch.world(5, 7, 12)));
+                server(level -> aim(level, torch.world(-8, 12, -9), torch.world(5, 7, 12)));
             }
             case 378 -> {
                 shot(mc, "n01-humo-fuera");
@@ -89,7 +89,7 @@ final class PruebaVista {
                 shot(mc, "n01-humo-dentro");
                 server(level -> {
                     powder(level);
-                    aim(level, torch.world(30, 13, -10), torch.world(5, 4, 12));
+                    aim(level, torch.world(-9, 14, -9), torch.world(5, 4, 12));
                 });
             }
             case 410 -> shot(mc, "n01-polvora");
@@ -193,8 +193,9 @@ final class PruebaVista {
                 aim(level, new Vector3d(180, 14, 70), new Vector3d(125, -8, 70));
             });
             if (step == 960) server(level -> {
-                for (int k : new int[]{100, 101, 88, 89, 76, 77, 64, 65, 52, 53, 41}) for (int y = 1; y < 5; y++) for (int x : new int[]{0, 14, 1, 13}) level.setBlock(liner.inPlot(x, y, k), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-                Config.VELOCIDAD.set(3.0);
+                Config.VELOCIDAD.set(1.0);
+                Vector3d p = liner.world(-6, 2, 55);
+                Damage.strike(ShipManager.get(level, liner.body()), Damage.Kind.MINA, new net.minecraft.world.phys.Vec3(p.x, p.y, p.z));
             });
             if (step == 970) {
                 stage = 4;
@@ -206,14 +207,11 @@ final class PruebaVista {
             Ship s = ShipManager.get(level, liner.body());
             if (s == null || s.sim() == null) return;
             if (!ShipManager.SPLITS.isEmpty()) broke = 1;
-            else if ((liner.trim() > 17 || step > 2400) && !s.backbone().breaking()) {
-                Config.VELOCIDAD.set(1.0);
-                s.backbone().force();
-            }
+            else if (step > 200 && !s.backbone().breaking()) s.backbone().force();
         });
         if (broke == 0) return step > 3500;
         since++;
-        for (int k = 0; k < 7; k++) if (since == 5 + 50 * k) {
+        for (int k = 0; k < 9; k++) if (since == 5 + 60 * k) {
             shot(mc, "n08-bisagra-" + k);
             server(level -> {
                 for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) {
@@ -225,12 +223,12 @@ final class PruebaVista {
             });
         }
         // Se sale con la luz y el terreno a medio calcular: asi es como se quedaba colgado guardando el mundo.
-        if (since == 331) server(level -> {
+        if (since == 500) server(level -> {
             Prueba.deep(level, 100, 0, 150, 140, -10, false);
             Prueba.deep(level, 0, 0, 60, 200, TOP, false);
             aim(level, new Vector3d(1500, 60, 1500), new Vector3d(1520, 40, 1500));
         });
-        return since > 345;
+        return since > 515;
     }
 
     /** Un barril de polvora junto a las llamas. */

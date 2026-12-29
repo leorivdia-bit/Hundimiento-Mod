@@ -266,6 +266,8 @@ public final class Ship {
 
     void brokeAt(boolean alongX, int slice) {
         piece = broken = true;
+        // Lo que se habia calculado para el barco entero ya no vale.
+        lastForecast = null;
         breaks.add(new int[]{alongX ? 1 : 0, slice});
         wanted = new double[3];
     }
@@ -283,8 +285,9 @@ public final class Ship {
         for (int k = 2; k <= 26; k++) for (int s = -1; s <= 1; s += 2) {
             List<BlockPos> wall = new ArrayList<>();
             for (int y = grid.oy; y < grid.oy + grid.ny; y++) for (int c = c0; c < c0 + nc; c++) {
-                BlockPos at = new BlockPos(alongX ? b[1] + s * k : c, y, alongX ? c : b[1] + s * k);
-                if (!isWall(at)) continue;
+                int x = alongX ? b[1] + s * k : c, z = alongX ? c : b[1] + s * k, i = grid.indexOfBlock(x, y, z);
+                if (i < 0 || grid.mask[i] != 0) continue;
+                BlockPos at = new BlockPos(x, y, z);
                 int one = roomAt(at.relative(d)), two = roomAt(at.relative(d.getOpposite()));
                 if (one != two && one != 0 && two != 0) wall.add(at);
             }
