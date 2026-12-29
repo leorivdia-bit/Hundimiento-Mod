@@ -153,7 +153,7 @@ public final class Patina {
                 y = pos.getY();
                 z = pos.getZ();
                 // Unas zonas empiezan antes que otras, sin saltos entre bloques vecinos.
-                late = 0.42f * blot(pos);
+                late = 0.36f * blot(pos, 7, 5) + 0.3f * blot(pos.offset(91, 37, 53), 3.3f, 4.1f);
                 return true;
             }
             return false;
@@ -170,7 +170,7 @@ public final class Patina {
         /** Las manchas que le tocan a esa cara, o null si todavia ninguna. */
         TextureAtlasSprite sprite(Direction face) {
             Coat c = face == up && coat != GLASS ? SILT : coat;
-            float cover = Math.min(c.most, (age * 1.42f - late) * c.rate);
+            float cover = Math.min(c.most, (age * 1.6f - late) * c.rate);
             int stage = (int) (cover * STAGES) - 1;
             if (stage < 0 || !sprites()) return null;
             TextureAtlasSprite[][] set = c.rust ? rust : slime;
@@ -233,8 +233,8 @@ public final class Patina {
         return PAINT;
     }
 
-    private static float blot(BlockPos p) {
-        float x = p.getX() / 7f, y = p.getY() / 5f, z = p.getZ() / 7f;
+    private static float blot(BlockPos p, float wide, float tall) {
+        float x = p.getX() / wide, y = p.getY() / tall, z = p.getZ() / wide;
         int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
         float fx = x - ix, fy = y - iy, fz = z - iz, out = 0;
         for (int c = 0; c < 8; c++) {
