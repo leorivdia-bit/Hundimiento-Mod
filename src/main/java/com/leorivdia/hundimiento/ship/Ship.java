@@ -683,7 +683,7 @@ public final class Ship {
                 else if (held < 0.3 * firstHeld) unbed("se ha quedado sin fondo debajo: " + held + " de " + firstHeld);
             }
         }
-        if (!litter.isEmpty() && landing == null && mire == null && (bedded || still > 200)) sweep();
+        if (!litter.isEmpty() && landing == null && mire == null && (bedded || still > 200 || perch != null)) sweep();
         // Si se le quita el suelo de debajo y cae mas abajo, se vuelve a acostar.
         if (bedded && !mired && now % 10 == 0 && bedAt != null && beds < 6 && bedAt.distance(body.logicalPose().position()) > 1.3) {
             beds++;
@@ -1527,8 +1527,9 @@ public final class Ship {
         double turn = preSpin.length(), most = (held ? 5 : 25) / Math.max(1, reach), speed = pre.length(), top = held ? 9 : 60;
         if (!(turn > most) && !(speed > top)) return;
         if (held && age % 20 == 0) Hundimiento.LOG.info("[barro] {} iba a {} m/s y giraba a {} m/s clavado en el fondo: se frena", body.getUniqueId(), Math.round(10 * speed) / 10.0, Math.round(10 * turn * reach) / 10.0);
-        Vector3d slow = speed > top ? new Vector3d(pre).mul(top / speed - 1) : new Vector3d();
-        Vector3d still = turn > most ? new Vector3d(preSpin).mul(most / turn - 1) : new Vector3d();
+        // Un pecio ya clavado no va a ninguna parte: se para del todo, y no solo hasta el tope.
+        Vector3d slow = speed > top ? new Vector3d(pre).mul(mired ? -1 : top / speed - 1) : new Vector3d();
+        Vector3d still = turn > most ? new Vector3d(preSpin).mul(mired ? -1 : most / turn - 1) : new Vector3d();
         if (!slow.isFinite() || !still.isFinite()) return;
         handle.addLinearAndAngularVelocity(slow, still);
         pre.add(slow);
@@ -1951,6 +1952,13 @@ public final class Ship {
         BoundingBox3dc box = body.boundingBox();
         for (int k = 0; k < 40 && !litter.isEmpty(); k++) {
             BlockState state = litter.poll();
+            // Casi todo queda enterrado, como en un pecio de verdad: solo asoma algun trozo suelto.
+            if (!com.leorivdia.hundimiento.wreck.Toughness.isSoil(state) && level.random.nextInt(18) != 0) {
+                boolean hidden = false;
+                for (int tries = 0; tries < 12 && !hidden; tries++)
+                    hidden = Rubble.bury(level, (int) Math.floor(box.minX() - 3 + level.random.nextDouble() * (box.maxX() - box.minX() + 6)), (int) Math.floor(box.minZ() - 3 + level.random.nextDouble() * (box.maxZ() - box.minZ() + 6)), state, level.random);
+                if (hidden) continue;
+            }
             BlockPos at = BlockPos.containing(box.minX() + level.random.nextDouble() * (box.maxX() - box.minX()), box.maxY() + 1, box.minZ() + level.random.nextDouble() * (box.maxZ() - box.minZ()));
             if (!Rubble.put(level, at, new com.leorivdia.hundimiento.wreck.Debris.Piece(BlockPos.ZERO, state, null), level.random)) {
                 // Ahi no cabia: se intenta en otro sitio antes de darlo por suelto.
@@ -2094,7 +2102,13 @@ public final class Ship {
         double water = WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length() * (simVolume + roomVolume);
         double ax = 0.9 * (y + z) / (y + z + 2 * x), ay = 0.9 * (x + z) / (x + z + 2 * y), az = 0.9 * (x + y) / (x + y + 2 * z);
         tmp.set(ax * linear.x, ay * linear.y, az * linear.z).mul(water);
-        torque.fma(-1.5 * fall * dt, linear.cross(tmp, new Vector3d()));
+        Vector3d turn = linear.cross(tmp, new Vector3d());
+        // De costado no cuenta: arriba lleva casetas y toldos, que frenan, y abajo las maquinas, que pesan. Por eso casi todos bajan de pie.
+        if (!tower && slender > 0) {
+            if (sim.alongX) turn.x = 0;
+            else turn.z = 0;
+        }
+        torque.fma(-1.5 * fall * dt, turn);
     }
 
     private double roomVolume;

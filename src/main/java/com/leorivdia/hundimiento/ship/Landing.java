@@ -30,6 +30,7 @@ import org.joml.Vector3dc;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -75,7 +76,100 @@ final class Landing {
         oz = g.oz;
         nx = g.nx;
         layer = g.nx * g.nz;
+        size = new int[]{g.nx, g.ny, g.nz};
         Splitting.BUSY.add(ship.body);
+        for (int i : faces((x, y, z) -> g.solid[g.index(x, y, z)] != 0)) if (i >= 0) skin.set(i);
+    }
+
+    // ---------------------------------------------------------------- la chapa de fuera
+
+    /** Celdas que ocupan ahora los bloques que antes del golpe eran la chapa de fuera, vista de costado. */
+    private final BitSet skin = new BitSet();
+    private final int[] size;
+
+    private interface Solid {
+        boolean at(int x, int y, int z);
+    }
+
+    /** Lo primero que se ve del barco mirandolo de costado, por un lado y por el otro: la celda de cada punto, o -1. */
+    private int[] faces(Solid solid) {
+        int high = crumple.axis, p = (high + 1) % 3, q = (high + 2) % 3, along = size[p] >= size[q] ? p : q, across = 3 - high - along, n = size[along] * size[high];
+        int[] out = new int[2 * n], c = new int[3];
+        for (int side = 0; side < 2; side++) for (int h = 0; h < size[high]; h++) for (int a = 0; a < size[along]; a++) {
+            int found = -1;
+            c[high] = h;
+            c[along] = a;
+            for (int d = 0; d < size[across] / 2 + 1 && found < 0; d++) {
+                c[across] = side == 0 ? d : size[across] - 1 - d;
+                if (solid.at(c[0], c[1], c[2])) found = c[0] + c[2] * nx + c[1] * layer;
+            }
+            out[side * n + a + h * size[along]] = found;
+        }
+        return out;
+    }
+
+    /**
+     * Al arrugarse, por algun hueco de la chapa asoma el canto de una cubierta o de un mamparo, y el costado queda salpicado de cubos de otro color.
+     * Ahi iria la chapa doblada, no el suelo de un camarote: se cambia por un trozo de chapa que haya quedado aplastado dentro.
+     */
+    private void mend() {
+        int[] seen = faces((x, y, z) -> plate(level.getBlockState(new BlockPos(ox + x, oy + y, oz + z))));
+        int high = crumple.axis, p = (high + 1) % 3, q = (high + 2) % 3, along = size[p] >= size[q] ? p : q, across = 3 - high - along, wide = size[along], n = seen.length / 2, mended = 0;
+        Map<Block, ArrayDeque<BlockPos>> spare = new HashMap<>();
+        BitSet outside = new BitSet();
+        for (int i : seen) if (i >= 0) outside.set(i);
+        for (int i = skin.nextSetBit(0); i >= 0; i = skin.nextSetBit(i + 1)) if (!outside.get(i)) {
+            BlockPos at = at(i);
+            spare.computeIfAbsent(level.getBlockState(at).getBlock(), k -> new ArrayDeque<>()).add(at);
+        }
+        for (int k = 0; k < seen.length; k++) {
+            if (seen[k] < 0 || skin.get(seen[k])) continue;
+            BlockPos here = at(seen[k]);
+            BlockState odd = level.getBlockState(here);
+            if (odd.hasBlockEntity() || !odd.isSolidRender(level, here)) continue;
+            int m = k % n, a = m % wide, h = m / wide, alike = 0, most = 0;
+            BlockState hull = null;
+            BlockState[] around = new BlockState[8];
+            for (int e = 0, c = 0; e < 9; e++) {
+                if (e == 4) continue;
+                int a2 = a + e % 3 - 1, h2 = h + e / 3 - 1;
+                if (a2 < 0 || a2 >= wide || h2 < 0 || h2 >= size[high]) continue;
+                int there = seen[k - m + a2 + h2 * wide];
+                if (there < 0 || !skin.get(there) || Math.abs(depth(there, across) - depth(seen[k], across)) > 2) continue;
+                BlockState s = around[c++] = level.getBlockState(at(there));
+                if (s.is(odd.getBlock())) alike++;
+                int same = 0;
+                for (int b = 0; b < c; b++) if (around[b].is(s.getBlock())) same++;
+                if (same > most) {
+                    most = same;
+                    hull = s;
+                }
+            }
+            // Si alrededor hay mas como el, es parte del dibujo del casco: una franja, una ventana o el nombre del barco.
+            if (hull == null || alike > 0 || most < 3 || hull.hasBlockEntity() || !hull.isSolidRender(level, here)) continue;
+            ArrayDeque<BlockPos> from = spare.get(hull.getBlock());
+            BlockPos inside = null;
+            while (from != null && !from.isEmpty() && inside == null) {
+                BlockPos b = from.poll();
+                if (level.getBlockState(b).is(hull.getBlock())) inside = b;
+            }
+            if (inside != null) level.setBlock(inside, odd, Breaker.QUIET);
+            else if (ship.litter().removeFirstOccurrence(hull)) ship.litter().add(odd);
+            else continue;
+            level.setBlock(here, hull, Breaker.QUIET);
+            skin.set(seen[k]);
+            mended++;
+        }
+        if (mended > 0) Hundimiento.LOG.info("El casco {} queda con {} huecos de la chapa tapados con chapa aplastada", ship.body.getUniqueId(), mended);
+    }
+
+    private static boolean plate(BlockState state) {
+        return !state.isAir() && (state.canOcclude() || state.is(net.minecraft.tags.BlockTags.IMPERMEABLE));
+    }
+
+    private int depth(int i, int axis) {
+        int rest = i % layer;
+        return axis == 0 ? rest % nx : axis == 1 ? i / layer : rest / nx;
     }
 
     /** Prepara el golpe. speed es la velocidad con la que baja y energy la que ha perdido, en kJ. Devuelve null si apenas roza. */
@@ -350,7 +444,16 @@ final class Landing {
             return false;
         }
         while (!unchecked.isEmpty() && System.nanoTime() < end) unsupported(unchecked.poll());
-        return unchecked.isEmpty();
+        if (!unchecked.isEmpty()) return false;
+        Splitting.bulk(level, ship.body, () -> {
+            ship.moving = true;
+            try {
+                mend();
+            } finally {
+                ship.moving = false;
+            }
+        });
+        return true;
     }
 
     private volatile BlockPos corner = BlockPos.ZERO, fall = BlockPos.ZERO;
@@ -413,6 +516,7 @@ final class Landing {
             BlockPos from = at(crumple.moved(q));
             BlockState state = level.getBlockState(from);
             if (crumple.moved(q + 1) < 0) {
+                skin.clear(crumple.moved(q));
                 fallOff(from, state);
                 continue;
             }
@@ -427,6 +531,8 @@ final class Landing {
             level.setBlock(to, state, Breaker.QUIET);
             if (data != null) restore(to, data);
             moved++;
+            skin.set(crumple.moved(q + 1), skin.get(crumple.moved(q)));
+            skin.clear(crumple.moved(q));
             if (cracked < 1500 && crumple.crease(crumple.moved(q + 1)) && level.random.nextInt(3) == 0) {
                 cracked++;
                 ship.setWound(to, 0.35f + 0.4f * level.random.nextFloat());
