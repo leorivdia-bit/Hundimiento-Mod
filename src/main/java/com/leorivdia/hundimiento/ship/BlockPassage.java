@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.WaterloggedTransparentBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -41,6 +42,8 @@ public final class BlockPassage {
 
     private static int compute(BlockState state) {
         Block block = state.getBlock();
+        // Las rejillas de cobre son un bloque entero, pero llenas de agujeros.
+        if (block instanceof WaterloggedTransparentBlock) return HullGrid.OPEN;
         VoxelShape shape;
         try {
             shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);

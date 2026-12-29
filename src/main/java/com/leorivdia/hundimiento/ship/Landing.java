@@ -41,7 +41,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * Un casco que toca fondo. Se clava en el terreno segun la energia que trae: el fondo se abre en un surco y el casco se arruga, con las
  * cubiertas desplomadas por el extremo roto. Dura unos segundos y no suelta bloques al mundo: los recoloca. Asi quedaron la proa del
- * Titanic, clavada en el barro, y su popa, con las cubiertas aplastadas. Lo que viene despues, acostarse y hundirse en la arena, es cosa de Bedding.
+ * Titanic, clavada en el barro, y su popa, con las cubiertas aplastadas. Como entra en un fondo blando es cosa de Mire.
  */
 final class Landing {
     private static final int SOFT = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
@@ -76,7 +76,7 @@ final class Landing {
     }
 
     /** Prepara el golpe. speed es la velocidad con la que baja y energy la que ha perdido, en kJ. Devuelve null si apenas roza. */
-    static @Nullable Landing plan(Ship ship, Vector3d velocity, double speed, double energy) {
+    static @Nullable Landing plan(Ship ship, Vector3d velocity, double speed, double energy, boolean mud) {
         ServerLevel level = ship.level();
         HullGrid g = ship.grid();
         RandomSource random = level.random;
@@ -130,7 +130,7 @@ final class Landing {
             boolean soft = digs && Toughness.isSoil(soil);
             // Cada uno cede en proporcion a lo blando que es, pero siempre se nota en los dos.
             double part = fs / (fs + fh);
-            share[k] = (float) (soft ? Math.max(0.35, Math.min(0.6, part)) : Math.max(0.7, Math.min(1, part)));
+            share[k] = (float) (soft ? Math.max(mud ? 0.08 : 0.35, Math.min(0.6, part)) : Math.max(0.7, Math.min(1, part)));
             force[k] = (float) Math.min(fh, fs);
         }
         // Cuando todo el barco descansa en la punta de la proa, la chapa cede mucho mas que si apoya a lo largo de la quilla.
@@ -145,7 +145,8 @@ final class Landing {
         double most = Math.min(0.45 * c.height, (1 + 1.3 * speed) * (1 + 0.5 * focus) * Math.max(0.3, Math.min(2.5, strength)));
         // El agua que arrastra el casco empuja casi tanto como el propio barco.
         double depth = c.penetration(gap, force, 2 * energy * strength, most);
-        depth = Math.max(depth, Math.min(most, 0.7 * speed * strength));
+        // En un fondo blando el que cede es el barro, no una caja de hierro: solo se arruga lo que es mas debil que el suelo.
+        depth = Math.max(depth, Math.min(most, (mud ? 0.4 : 0.7) * speed * strength));
         if (depth < 0.6) return null;
 
         int cu = c.axis == 0 ? g.oy : c.axis == 1 ? g.oz : g.ox, cv = c.axis == 0 ? g.oz : c.axis == 1 ? g.ox : g.oy;
@@ -188,7 +189,7 @@ final class Landing {
         double sx = Furrow.x(column[start]), sz = Furrow.z(column[start]);
         for (int k = 0; k < n; k++) {
             if (gap[k] > depth + 2) continue;
-            int down = digs ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.6 - share[k]) + 0.6) : 0;
+            int down = digs && !mud ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.6 - share[k]) + 0.6) : 0;
             if (down <= 0) continue;
             l.dug.merge(column[k], down, Math::max);
             where.put(column[k], tops[k]);
@@ -409,13 +410,7 @@ final class Landing {
     }
 
     private void restore(BlockPos to, CompoundTag data) {
-        BlockEntity entity = level.getBlockEntity(to);
-        if (entity == null) return;
-        data.putInt("x", to.getX());
-        data.putInt("y", to.getY());
-        data.putInt("z", to.getZ());
-        entity.loadWithComponents(data, level.registryAccess());
-        entity.setChanged();
+        Breaker.restore(level, to, data);
     }
 
     // ---------------------------------------------------------------- terreno

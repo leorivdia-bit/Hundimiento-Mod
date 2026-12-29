@@ -198,7 +198,7 @@ final class PruebaChoques {
                         log("pronostico: " + (r == null ? "nada" : r.outcome() + " en " + num(r.seconds()) + " s, cabeceo " + num(r.trim())));
                     }));
                 }
-                if (tick == 200) sprint(server, 9000);
+                if (tick == 200) sprint(server, 15000);
                 double y = sinker.body().logicalPose().position().y(), v = -velocity(level, sinker.body()).y;
                 Ship s = ship(level, sinker);
                 // Mismo criterio que el pronostico: el ultimo momento en que aun asomaba algo del casco.
@@ -208,8 +208,8 @@ final class PruebaChoques {
                             + ", danos " + s.woundCount() + ", esfuerzo " + num(s.backbone().ratio()));
                 }
                 fastest = Math.max(fastest, v);
-                if (s.falling() > 0.5 && fastest > 1.5 && v < 0.05 && landed == 0) landed = tick;
-                if (landed > 0 && tick == landed + 900 || tick == 8000) {
+                if (s.falling() > 0.5 && fastest > 1.5 && v < 0.2 && s.landings() > 0 && landed == 0) landed = tick;
+                if (landed > 0 && tick >= landed + 900 && s.isBuried() || tick == 14000) {
                     check(landed > 0, "llega al fondo a los " + num(landed / 20) + " s");
                     log("pronostico: dijo " + num(forecast) + " s y ha tardado " + num(sunkAt) + " s");
                     check(Math.abs(sinker.trim()) < 45, "no se queda clavado de pie: cabeceo " + num(sinker.trim()) + ", escora " + num(sinker.list()));
@@ -240,7 +240,7 @@ final class PruebaChoques {
                 tick = 0;
                 broke = false;
                 ShipManager.SPLITS.clear();
-                sprint(server, 9000);
+                sprint(server, 15000);
             }
             case 5 -> {
                 if (tick < 60) return false;
@@ -288,7 +288,7 @@ final class PruebaChoques {
                 }
                 if (broke && (tick - deepest) % 200 == 0) for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) log((tick - (int) deepest) / 20 + " s: " + count(w.body) + " bloques, " + w.wreckState());
                 // Se espera a que los pecios acaben de repartir lo que han apartado: la cuenta tiene que salir exacta, sin nada pendiente.
-                if (broke && tick >= deepest + 4200 && (waiting(level, Blocks.ACACIA_PLANKS) == 0 || tick >= deepest + 6000) || tick == 8900) {
+                if (broke && tick >= deepest + 4200 && (waiting(level, Blocks.ACACIA_PLANKS) == 0 || tick >= deepest + 11000) || tick == 14500) {
                     log("se cuenta a los " + (tick - (int) deepest) / 20 + " s");
                     check(waiting(level, Blocks.ACACIA_PLANKS) == 0, "no queda ningun bloque sin colocar: " + waiting(level, Blocks.ACACIA_PLANKS));
                     check(broke, "el barco se parte en dos");

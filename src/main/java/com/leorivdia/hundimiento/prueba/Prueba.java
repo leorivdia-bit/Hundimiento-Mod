@@ -81,19 +81,22 @@ public final class Prueba {
     }
 
     /** Piscina honda con fondo de arena ondulado; con water a false se vacia. */
+    /** Fondo de las pruebas: arena, o arcilla mas honda si se pide. */
+    private static final boolean CLAY = "arcilla".equals(System.getenv("PRUEBA_FONDO"));
+
     public static void deep(ServerLevel level, int x0, int z0, int x1, int z1, int top, boolean water) {
         for (int cx = x0 - 2 >> 4; cx <= x1 + 2 >> 4; cx++) for (int cz = z0 - 2 >> 4; cz <= z1 + 2 >> 4; cz++) level.setChunkForced(cx, cz, true);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int x = x0 - 1; x <= x1 + 1; x++) for (int z = z0 - 1; z <= z1 + 1; z++) {
             boolean wall = x < x0 || x > x1 || z < z0 || z > z1;
-            int bed = FLOOR + 7 + (int) Math.round(1.2 * Math.sin(x * 0.11) + Math.cos(z * 0.07 + x * 0.05));
+            int bed = FLOOR + (CLAY ? 13 : 7) + (int) Math.round(1.2 * Math.sin(x * 0.11) + Math.cos(z * 0.07 + x * 0.05));
             for (int y = FLOOR; y <= top; y++) {
                 p.set(x, y, z);
                 if (!water) {
                     if (wall && y > FLOOR + 3 || !wall && !level.getFluidState(p).isEmpty()) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                     continue;
                 }
-                level.setBlock(p, (wall ? Blocks.STONE : y < bed ? Blocks.SAND : Blocks.WATER).defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                level.setBlock(p, (wall ? Blocks.STONE : y < bed ? CLAY ? Blocks.CLAY : Blocks.SAND : Blocks.WATER).defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }
         }
     }
