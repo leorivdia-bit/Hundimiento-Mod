@@ -76,6 +76,12 @@ final class Fittings {
                 level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.3f, 1.2f);
             } else {
                 level.destroyBlock(pos, true);
+                if (state.getBlock() instanceof BaseFireBlock) {
+                    // Agua sobre las brasas: silba y se llena todo de vapor.
+                    ship.body.logicalPose().transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.6, pos.getZ() + 0.5));
+                    level.playSound(null, tmp.x, tmp.y, tmp.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.7f, 0.7f + 0.3f * level.random.nextFloat());
+                    ShipWater.puff(level, tmp.x, tmp.y + 0.5, tmp.z, 16, 0.6, 0.5, 0.6, 0.07);
+                }
             }
         }
         for (long key : sponges.toLongArray()) {
@@ -223,6 +229,30 @@ final class Fittings {
                     level.playSound(null, tmp.x, tmp.y, tmp.z, metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.1f, 0.5f);
                 }
                 break;
+            }
+        }
+    }
+
+    /** Una onda revienta los cristales de cerca y raja los de mas lejos. from va en la parcela del barco. */
+    void shatter(ServerLevel level, Ship ship, Vector3d from, double reach) {
+        int budget = 160, loud = 0;
+        for (long key : weak.toLongArray()) {
+            BlockPos pos = BlockPos.of(key);
+            double d = Math.sqrt(pos.distToCenterSqr(from.x, from.y, from.z)) / reach;
+            if (d >= 1 || budget <= 0) continue;
+            BlockState state = level.getBlockState(pos);
+            if (state.getSoundType() != SoundType.GLASS || state.isAir()) continue;
+            boolean hard = state.getBlock().getExplosionResistance() > 1;
+            double force = (1 - d) * (hard ? 0.5 : 1.35) * (0.6 + 0.8 * level.random.nextDouble());
+            if (force > 0.55) {
+                budget--;
+                weak.remove(key);
+                strained.remove(key);
+                if (loud++ < 10) level.destroyBlock(pos, false);
+                else level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_SUPPRESS_DROPS);
+            } else if (force > 0.12) {
+                ship.setWound(pos, Math.min(0.9f, ship.woundAt(pos) + (float) (1.5 * force)));
+                strained.put(key, Math.min(0.9f, strained.get(key) + (float) force));
             }
         }
     }

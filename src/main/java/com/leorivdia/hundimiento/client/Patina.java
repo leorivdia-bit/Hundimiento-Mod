@@ -167,6 +167,11 @@ public final class Patina {
         });
     }
 
+    /** El color medio del dibujo de una cara. */
+    static int average(TextureAtlasSprite sprite) {
+        return own(sprite) & 0xFFFFFF;
+    }
+
     /** El aspecto de un bloque de un pecio. Uno por hilo. */
     static final class Look {
         private float age, shallow;
@@ -294,6 +299,11 @@ public final class Patina {
 
         boolean washed() {
             return wash;
+        }
+
+        /** Lo cambiado que esta, de 0 a 1. */
+        double ripe() {
+            return ripe;
         }
 
         /** Los carambanos que cuelgan de este bloque, o null. */

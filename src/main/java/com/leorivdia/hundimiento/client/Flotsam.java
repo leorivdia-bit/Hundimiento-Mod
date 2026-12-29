@@ -93,6 +93,16 @@ final class Flotsam {
         if (now == null || Minecraft.getInstance().isPaused()) return;
         PATCHES.removeIf(p -> ++p.age > LIFE);
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (Patch p : PATCHES) if (p.age < p.info.fire() && Config.PARTICULAS.get()) {
+            // Humo negro y espeso sobre lo que arde.
+            Random r = new Random();
+            double radius = p.info.radius() * 0.6;
+            for (int k = 0; k < Math.min(6, 1 + radius / 5); k++) {
+                double turn = r.nextDouble() * Math.PI * 2, out = Math.sqrt(r.nextDouble()) * radius;
+                now.addAlwaysVisibleParticle(r.nextInt(5) == 0 ? net.minecraft.core.particles.ParticleTypes.CAMPFIRE_SIGNAL_SMOKE : net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, true, p.info.x() + Math.cos(turn) * out, p.info.y() + 0.8, p.info.z() + Math.sin(turn) * out, 0, 0.07, 0);
+            }
+            if (p.age % 24 == 0) now.playLocalSound(p.info.x(), p.info.y(), p.info.z(), net.minecraft.sounds.SoundEvents.FIRE_AMBIENT, net.minecraft.sounds.SoundSource.BLOCKS, 2.5f, 0.6f, false);
+        }
         for (Patch p : PATCHES) for (int k = p.age % 20; k < p.pieces.size(); k += 20) {
             // Las que llegan a tierra dejan de verse.
             Piece q = p.pieces.get(k);
@@ -120,6 +130,7 @@ final class Flotsam {
             if (camera.distanceToSqr(p.info.x(), p.info.y(), p.info.z()) > (96 + far) * (96 + far)) continue;
             if (!event.getFrustum().isVisible(new AABB(p.info.x() - far, p.info.y() - 4, p.info.z() - far, p.info.x() + far, p.info.y() + 2, p.info.z() + far))) continue;
             float age = p.age + partial;
+            any |= flames(mc, p, age, camera, pose, buffers);
             for (Piece q : p.pieces) {
                 if (!q.wet || age > q.sinks + 160) continue;
                 double d = q.reach + q.drift * age, x = p.info.x() + Math.cos(q.angle) * d, z = p.info.z() + Math.sin(q.angle) * d;
@@ -146,6 +157,38 @@ final class Flotsam {
         buffers.endBatch();
         RenderSystem.getModelViewStack().popMatrix();
         RenderSystem.applyModelViewMatrix();
+    }
+
+    /** Aceite ardiendo: llamas que corren por la mancha y se van quedando en unas pocas hasta apagarse. */
+    private static boolean flames(Minecraft mc, Patch p, float age, Vec3 camera, PoseStack pose, MultiBufferSource buffers) {
+        int life = p.info.fire();
+        if (life <= 0 || age >= life) return false;
+        float left = 1 - age / life, grow = (float) (1 - Math.exp(-age / 1600)), radius = p.info.radius() * (0.35f + 1.5f * grow) * 0.72f;
+        int count = (int) Math.min(70, 6 + radius * 2.2f);
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        BlockState fire = net.minecraft.world.level.block.Blocks.FIRE.defaultBlockState();
+        boolean any = false;
+        for (int k = 0; k < count; k++) {
+            long h = p.info.seed() * 31 + k * 0x9E3779B97F4A7C15L;
+            h ^= h >>> 29;
+            double turn = (h & 0xFFFF) / 65536.0 * Math.PI * 2, out = Math.sqrt((h >>> 16 & 0xFFFF) / 65536.0) * radius, luck = (h >>> 32 & 0xFFFF) / 65536.0, beat = (h >>> 48 & 0xFFFF) / 65536.0 * 6.28;
+            // Las de fuera se apagan antes.
+            float size = (float) Math.min(1, 3 * (left - 0.75 * luck * (0.4 + 0.6 * out / Math.max(1, radius))));
+            if (size <= 0) continue;
+            double x = p.info.x() + Math.cos(turn) * out + 0.5 * Math.sin(age * 0.013 + beat), z = p.info.z() + Math.sin(turn) * out + 0.5 * Math.cos(age * 0.011 + beat);
+            at.set(x, p.info.y() - 0.4, z);
+            if (!mc.level.getFluidState(at).is(FluidTags.WATER)) continue;
+            float wide = size * (float) (1.1 + 0.7 * luck), tall = size * (float) (1 + 0.8 * luck + 0.25 * Math.sin(age * 0.31 + beat));
+            pose.pushPose();
+            pose.translate(x - camera.x, p.info.y() - 0.05 - camera.y, z - camera.z);
+            pose.mulPose(Axis.YP.rotation((float) beat));
+            pose.scale(wide, tall, wide);
+            pose.translate(-0.5, 0, -0.5);
+            mc.getBlockRenderer().renderSingleBlock(fire, pose, buffers, 0xF000F0, OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+            any = true;
+        }
+        return any;
     }
 
     /** Aceite sobre el agua: oscuro en el centro y con irisaciones en el borde, cada vez mas extendido y mas tenue. */

@@ -157,6 +157,7 @@ public final class ShipManager {
             guard(ship, () -> ship.tick(now));
         }
         guard(null, () -> Impacts.process(level));
+        guard(null, () -> Slicks.tick(level));
         guard(null, () -> SeaGap.tick(level));
         guard(null, () -> SeaFloor.tick(level));
         SoftGround.refresh(level, container.getAllSubLevels(), map);
@@ -226,6 +227,7 @@ public final class ShipManager {
     public static void onServerStopped(ServerStoppedEvent event) {
         SHIPS.clear();
         Impacts.clear();
+        Slicks.clear();
         Splitting.clear();
         CRUMBS.clear();
         SUNK.clear();

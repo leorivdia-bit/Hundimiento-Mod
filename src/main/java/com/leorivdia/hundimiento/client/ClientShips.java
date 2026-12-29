@@ -113,10 +113,8 @@ public final class ClientShips {
     }
 
     public static void receive(WoundsPayload p) {
-        ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
-        ship.wounds = p.at();
-        ship.woundLevels = p.how();
-        ship.woundsFresh = true;
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        Wounds.receive(p);
     }
 
     public static void receive(com.leorivdia.hundimiento.net.BendPayload p) {
@@ -194,6 +192,7 @@ public final class ClientShips {
         Bends.clear();
         Strains.clear();
         Patina.clear();
+        Wounds.clear();
         Panel.clear();
         SeaMask.disable();
     }

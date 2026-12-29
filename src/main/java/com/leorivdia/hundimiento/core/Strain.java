@@ -453,7 +453,7 @@ public final class Strain {
         return k * k * (3 - 2 * k);
     }
 
-    static double hash(long x, long y, long z) {
+    public static double hash(long x, long y, long z) {
         long h = x * 0x9E3779B97F4A7C15L ^ y * 0xC2B2AE3D27D4EB4FL ^ z * 0x165667B19E3779F9L;
         h = (h ^ h >>> 30) * 0xBF58476D1CE4E5B9L;
         h = (h ^ h >>> 27) * 0x94D049BB133111EBL;

@@ -47,13 +47,8 @@ final class ClientShip {
     float[] floor = new float[0];
     /** Altura del mar alrededor, o un valor muy bajo si no hay. */
     double sea = -1e9;
-    /** Bloques agrietados, en la parcela, y las marcas que ya se han dibujado con su numero. */
-    long[] wounds = new long[0];
-    byte[] woundLevels = new byte[0];
-    boolean woundsFresh;
     /** Lo empapado que esta el casco por fuera, de 0 a 1: al salir del mar chorrea un rato. */
     float soaked;
-    final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap marks = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     final Vector3d up = new Vector3d(0, 1, 0);
     final Lights lights = new Lights(this);
     final Wake wake = new Wake();

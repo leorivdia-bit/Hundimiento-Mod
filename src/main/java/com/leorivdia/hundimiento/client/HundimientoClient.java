@@ -52,6 +52,7 @@ public final class HundimientoClient {
             guard(Tremble::tick);
             guard(Bends::tick);
             guard(Strains::tick);
+            guard(Wounds::tick);
             guard(Patina::tick);
             LocalPlayer player = Minecraft.getInstance().player;
             while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");

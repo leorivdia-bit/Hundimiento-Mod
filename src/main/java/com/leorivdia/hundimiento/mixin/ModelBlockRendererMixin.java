@@ -12,7 +12,10 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 
-/** Cada cara de un casco deformado se dibuja con la forma de la chapa y, si es de un pecio, con sus manchas. Vale con Sodium y sin el: Sable prepara los barcos siempre por aqui. */
+/**
+ * Cada cara de un casco castigado se dibuja con la forma de la chapa, con las marcas de los golpes y, si es de un pecio, con sus manchas. Vale con Sodium y sin
+ * el: Sable prepara los barcos siempre por aqui.
+ */
 @Mixin(ModelBlockRenderer.class)
 public abstract class ModelBlockRendererMixin {
     @WrapMethod(method = "putQuadData")
@@ -22,6 +25,27 @@ public abstract class ModelBlockRendererMixin {
             original.call(level, state, pos, out, pose, quad, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
             return;
         }
+        if (warp.skip(quad)) return;
+        if (warp.buried(level, quad)) {
+            b0 = Math.max(b0, 0.72f);
+            b1 = Math.max(b1, 0.72f);
+            b2 = Math.max(b2, 0.72f);
+            b3 = Math.max(b3, 0.72f);
+            l0 = l1 = l2 = l3 = warp.light(level, quad, l0);
+        }
+        if (!warp.carved()) {
+            hundimiento$put(warp, level, state, pos, out, pose, quad, b0, b1, b2, b3, l0, l1, l2, l3, overlay, original);
+            return;
+        }
+        BakedQuad[] pieces = warp.cut(quad);
+        for (int i = 0; i < pieces.length; i++) {
+            warp.depth(warp.depthOf(i));
+            hundimiento$put(warp, level, state, pos, out, pose, pieces[i], b0, b1, b2, b3, l0, l1, l2, l3, overlay, original);
+        }
+        warp.depth(0);
+    }
+
+    private static void hundimiento$put(Warp warp, BlockAndTintGetter level, BlockState state, BlockPos pos, VertexConsumer out, PoseStack.Pose pose, BakedQuad quad, float b0, float b1, float b2, float b3, int l0, int l1, int l2, int l3, int overlay, Operation<Void> original) {
         BakedQuad bent = warp.bend(quad);
         float k = warp.glow;
         b0 = Math.min(1, b0 * k);
@@ -29,14 +53,14 @@ public abstract class ModelBlockRendererMixin {
         b2 = Math.min(1, b2 * k);
         b3 = Math.min(1, b3 * k);
         original.call(level, state, pos, out, pose, bent, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
-        if (!warp.aged()) return;
         BakedQuad veil = warp.veiled(), run = warp.drained();
-        BakedQuad[] drips = warp.drips(quad);
-        if (veil == null && run == null && drips == null) return;
+        BakedQuad[] drips = warp.aged() ? warp.drips(quad) : null;
+        if (veil == null && run == null && drips == null && warp.extras().isEmpty()) return;
         VertexConsumer over = warp.over();
         if (over == null) return;
         if (veil != null) original.call(level, state, pos, over, pose, veil, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
         if (run != null) original.call(level, state, pos, over, pose, run, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
+        for (BakedQuad q : warp.extras()) original.call(level, state, pos, over, pose, q, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
         if (drips != null) for (BakedQuad q : drips) original.call(level, state, pos, over, pose, q, 0.8f, 0.8f, 0.8f, 0.8f, l0, l1, l2, l3, overlay);
     }
 }

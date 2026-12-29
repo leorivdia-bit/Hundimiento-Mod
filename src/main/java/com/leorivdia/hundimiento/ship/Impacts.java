@@ -3,6 +3,8 @@ package com.leorivdia.hundimiento.ship;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.HullGrid;
+import com.leorivdia.hundimiento.core.Traces;
+import com.leorivdia.hundimiento.core.Wear;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
@@ -36,8 +38,15 @@ import java.util.function.IntFunction;
  * sigue penetrando en el siguiente tick, capa a capa, igual que se aplasta la proa de un barco de verdad.
  */
 public final class Impacts {
-    /** Un punto de contacto. Las celdas estan en la parcela del barco, o en el mundo si es terreno. */
-    private record Contact(@Nullable Ship a, @Nullable Ship b, BlockPos cellA, BlockPos cellB, Vector3d inwardA, Vector3d inwardB, Vector3d point, double weight) {
+    /**
+     * Un punto de contacto. Las celdas estan en la parcela del barco, o en el mundo si es terreno. slide es lo que resbalan una sobre otra, en m/s; si solo es un
+     * roce, sin apretar, no gasta energia: arana y poco mas.
+     */
+    private record Contact(@Nullable Ship a, @Nullable Ship b, BlockPos cellA, BlockPos cellB, Vector3d inwardA, Vector3d inwardB, Vector3d point, double weight, Vector3d slide, double closing, boolean rub) {
+        /** Si pasa de largo rozando en vez de dar de frente. */
+        boolean glancing() {
+            return slide.length() > 1.6 * Math.max(0.4, closing);
+        }
     }
 
     private static final boolean DEBUG = System.getProperty("hundimiento.prueba") != null;
@@ -87,11 +96,14 @@ public final class Impacts {
             if (a == null) rel.negate();
             double closing = rel.dot(out), total = rel.length();
             boolean heavy = a != null && b == null && a.flooding() || b != null && a == null && b.flooding();
-            if (closing < (heavy ? 0.15 : 0.6) && total < 2.5) continue;
+            Vector3d slide = new Vector3d(rel).fma(-closing, out);
+            boolean rub = closing < (heavy ? 0.15 : 0.6) && total < 2.5;
+            if (rub && (heavy || slide.length() < RUB)) continue;
             BlockPos cellA = cell(level, a, pointA, normalA), cellB = cell(level, b, pointB, normalB);
             if (cellA == null || cellB == null) continue;
             double weight = Math.max(Math.max(0, closing), 0.25 * total);
-            list.add(new Contact(a, b, cellA, cellB, normalA.negate(), normalB.negate(), world, weight * weight));
+            list.add(new Contact(a, b, cellA, cellB, normalA.negate(), normalB.negate(), world, weight * weight, slide, closing, rub));
+            if (rub) continue;
             if (a != null) known.add(a);
             if (b != null) known.add(b);
         }
@@ -101,6 +113,8 @@ public final class Impacts {
     }
 
     private static final int ENGINE_LIMIT = 100, LOOKUPS = 20_000;
+    /** Desde que velocidad deja marca un roce, en m/s. */
+    private static final double RUB = 0.7;
 
     /** Busca que bloques del terreno tiene delante un barco que se ha frenado sin que el motor diga contra que. */
     private static void probe(ServerLevel level, Ship ship, List<Contact> list) {
@@ -139,13 +153,13 @@ public final class Impacts {
                     double closing = Math.max(0, ship.speedBefore(p, v).sub(other.speedBefore(p, u)).dot(out)), weight = Math.max(closing, 0.25 * v.length());
                     if (closing < 0.6) break;
                     Vector3d theirs = other.body.logicalPose().orientation().transformInverse(new Vector3d(out));
-                    found.add(new Contact(ship, other, new BlockPos(x, y, z), hit, new Vector3d(inward), theirs, new Vector3d(p), weight * weight));
+                    found.add(new Contact(ship, other, new BlockPos(x, y, z), hit, new Vector3d(inward), theirs, new Vector3d(p), weight * weight, new Vector3d(v).sub(u).fma(-closing, out), closing, false));
                     break;
                 }
                 continue;
             }
             double closing = Math.max(0, ship.speedBefore(p, v).dot(out)), weight = Math.max(closing, 0.25 * v.length());
-            found.add(new Contact(ship, null, new BlockPos(x, y, z), at.immutable(), new Vector3d(inward), new Vector3d(out), new Vector3d(p), weight * weight));
+            found.add(new Contact(ship, null, new BlockPos(x, y, z), at.immutable(), new Vector3d(inward), new Vector3d(out), new Vector3d(p), weight * weight, new Vector3d(v).fma(-closing, out), closing, false));
         }
         list.addAll(found);
     }
@@ -218,6 +232,9 @@ public final class Impacts {
         RandomSource random = level.random;
         contacts = settle(contacts);
         if (contacts.isEmpty()) return;
+        scrape(level, contacts, random);
+        contacts = contacts.stream().filter(c -> !c.rub).toList();
+        if (contacts.isEmpty()) return;
         Set<Ship> ships = new HashSet<>();
         Map<Long, Contact> pairs = new HashMap<>();
         for (Contact c : contacts) {
@@ -246,6 +263,9 @@ public final class Impacts {
             double partA = sb * sb / (sa * sa + sb * sb);
             double a = spend(c.a, c.cellA, share * partA, sa, ground), b = spend(c.b, c.cellB, share * (1 - partA), sb, ground);
             used += Math.abs(a) + Math.abs(b);
+            // La marca del golpe: hacia donde ha hundido la chapa.
+            if (c.a != null) c.a.trace(c.cellA, face(c.inwardA), 0, 0, 0);
+            if (c.b != null) c.b.trace(c.cellB, face(c.inwardB), 0, 0, 0);
             // Un valor negativo indica que el bloque ha cedido.
             if (a < 0) fail(c, true, failures, soil);
             if (b < 0) fail(c, false, failures, soil);
@@ -257,7 +277,10 @@ public final class Impacts {
         double left = Math.max(0, energy - used);
         boolean broke = !failures.isEmpty() || !soil.isEmpty();
         for (Ship s : ships) s.hit(energy, contactSlices(s, pairs.values()), Math.min(force, s.lostMomentum() / 0.05), broke, contacts.getFirst().point);
-        if (!broke) return;
+        if (!broke) {
+            if (energy > 40) knock(level, contacts.getFirst(), energy, random);
+            return;
+        }
         sound(level, contacts.getFirst(), energy, random);
 
         for (Map.Entry<Ship, List<Failure>> e : failures.entrySet()) damage(level, e.getKey(), e.getValue(), left / pairs.size(), random);
@@ -296,13 +319,13 @@ public final class Impacts {
         return landed.isEmpty() ? rest : rest.stream().filter(c -> !landed.containsKey(c.a) && !landed.containsKey(c.b)).toList();
     }
 
-    private record Failure(BlockPos cell, Vector3d inward, Vector3d point) {
+    private record Failure(BlockPos cell, Vector3d inward, Vector3d point, Vector3d slide, boolean glancing) {
     }
 
     private static void fail(Contact c, boolean first, Map<Ship, List<Failure>> failures, List<Contact> soil) {
         Ship ship = first ? c.a : c.b;
         if (ship == null) soil.add(c);
-        else failures.computeIfAbsent(ship, s -> new ArrayList<>()).add(new Failure(first ? c.cellA : c.cellB, first ? c.inwardA : c.inwardB, c.point));
+        else failures.computeIfAbsent(ship, s -> new ArrayList<>()).add(new Failure(first ? c.cellA : c.cellB, first ? c.inwardA : c.inwardB, c.point, c.slide, c.glancing()));
     }
 
     private static double strength(@Nullable Ship ship, BlockState state) {
@@ -357,12 +380,19 @@ public final class Impacts {
             Vector3d in = f.inward;
             Direction inward = Direction.getNearest(in.x, in.y, in.z);
             double strength = Toughness.energy(state);
+            // De refilon no se abre un boquete: la chapa se raja a lo largo, una costura tras otra, como al Titanic.
+            if (f.glancing && random.nextFloat() < 0.8f) {
+                slit(ship, f, inward, random);
+                continue;
+            }
             // Las planchas vecinas se resienten y las costuras se abren: por ahi entrara el agua poco a poco.
             for (Direction d : Direction.values()) {
                 if (d.getAxis() == inward.getAxis()) continue;
                 BlockPos side = f.cell.relative(d);
                 BlockState next = level.getBlockState(side);
-                if (!next.isAir()) ship.setWound(side, Math.min(0.95f, ship.woundAt(side) + 0.12f + 0.4f * random.nextFloat()));
+                if (next.isAir()) continue;
+                ship.trace(side, inward.get3DDataValue(), 0, 0, 0);
+                ship.setWound(side, Math.min(0.95f, ship.woundAt(side) + 0.12f + 0.4f * random.nextFloat()));
             }
             // Casi todo se abolla hacia dentro; solo unos pocos trozos salen volando.
             if ((flying <= 0 || random.nextFloat() < 0.85f) && Breaker.dent(ship, f.cell, inward)) {
@@ -385,6 +415,97 @@ public final class Impacts {
         Breaker.dropLoose(ship, emptied, velocity, random);
     }
 
+    /** Una raja a lo largo del roce: los bloques siguen, pero abiertos, y por ellos entra el agua. */
+    private static void slit(Ship ship, Failure f, Direction inward, RandomSource random) {
+        Direction.Axis along = along(ship, f.slide, inward);
+        ship.trace(f.cell, inward.get3DDataValue(), along.ordinal() + 1, 7, 0);
+        ship.setWound(f.cell, Math.max(ship.woundAt(f.cell), 0.8f + 0.17f * random.nextFloat()));
+        for (int side = -1; side <= 1; side += 2) {
+            BlockPos next = f.cell.relative(along, side);
+            if (ship.level().getBlockState(next).isAir()) continue;
+            ship.trace(next, inward.get3DDataValue(), along.ordinal() + 1, 5, 0);
+            ship.setWound(next, Math.min(0.9f, ship.woundAt(next) + 0.1f + 0.25f * random.nextFloat()));
+        }
+    }
+
+    private static int face(Vector3d inward) {
+        return Direction.getNearest(inward.x, inward.y, inward.z).get3DDataValue();
+    }
+
+    /** El eje del barco por el que pasa un roce, sin salirse de la chapa. */
+    private static Direction.Axis along(Ship ship, Vector3d slide, Direction inward) {
+        Vector3d local = ship.body.logicalPose().orientation().transformInverse(new Vector3d(slide));
+        Direction.Axis best = null;
+        double most = -1;
+        for (Direction.Axis axis : Direction.Axis.values()) {
+            double part = Math.abs(axis.choose(local.x, local.y, local.z));
+            if (axis == inward.getAxis() || part <= most) continue;
+            best = axis;
+            most = part;
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- roces
+
+    /** Lo que se rozan al resbalar: aranazos en la direccion del roce, pintura saltada, chispas entre metal y roca, y el chirrido. */
+    private static void scrape(ServerLevel level, List<Contact> contacts, RandomSource random) {
+        Contact loudest = null;
+        int sparks = 14;
+        for (Contact c : contacts) {
+            double speed = c.slide.length();
+            if (speed < RUB) continue;
+            BlockState stateA = level.getBlockState(c.cellA), stateB = level.getBlockState(c.cellB);
+            boolean soft = c.a == null && Toughness.isSoil(stateA) || c.b == null && Toughness.isSoil(stateB);
+            // La arena y el barro solo pulen la pintura; la roca y otro casco la levantan.
+            int much = (int) Math.min(soft ? 2 : 7, 1 + 0.5 * speed + 1.5 * Math.max(0, c.closing));
+            for (int side = 0; side < 2; side++) {
+                Ship ship = side == 0 ? c.a : c.b;
+                if (ship == null) continue;
+                BlockPos cell = side == 0 ? c.cellA : c.cellB;
+                Vector3d in = side == 0 ? c.inwardA : c.inwardB;
+                Direction inward = Direction.getNearest(in.x, in.y, in.z);
+                int old = Traces.scrape(ship.traceAt(cell));
+                // Cada pasada marca un poco mas.
+                int now = Math.max(much, old > 0 && old < (soft ? 3 : 7) && random.nextInt(5) == 0 ? old + 1 : old);
+                ship.trace(cell, inward.get3DDataValue(), along(ship, c.slide, inward).ordinal() + 1, now, 0);
+                float wound = ship.woundAt(cell);
+                if (!soft && wound < 0.2f && random.nextInt(4) == 0) ship.setWound(cell, wound + 0.02f);
+            }
+            if (loudest == null || speed > loudest.slide.length()) loudest = c;
+            boolean hard = Toughness.kind(stateA) == Wear.METAL && Toughness.kind(stateB) != Wear.WOOD || Toughness.kind(stateB) == Wear.METAL && Toughness.kind(stateA) != Wear.WOOD;
+            if (soft || !hard || speed < 1.5 || sparks <= 0 || !level.getFluidState(BlockPos.containing(c.point.x, c.point.y, c.point.z)).isEmpty()) continue;
+            for (int k = 0; k < 2 + speed / 3 && sparks-- > 0; k++) {
+                Vector3d fly = new Vector3d(c.slide).mul((c.a != null ? 0.045 : -0.045) * (0.5 + random.nextDouble())).add(0.1 * (random.nextDouble() - 0.5), 0.05 + 0.13 * random.nextDouble(), 0.1 * (random.nextDouble() - 0.5));
+                level.sendParticles(random.nextInt(4) == 0 ? ParticleTypes.ELECTRIC_SPARK : ParticleTypes.SMALL_FLAME, c.point.x, c.point.y, c.point.z, 0, fly.x, fly.y, fly.z, 1);
+            }
+        }
+        if (loudest == null) return;
+        Ship ship = loudest.a != null ? loudest.a : loudest.b;
+        if (!ship.mayGrind()) return;
+        double speed = loudest.slide.length();
+        BlockState mine = level.getBlockState(loudest.a != null ? loudest.cellA : loudest.cellB), other = level.getBlockState(loudest.a != null ? loudest.cellB : loudest.cellA);
+        float volume = (float) Math.min(2.5, 0.25 + 0.16 * speed), pitch = (float) Math.min(0.95, 0.45 + 0.03 * speed) + 0.08f * random.nextFloat();
+        Vector3d p = loudest.point;
+        switch (Toughness.kind(mine)) {
+            case Wear.WOOD -> level.playSound(null, p.x, p.y, p.z, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, volume, pitch);
+            case Wear.GLASS -> level.playSound(null, p.x, p.y, p.z, SoundEvents.GLASS_HIT, SoundSource.BLOCKS, volume, pitch);
+            default -> level.playSound(null, p.x, p.y, p.z, Toughness.isSoil(other) ? SoundEvents.GRAVEL_BREAK : SoundEvents.GRINDSTONE_USE, SoundSource.BLOCKS, Toughness.isSoil(other) ? volume : 0.7f * volume, pitch);
+        }
+    }
+
+    /** Un golpe que no rompe nada: el casco retumba, mas grave cuanto mas fuerte. */
+    private static void knock(ServerLevel level, Contact c, double energy, RandomSource random) {
+        Ship ship = c.a != null ? c.a : c.b;
+        if (!ship.mayCrash()) return;
+        BlockState state = level.getBlockState(c.a != null ? c.cellA : c.cellB);
+        float volume = (float) Math.min(2.2, 0.3 + 0.2 * Math.log1p(energy / 60)), pitch = (float) Math.max(0.5, 0.95 - 0.07 * Math.log1p(energy / 60)) + 0.06f * random.nextFloat();
+        if (Toughness.isPlating(state)) {
+            level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.NETHERITE_BLOCK_PLACE, SoundSource.BLOCKS, volume, pitch * 0.8f);
+            if (energy > 400) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.16f * volume, 0.5f);
+        } else level.playSound(null, c.point.x, c.point.y, c.point.z, state.getSoundType().getHitSound(), SoundSource.BLOCKS, volume, pitch * 0.7f);
+    }
+
     /** La chapa de alrededor del golpe se hunde con el, tanto mas cuanto mas grande ha sido. */
     private static void dish(Ship ship, List<Failure> list) {
         long now = ship.level().getGameTime();
@@ -398,8 +519,9 @@ public final class Impacts {
         at.div(list.size());
         double spread = 0;
         for (Failure f : list) spread += at.distanceSquared(f.cell.getX() + 0.5, f.cell.getY() + 0.5, f.cell.getZ() + 0.5);
-        double radius = Math.min(9, 1.8 + 1.5 * Math.sqrt(spread / list.size()));
-        ship.plating().push(at.x, at.y, at.z, in, radius, Math.min(1.1, 0.3 + 0.12 * Math.sqrt(list.size())));
+        double radius = Math.min(9, 1.8 + 1.5 * Math.sqrt(spread / list.size())), force = Math.min(1.1, 0.3 + 0.12 * Math.sqrt(list.size()));
+        ship.plating().push(at.x, at.y, at.z, in, radius, force);
+        if (list.size() >= 4) ship.plating().accordion(at, in, radius, force);
     }
 
     private static void dig(ServerLevel level, List<Contact> soil, RandomSource random) {
@@ -444,7 +566,12 @@ public final class Impacts {
         BlockState state = level.getBlockState(c.a != null ? c.cellA : c.cellB);
         float volume = (float) Math.min(3.5, 0.5 + 0.25 * Math.log1p(energy / 50));
         float pitch = (float) Math.max(0.5, 1.0 - 0.05 * Math.log1p(energy / 50)) + random.nextFloat() * 0.08f;
-        if (Toughness.isPlating(state)) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, volume * 0.6f, pitch * 0.7f);
+        if (Toughness.isPlating(state)) {
+            level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, volume * 0.6f, pitch * 0.7f);
+            // Un choque serio se oye en todo el barco: primero el golpe sordo y encima la chapa que canta.
+            if (energy > 1500) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.2f * volume, 0.5f);
+            if (energy > 12000) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, volume, 0.5f);
+        }
         else level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, volume * 0.25f, pitch * 0.75f);
         level.playSound(null, c.point.x, c.point.y, c.point.z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, volume * 0.6f, pitch * 0.6f);
     }

@@ -11,6 +11,7 @@ import com.leorivdia.hundimiento.core.HullAnalyzer;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.core.SolidBricks;
+import com.leorivdia.hundimiento.core.Traces;
 import com.leorivdia.hundimiento.net.FlotsamPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
@@ -30,9 +31,11 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
-import it.unimi.dsi.fastutil.longs.Long2FloatMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -108,6 +111,9 @@ public final class Ship {
     private Girder girder;
     /** Danos de cada bloque, de 0 a 1. A partir de 0.25 las costuras dejan pasar agua. */
     private final Long2FloatOpenHashMap wounds = new Long2FloatOpenHashMap();
+    /** La huella de cada golpe, como la guarda Traces. Un bloque puede tener huella sin estar danado: solo aranado o ahumado. */
+    private final Long2IntOpenHashMap traces = new Long2IntOpenHashMap();
+    private final LongOpenHashSet changedWounds = new LongOpenHashSet();
     private int woundsVersion;
     private boolean woundsChanged;
     private final Map<UUID, Integer> sentWounds = new HashMap<>();
@@ -216,8 +222,25 @@ public final class Ship {
         plating.push(at.getX() - 9, at.getY() + 11, at.getZ(), new Vector3d(0, -1, 0), 7, 1.2);
     }
 
+    /** Solo para las pruebas: un golpe a medida en un bloque. */
+    public void bruise(BlockPos at, float wound, int way, int axis, int scrape, int soot) {
+        trace(at, way, axis, scrape, soot);
+        if (wound > 0) setWound(at, wound);
+    }
+
     Plating plating() {
         return plating;
+    }
+
+    Fittings fittings() {
+        return fittings;
+    }
+
+    /** Un crujido en un bloque suyo. */
+    void creak(BlockPos at) {
+        Vector3d p = body.logicalPose().transformPosition(new Vector3d(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5));
+        level.playSound(null, p.x, p.y, p.z, Toughness.isPlating(level.getBlockState(at)) ? net.minecraft.sounds.SoundEvents.IRON_DOOR_CLOSE : net.minecraft.sounds.SoundEvents.WOODEN_TRAPDOOR_CLOSE,
+                net.minecraft.sounds.SoundSource.BLOCKS, 1.3f, 0.45f + 0.1f * level.random.nextFloat());
     }
 
     private boolean bedded;
@@ -1241,8 +1264,11 @@ public final class Ship {
         boolean oil = !power.isEmpty() || isMetal();
         if (kinds.isEmpty()) kinds.add(net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState()));
         float radius = (float) Math.min(45, 3 + 0.28 * Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()));
-        FlotsamPayload payload = new FlotsamPayload(x, top, z, radius, oil, kinds.stream().mapToInt(i -> i).toArray(), (int) Math.min(90, 8 + Math.sqrt(blocks) * 0.6), level.random.nextLong());
+        // Si se va al fondo ardiendo, el aceite que suelta arde encima del mar.
+        boolean lit = oil && smoke.burnedAt(level.getGameTime());
+        FlotsamPayload payload = new FlotsamPayload(x, top, z, radius, oil, lit ? 20 * (50 + level.random.nextInt(70)) : 0, kinds.stream().mapToInt(i -> i).toArray(), (int) Math.min(90, 8 + Math.sqrt(blocks) * 0.6), level.random.nextLong());
         PacketDistributor.sendToPlayersNear(level, null, x, top, z, 260, payload);
+        if (lit) Slicks.light(level, x, top, z, radius, payload.fire());
     }
 
     /** La bolsa de aire de una sala se ha escapado. */
@@ -2387,14 +2413,47 @@ public final class Ship {
         if (grid == null) return;
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0 || grid.solid[i] == 0) return;
-        float old = wounds.put(pos.asLong(), value);
+        long key = pos.asLong();
+        float old = wounds.put(key, value);
         girder.weaken(pos.getX(), pos.getY(), pos.getZ(), Toughness.stress(level.getBlockState(pos)), value - old);
+        if (!traces.containsKey(key)) traces.put(key, Traces.pack(inward(pos), 0, 0, 0, level.getGameTime()));
+        changedWounds.add(key);
         woundsChanged = true;
         if (value < 0.25f || grid.mask[i] != 0) return;
         // Una costura abierta deja pasar entre 2 y 12 decimetros cuadrados de agua.
         float area = 0.02f + 0.10f * (value - 0.25f) / 0.75f;
         Float leak = grid.cracks.put(i, area);
         if (leak == null || Math.abs(leak - area) > 0.02f) dirty = true;
+    }
+
+    /** Hacia donde hundiria a ese bloque un golpe desde fuera del barco, como las direcciones del juego; si no da a la calle, no se sabe. */
+    private int inward(BlockPos pos) {
+        int best = Traces.UNKNOWN;
+        for (Direction d : Direction.values()) {
+            BlockPos next = pos.relative(d);
+            int i = grid.indexOfBlock(next.getX(), next.getY(), next.getZ());
+            if (i >= 0 && grid.solid[i] != 0 || roomAt(next) != 0) continue;
+            best = d.getOpposite().get3DDataValue();
+            if (d.getAxis().isHorizontal()) break;
+        }
+        return best;
+    }
+
+    int traceAt(BlockPos pos) {
+        return traces.get(pos.asLong());
+    }
+
+    /** Apunta como ha sido un golpe: hacia donde (como las direcciones del juego, o UNKNOWN), por que eje paso el roce (1 x, 2 y, 3 z), lo marcado que queda y el hollin, de 0 a 7. */
+    void trace(BlockPos pos, int way, int axis, int scrape, int soot) {
+        if (grid == null) return;
+        int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
+        if (i < 0 || grid.solid[i] == 0) return;
+        long key = pos.asLong();
+        int old = traces.get(key), now = Traces.merge(old, Traces.pack(way, axis, Math.min(7, scrape), Math.min(7, soot), level.getGameTime()));
+        if (now == old) return;
+        traces.put(key, now);
+        changedWounds.add(key);
+        woundsChanged = true;
     }
 
     /** Una puerta que esta cediendo deja pasar agua por las juntas; area en m2. */
@@ -2451,7 +2510,13 @@ public final class Ship {
     }
 
     private void heal(BlockPos pos, BlockState state) {
-        if (grid == null || wounds.isEmpty() || !wounds.containsKey(pos.asLong())) return;
+        if (grid == null) return;
+        if (!traces.isEmpty() && traces.remove(pos.asLong()) != 0) {
+            changedWounds.add(pos.asLong());
+            woundsChanged = true;
+        }
+        if (wounds.isEmpty() || !wounds.containsKey(pos.asLong())) return;
+        changedWounds.add(pos.asLong());
         girder.weaken(pos.getX(), pos.getY(), pos.getZ(), Toughness.stress(state), -wounds.remove(pos.asLong()));
         woundsChanged = true;
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
@@ -2466,15 +2531,43 @@ public final class Ship {
         Collection<UUID> tracking = body.getTrackingPlayers();
         sentWounds.keySet().retainAll(tracking);
         if (woundsVersion == 0) return;
-        WoundsPayload payload = null;
+        WoundsPayload whole = null, news = null;
         for (UUID id : tracking) {
-            if (sentWounds.getOrDefault(id, 0) == woundsVersion) continue;
+            int has = sentWounds.getOrDefault(id, 0);
+            if (has == woundsVersion) continue;
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
             if (player == null) continue;
-            if (payload == null) payload = WoundsPayload.of(body.getUniqueId(), wounds);
-            PacketDistributor.sendToPlayer(player, payload);
+            // Al que va al dia le basta con lo que ha cambiado.
+            boolean partial = has == woundsVersion - 1 && !changedWounds.isEmpty();
+            if (partial ? news == null : whole == null) {
+                LongOpenHashSet keys = changedWounds;
+                if (!partial) {
+                    keys = new LongOpenHashSet(traces.keySet());
+                    keys.addAll(wounds.keySet());
+                }
+                WoundsPayload p = packWounds(!partial, keys);
+                if (partial) news = p;
+                else whole = p;
+            }
+            PacketDistributor.sendToPlayer(player, partial ? news : whole);
             sentWounds.put(id, woundsVersion);
         }
+        changedWounds.clear();
+    }
+
+    private WoundsPayload packWounds(boolean whole, LongOpenHashSet keys) {
+        int n = Math.min(WoundsPayload.MAX, keys.size()), i = 0;
+        long[] at = new long[n];
+        byte[] how = new byte[n];
+        int[] marks = new int[n];
+        for (long key : keys) {
+            if (i == n) break;
+            at[i] = key;
+            marks[i] = traces.get(key);
+            how[i] = (byte) (wounds.containsKey(key) ? Math.round(wounds.get(key) * 100) : marks[i] != 0 ? 0 : -1);
+            i++;
+        }
+        return new WoundsPayload(body.getUniqueId(), whole, at, how, marks);
     }
 
     // ---------------------------------------------------------------- choques
@@ -2554,6 +2647,16 @@ public final class Ship {
         Vector3d dv = before.sub(after, new Vector3d()).mul(fraction), spin = beforeSpin.sub(afterSpin, new Vector3d()).mul(fraction);
         if (dv.isFinite() && spin.isFinite()) SubLevelPhysicsSystem.require(level).getPhysicsHandle(body).addLinearAndAngularVelocity(dv, spin);
     }
+
+    /** Si ya toca otro chirrido: uno cada pocos ticks, que si no se pisan. */
+    boolean mayGrind() {
+        long now = level.getGameTime();
+        if (now - lastGrind < 7) return false;
+        lastGrind = now;
+        return true;
+    }
+
+    private long lastGrind;
 
     boolean mayCrash() {
         long now = level.getGameTime();
@@ -2907,24 +3010,38 @@ public final class Ship {
     }
 
     private void putWounds(CompoundTag data, BlockPos center, Side side) {
+        LongOpenHashSet keys = new LongOpenHashSet(traces.keySet());
+        keys.addAll(wounds.keySet());
         LongArrayList at = new LongArrayList();
         ByteArrayList how = new ByteArrayList();
-        for (Long2FloatMap.Entry e : wounds.long2FloatEntrySet()) {
-            BlockPos pos = BlockPos.of(e.getLongKey());
+        IntArrayList marks = new IntArrayList();
+        for (long key : keys) {
+            BlockPos pos = BlockPos.of(key);
             if (side != null && !side.moves(pos.getX(), pos.getY(), pos.getZ())) continue;
             at.add(pos.subtract(center).asLong());
-            how.add((byte) Math.round(e.getFloatValue() * 100));
+            how.add((byte) Math.round(wounds.get(key) * 100));
+            marks.add(traces.get(key));
         }
         if (at.isEmpty()) return;
         data.putLongArray("heridas", at.toLongArray());
         data.putByteArray("gravedad", how.toByteArray());
+        data.putIntArray("huellas", marks.toIntArray());
     }
 
     private void loadWounds() {
         BlockPos center = body.getPlot().getCenterBlock();
         long[] at = saved().getLongArray("heridas");
         byte[] how = saved().getByteArray("gravedad");
-        for (int i = 0; i < Math.min(at.length, how.length); i++) setWound(BlockPos.of(at[i]).offset(center), how[i] / 100f);
+        int[] marks = saved().getIntArray("huellas");
+        for (int i = 0; i < Math.min(at.length, how.length); i++) {
+            BlockPos pos = BlockPos.of(at[i]).offset(center);
+            if (i < marks.length && marks[i] != 0 && grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ()) >= 0) {
+                traces.put(pos.asLong(), marks[i]);
+                changedWounds.add(pos.asLong());
+                woundsChanged = true;
+            }
+            if (how[i] > 0) setWound(pos, how[i] / 100f);
+        }
     }
 
     // ---------------------------------------------------------------- pronostico
@@ -3176,7 +3293,7 @@ public final class Ship {
         if (wanted != null) data.put("lastre", pack(wanted));
         CompoundTag user = body.getUserDataTag();
         if (user == null) {
-            if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty() && !piece && landings == 0 && !tower && !fixed) return;
+            if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty() && traces.isEmpty() && !piece && landings == 0 && !tower && !fixed) return;
             user = new CompoundTag();
         }
         user.put(TAG, data);

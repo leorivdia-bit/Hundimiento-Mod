@@ -5,10 +5,12 @@ import com.leorivdia.hundimiento.core.Blast;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -47,13 +49,20 @@ public final class Blasts {
         if (power < 1) return;
         BlockPos center = BlockPos.containing(at);
         boolean sea = level.getFluidState(center).is(FluidTags.WATER) || level.getFluidState(center.above()).is(FluidTags.WATER);
-        if (!sea) return;
+        if (!sea) {
+            // Al aire los bloques los rompe el juego; aqui van el tiznado, la metralla y los cristales.
+            for (Ship ship : List.copyOf(ShipManager.ships(level))) {
+                if (ship.isLocked() || ship.sim() == null || away(ship, at) > 25 * power * power) continue;
+                Vector3d local = ship.body.logicalPose().transformPositionInverse(new Vector3d(at.x, at.y, at.z));
+                scorch(level, ship, local, power, 1);
+                scatter(level, ship, local, power);
+                ship.fittings().shatter(level, ship, local, 6 * power);
+            }
+            return;
+        }
         for (Ship ship : List.copyOf(ShipManager.ships(level))) {
             if (ship.isLocked() || ship.sim() == null) continue;
-            BoundingBox3dc box = ship.body.boundingBox();
-            double dx = Math.max(0, Math.max(box.minX() - at.x, at.x - box.maxX())), dy = Math.max(0, Math.max(box.minY() - at.y, at.y - box.maxY())),
-                    dz = Math.max(0, Math.max(box.minZ() - at.z, at.z - box.maxZ()));
-            if (dx * dx + dy * dy + dz * dz < 9 * power * power) strike(level, ship, at, power, true);
+            if (away(ship, at) < 9 * power * power) strike(level, ship, at, power, true);
         }
         // Columna de agua que levanta la burbuja al llegar a la superficie.
         BlockPos.MutableBlockPos top = center.mutable();
@@ -61,6 +70,53 @@ public final class Blasts {
         level.sendParticles(ParticleTypes.SPLASH, at.x, top.getY(), at.z, (int) (60 * power), power * 0.5, 1, power * 0.5, 0.6);
         level.sendParticles(ParticleTypes.CLOUD, at.x, top.getY() + 1, at.z, (int) (8 * power), power * 0.3, power * 0.5, power * 0.3, 0.12);
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, at.x, at.y, at.z, (int) (30 * power), power * 0.5, power * 0.5, power * 0.5, 0.3);
+    }
+
+    /** Distancia al cuadrado de un punto a la caja del barco. */
+    private static double away(Ship ship, Vec3 at) {
+        BoundingBox3dc box = ship.body.boundingBox();
+        double dx = Math.max(0, Math.max(box.minX() - at.x, at.x - box.maxX())), dy = Math.max(0, Math.max(box.minY() - at.y, at.y - box.maxY())),
+                dz = Math.max(0, Math.max(box.minZ() - at.z, at.z - box.maxZ()));
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /** El cerco negro que deja alrededor. Bajo el agua la bola de fuego apenas toca la chapa: tizna mucho menos. */
+    private static void scorch(ServerLevel level, Ship ship, Vector3d from, double power, double strength) {
+        double crater = Blast.crater(power, 100), far = 2.4 * crater + 1.5;
+        int reach = (int) Math.ceil(far);
+        BlockPos middle = BlockPos.containing(from.x, from.y, from.z);
+        for (BlockPos p : BlockPos.betweenClosed(middle.offset(-reach, -reach, -reach), middle.offset(reach, reach, reach))) {
+            if (!ship.isWall(p)) continue;
+            double dx = p.getX() + 0.5 - from.x, dy = p.getY() + 0.5 - from.y, dz = p.getZ() + 0.5 - from.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > far) continue;
+            int soot = (int) Math.round(strength * (7.8 * (1 - Math.max(0, d - 0.7 * crater) / (far - 0.7 * crater)) + 2 * level.random.nextDouble() - 1));
+            if (soot > 0) ship.trace(p.immutable(), Direction.getNearest(dx, dy, dz).get3DDataValue(), 0, 0, Math.min(7, soot));
+        }
+    }
+
+    /** Metralla: trozos que salen en todas direcciones y se clavan en lo primero que encuentran. */
+    private static void scatter(ServerLevel level, Ship ship, Vector3d from, double power) {
+        RandomSource random = level.random;
+        int pieces = (int) Math.min(90, 8 + 11 * power);
+        double far = 9 + 3 * power;
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int k = 0; k < pieces; k++) {
+            double y = 2 * random.nextDouble() - 1, turn = 2 * Math.PI * random.nextDouble(), flat = Math.sqrt(1 - y * y), x = flat * Math.cos(turn), z = flat * Math.sin(turn);
+            for (double d = 1; d < far; d += 0.4) {
+                at.set((int) Math.floor(from.x + x * d), (int) Math.floor(from.y + y * d), (int) Math.floor(from.z + z * d));
+                BlockState state = level.getBlockState(at);
+                if (state.isAir() || state.canBeReplaced()) continue;
+                BlockPos hit = at.immutable();
+                if (state.getSoundType() == SoundType.GLASS) {
+                    level.destroyBlock(hit, false);
+                    continue;
+                }
+                float dose = (float) ((0.55 - 0.4 * d / far) * Math.min(1.6, Math.sqrt(300 / Math.max(20, Toughness.energy(state)))) * (0.6 + 0.8 * random.nextDouble()));
+                ship.trace(hit, Direction.getNearest(x, y, z).get3DDataValue(), 0, 0, d < 5 ? 2 : 0);
+                ship.setWound(hit, Math.min(0.92f, ship.woundAt(hit) + dose));
+                break;
+            }
+        }
     }
 
     private static void strike(ServerLevel level, Ship ship, Vec3 at, double power, boolean bubble) {
@@ -85,7 +141,10 @@ public final class Blasts {
             double dose = Blast.dose(d, crater) * (0.7 + 0.6 * random.nextDouble());
             float wound = ship.woundAt(cell);
             if (wound + dose < 1) {
-                if (dose > 0.1) ship.setWound(cell, (float) (wound + dose));
+                if (dose > 0.1) {
+                    ship.trace(cell, Direction.getNearest(dx, dy, dz).get3DDataValue(), 0, 0, 0);
+                    ship.setWound(cell, (float) (wound + dose));
+                }
                 continue;
             }
             // Lo de alrededor del hueco sale disparado hacia dentro del barco.
@@ -96,6 +155,10 @@ public final class Blasts {
         if (hit == 0) return;
         ship.hurt();
         mark(ship, local, emptied, power);
+        scorch(level, ship, local, power, bubble ? 0.5 : 1);
+        // El agua frena la metralla y se come la onda en los cristales secos; dentro del casco no hay nada que la pare.
+        if (!bubble) scatter(level, ship, local, power);
+        ship.fittings().shatter(level, ship, local, (bubble ? 3 : 6) * power);
         Breaker.dropLoose(ship, emptied, new Vector3d(0, 3, 0), random);
         if (slices == null || !bubble) return;
         for (int i = 0; i < slices.length; i++) slices[i] /= hit;
@@ -115,7 +178,7 @@ public final class Blasts {
         double radius = Math.min(8, 1 + 1.2 * Math.sqrt(spread / emptied.size()));
         Vector3d way = new Vector3d(at).sub(from);
         if (way.length() < 0.3) return;
-        net.minecraft.core.Direction d = net.minecraft.core.Direction.getNearest(way.x, way.y, way.z);
+        Direction d = Direction.getNearest(way.x, way.y, way.z);
         way.set(d.getStepX(), d.getStepY(), d.getStepZ());
         ship.plating().hole(at.x, at.y, at.z, way, radius, radius, 0.6 + 0.12 * power);
         ship.plating().push(at.x, at.y, at.z, way, Math.min(10, 2.2 * radius), 0.3 + 0.1 * power);
