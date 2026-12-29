@@ -37,7 +37,7 @@ jobs:
 
   # Con [vista] solo se hacen las capturas de lo nuevo; con [compilar] solo se compila; con [choques] o [corta] la prueba del servidor es mas breve.
   prueba-servidor:
-    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[vista]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[vista]') && !contains(github.event.head_commit.message, '[salida]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -65,7 +65,7 @@ jobs:
           grep -aq 'All dimensions are saved' run/servidor/logs/latest.log
 
   prueba-cliente:
-    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[servidor]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[servidor]') && !contains(github.event.head_commit.message, '[salida]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -103,6 +103,41 @@ jobs:
             run/cliente/screenshots/
             run/cliente/logs/latest.log
             run/cliente/crash-reports/
+
+  # Con [salida]: sale del mundo con el terreno a medias, muchas veces, con y sin el arreglo del cuelgue al guardar.
+  prueba-salida:
+    if: ${{ contains(github.event.head_commit.message, '[salida]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        vez: [1, 2, 3, 4, 5, 6]
+        arreglo: [con, sin]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.3'
+      - name: Preparar cliente
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils >/dev/null
+          tools/mods-de-prueba.sh run/cliente/mods sodium
+          printf 'renderDistance:6\nsimulationDistance:5\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nnarrator:0\nguiScale:2\nmaxFps:30\nhideGui:true\nsoundCategory_master:0.0\n' > run/cliente/options.txt
+      - name: Salir del mundo
+        env:
+          PRUEBA_GUION: salida
+          PRUEBA_VEZ: ${{ matrix.vez }}
+          PRUEBA_SIN_ARREGLO: ${{ matrix.arreglo == 'sin' && 'si' || '' }}
+        run: |
+          export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_GL_VERSION_OVERRIDE=4.5
+          timeout 480 xvfb-run -a -s "-screen 0 1280x720x24" gradle runPruebaCliente || true
+          grep -aE '\[prueba\]|vigia|a medias|Stopping|All dimensions' run/cliente/logs/latest.log | cut -c1-400 | tail -40
+          grep -aq 'All dimensions are saved' run/cliente/logs/latest.log || { echo 'EL MUNDO NO SE HA CERRADO'; exit 1; }
 
   # Deja las capturas y el mod compilado en la rama "pruebas" para poder revisarlos.
   guardar-capturas:

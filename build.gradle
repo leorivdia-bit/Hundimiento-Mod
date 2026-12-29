@@ -52,6 +52,8 @@ neoForge {
             gameDirectory = file('run/cliente')
             systemProperty 'hundimiento.prueba', 'cliente'
             systemProperty 'hundimiento.guion', System.getenv('PRUEBA_GUION') ?: 'todo'
+            systemProperty 'hundimiento.vez', System.getenv('PRUEBA_VEZ') ?: '1'
+            if (System.getenv('PRUEBA_SIN_ARREGLO')) systemProperty 'hundimiento.sinArreglo', 'si'
             programArguments.addAll '--width', '1280', '--height', '720'
         }
         configureEach { jvmArgument '-Xmx5G' }

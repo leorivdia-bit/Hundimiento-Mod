@@ -85,6 +85,10 @@ final class PruebaCliente {
         if (mc.level == null || mc.player == null || mc.getSingleplayerServer() == null) return;
         if (mc.screen != null) mc.setScreen(null);
         tick++;
+        if (System.getProperty("hundimiento.guion", "todo").equals("salida")) {
+            if (PruebaSalida.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (System.getProperty("hundimiento.guion", "todo").equals("vista")) {
             if (PruebaVista.tick(mc, tick)) mc.stop();
             return;
