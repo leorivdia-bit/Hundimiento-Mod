@@ -5,8 +5,8 @@ import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
- * El terreno que aparta un casco al clavarse: lo que sale del surco se amontona contra el casco en un reborde, mas alto por el lado hacia
- * el que resbalaba el barco. Es lo que se ve en el fondo junto a la proa del Titanic.
+ * El terreno que aparta un casco al clavarse: lo que sale del surco se amontona contra el casco en un reborde. Es lo que se ve en el fondo
+ * junto a la proa del Titanic.
  */
 public final class Furrow {
     private Furrow() {
@@ -29,69 +29,60 @@ public final class Furrow {
         double at(int x, int z);
     }
 
-    /** Lo que baja el talud de arena por cada bloque que se aleja: unos treinta grados, como el de verdad bajo el agua. */
-    private static final double SLOPE = 0.58;
-    private static final int REACH = 14;
+    /** Lo que baja el reborde por cada bloque que se aleja del casco, y hasta donde se mira el fondo de alrededor. */
+    private static final double SLOPE = 0.5;
+    private static final int REACH = 10;
 
     /**
-     * Amontona un volumen de tierra contra el casco. hull dice a que altura toca el casco en cada columna y (sx, sz) la velocidad con la que
-     * resbalaba. Devuelve cuantos bloques sube cada columna de alrededor. El monton baja siempre en rampa hasta encontrar el terreno: si
-     * el casco apoya mas alto, la tierra llega mas lejos en lugar de quedar cortada a pico como un muro.
+     * Reparte la arena que ha apartado un casco ya posado: un reborde pegado a el, irregular y bajo, que nunca pasa de peak bloques sobre el nivel
+     * del fondo de alrededor, asi que por muchas veces que caiga algo en el mismo sitio no se forma una montana. foot son las columnas donde el
+     * casco toca el fondo. Devuelve cuantos bloques sube cada columna.
      */
-    public static Map<Long, Integer> rim(Map<Long, Double> hull, Ground ground, int volume, double peak, double sx, double sz, long seed) {
-        Map<Long, Integer> out = new HashMap<>();
-        if (hull.isEmpty()) return out;
-        double mx = 0, mz = 0;
-        for (long k : hull.keySet()) {
-            mx += x(k);
-            mz += z(k);
+    public static Map<Long, Integer> bank(long[] foot, Ground ground, int volume, double peak, long seed) {
+        Map<Long, Double> far = new HashMap<>();
+        PriorityQueue<double[]> queue = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+        for (long k : foot) {
+            far.put(k, 0.0);
+            queue.add(new double[]{0, x(k), z(k)});
         }
-        mx /= hull.size();
-        mz /= hull.size();
-        double low = 0, high = peak;
-        for (int it = 0; it < 6; it++) {
-            double h = (low + high) / 2;
-            out = pile(hull, ground, h, mx, mz, sx, sz, seed);
-            int total = 0;
-            for (int n : out.values()) total += n;
-            if (total > volume) high = h;
-            else low = h;
-        }
-        return pile(hull, ground, low, mx, mz, sx, sz, seed);
-    }
-
-    private static Map<Long, Integer> pile(Map<Long, Double> hull, Ground ground, double rise, double mx, double mz, double sx, double sz, long seed) {
-        double slide = Math.hypot(sx, sz), pull = Math.min(0.8, slide * 0.3);
-        Map<Long, Double> top = new HashMap<>();
-        PriorityQueue<double[]> queue = new PriorityQueue<>((a, b) -> Double.compare(b[0], a[0]));
-        for (Map.Entry<Long, Double> e : hull.entrySet()) {
-            long k = e.getKey();
-            double dx = x(k) - mx, dz = z(k) - mz, r = Math.max(1, Math.hypot(dx, dz)), lift = rise * (0.6 + 0.8 * wave(x(k), z(k), seed));
-            if (slide > 0.2) lift *= 1 + pull * (dx * sx + dz * sz) / (r * slide);
-            double h = e.getValue() + lift;
-            top.put(k, h);
-            queue.add(new double[]{h, x(k), z(k), 0});
-        }
-        Map<Long, Integer> out = new HashMap<>();
         while (!queue.isEmpty()) {
             double[] c = queue.poll();
             int x = (int) c[1], z = (int) c[2];
-            if (c[0] < top.get(key(x, z)) || c[3] > REACH) continue;
+            if (c[0] > far.get(key(x, z))) continue;
             for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) continue;
-                int nx = x + dx, nz = z + dz;
-                long next = key(nx, nz);
-                if (hull.containsKey(next)) continue;
-                double step = dx != 0 && dz != 0 ? 1.414 : 1, h = c[0] - SLOPE * step * (0.75 + 0.5 * wave(nx, nz, seed + 77));
-                Double old = top.get(next);
-                if (old != null && old >= h) continue;
-                double g = ground.at(nx, nz);
-                if (Double.isNaN(g) || h < g + 0.35) continue;
-                top.put(next, h);
-                queue.add(new double[]{h, nx, nz, c[3] + step});
-                int n = (int) Math.floor(h - g + 0.5);
-                if (n > 0) out.put(next, Math.min(9, n));
+                double d = c[0] + (dx != 0 && dz != 0 ? 1.414 : 1);
+                if (dx == 0 && dz == 0 || d > REACH) continue;
+                long next = key(x + dx, z + dz);
+                Double old = far.get(next);
+                if (old != null && old <= d) continue;
+                far.put(next, d);
+                queue.add(new double[]{d, x + dx, z + dz});
             }
+        }
+        // El nivel del fondo, donde ya no llega lo que ha hecho este casco.
+        double[] around = far.entrySet().stream().filter(e -> e.getValue() > 6).mapToDouble(e -> ground.at(x(e.getKey()), z(e.getKey()))).filter(h -> !Double.isNaN(h)).sorted().toArray();
+        double bed = around.length == 0 ? Double.MAX_VALUE / 2 : around[around.length / 2];
+        Map<Long, Integer> out = new HashMap<>();
+        double low = 0, high = peak;
+        for (int it = 0; it < 7; it++) {
+            double h = it == 0 ? peak : it == 6 ? low : (low + high) / 2;
+            out = new HashMap<>();
+            int total = 0;
+            for (Map.Entry<Long, Double> e : far.entrySet()) {
+                double d = e.getValue();
+                if (d == 0) continue;
+                int x = x(e.getKey()), z = z(e.getKey());
+                double g = ground.at(x, z), rise = h * (0.55 + 0.9 * wave(x, z, seed)) - SLOPE * (d - 1);
+                if (Double.isNaN(g) || rise < 0.5) continue;
+                int n = (int) Math.floor(Math.min(rise, bed + peak - g) + 0.5);
+                if (n <= 0) continue;
+                out.put(e.getKey(), n);
+                total += n;
+            }
+            if (total <= volume) {
+                if (it == 0) return out;
+                low = h;
+            } else high = h;
         }
         return out;
     }

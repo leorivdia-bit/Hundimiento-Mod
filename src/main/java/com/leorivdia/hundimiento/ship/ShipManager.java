@@ -172,6 +172,8 @@ public final class ShipManager {
     /** Antes de guardar al salir se retiran los cuerpos deshechos, que harian fallar el guardado. */
     public static void onServerStopping(ServerStoppingEvent event) {
         for (ServerLevel level : event.getServer().getAllLevels()) {
+            // Los escombros que un pecio tenia a medio repartir se quedan en el fondo, no se pierden al salir.
+            for (Ship ship : List.copyOf(ships(level))) ship.tidy();
             ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
             if (container != null) flush(container);
         }

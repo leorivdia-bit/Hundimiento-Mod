@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento.client;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.HullLayout;
+import com.leorivdia.hundimiento.core.RoomBoxes;
 import com.leorivdia.hundimiento.net.FlotsamPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.PanelPayload;
@@ -77,9 +78,10 @@ public final class ClientShips {
                 }
             }
             MaskMesh mask = MaskMesh.build(layout);
+            RoomBoxes boxes = RoomBoxes.of(layout);
             Panel.Profile profile = layout.roomCount == 0 ? null : new Panel.Profile(layout);
             return (Runnable) () -> {
-                if (SHIPS.get(ship.id) == ship && ship.partVersion == version) ship.setLayout(version, layout, full, mask, profile);
+                if (SHIPS.get(ship.id) == ship && ship.partVersion == version) ship.setLayout(version, layout, full, mask, boxes, profile);
             };
         }).whenComplete((task, error) -> {
             if (error != null) Hundimiento.LOG.error("Forma de barco no valida", error);
@@ -173,7 +175,7 @@ public final class ClientShips {
             if (SHIPS.isEmpty() || !Minecraft.getInstance().isSameThread()) return ShipWater.OUTSIDE;
             ClientShip ship = containing(world, x, y, z);
             if (ship == null) return ShipWater.OUTSIDE;
-            return ship.sim.water[found] > 0.01 ? ship.sim.level[found] : ShipWater.DRY;
+            return ship.sim.water[found] > 0.01 ? ship.sim.surfaceOver(found, TMP.x - ship.layout.ox, TMP.y - ship.layout.oy, TMP.z - ship.layout.oz) : ShipWater.DRY;
         }
 
         @Override

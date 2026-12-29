@@ -63,11 +63,12 @@ final class Parting {
             way = gap;
             way.y = 0;
             double far = way.length();
-            if (far < 1 || self.isResting()) return false;
+            if (far < 1 || self.landings() > 0) return false;
             way.div(far);
             if (far > girth(self, way) + girth(other, way) + CLEAR) return false;
-            pull = 0.6 * mass;
-            fastest = 1.6;
+            // Planea la que baja; la que sigue a flote apenas se mueve del sitio.
+            pull = (self.sunk() ? 0.6 : 0.12) * mass;
+            fastest = self.sunk() ? 1.6 : 0.4;
         } else {
             way = pose.orientation().transform(self.sim().alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
             double side = way.dot(gap);

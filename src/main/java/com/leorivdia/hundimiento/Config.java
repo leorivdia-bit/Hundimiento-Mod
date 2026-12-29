@@ -5,7 +5,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
-    public static final ModConfigSpec.DoubleValue VIDA, VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION;
+    public static final ModConfigSpec.DoubleValue VIDA, VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION, HELICES;
     public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, LASTRE,
             NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS, POLVORA, RESTOS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
@@ -34,6 +34,9 @@ public final class Config {
         NAVEGACION = b.comment("Un barco alargado corta el agua de proa y se agarra a ella de costado: conserva la inercia, no derrapa al girar",
                         "y se tumba un poco hacia fuera de la curva. Nunca va mas despacio que con el freno normal de Sable.")
                 .define("navegacionRealista", true);
+        HELICES = b.comment("Cuanto mas empuja una helice de Create Aeronautics dentro del agua que en el aire. Una helice de barco que se queda fuera del agua,",
+                        "por ejemplo al levantarse la popa, casi no empuja. Los timones sumergidos tambien hacen mas fuerza. 0 = todo como sin este mod.")
+                .defineInRange("empujeDeHelicesBajoElAgua", 1.5, 0.0, 10.0);
         PUERTAS_BLOQUEADAS = b.comment("Con agua detras, la presion no deja abrir puertas ni trampillas a mano.")
                 .define("puertasBloqueadasPorElAgua", true);
         PUERTAS_CEDEN = b.comment("Las puertas, trampillas y ventanas cerradas aguantan un tiempo con agua a un lado: primero filtran, luego crujen",

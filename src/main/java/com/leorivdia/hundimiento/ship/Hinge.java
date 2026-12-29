@@ -52,8 +52,8 @@ final class Hinge {
         // Cuenta el barco con parte del agua que lleva dentro: un casco enorme y ligero tambien tiene mucha chapa en el fondo.
         double a = heft(one, gravity), b = heft(two, gravity);
         life = Math.max(14, Math.min(45, 10 + plan.length / 10));
-        // Lo que aguanta doblada la chapa que queda: una quinceava parte de lo que dobla a un barco entero sobre una ola.
-        moment = 0.006 * (a + b) * plan.length;
+        // Lo que aguanta doblada la chapa que queda: el doble fondo solo resiste una parte minima de lo que resiste el casco entero.
+        moment = 0.0022 * (a + b) * plan.length;
         strength = Math.min(a, b);
     }
 
@@ -128,7 +128,7 @@ final class Hinge {
 
     /** La chapa doblada no gira libre: cede poco a poco, y cada vez resiste menos. */
     private void stiffen() {
-        joint.setMotor(ConstraintJointAxis.ANGULAR_X, 0, 0, 30, true, moment * Math.max(0.15, 1 - 0.7 * torn));
+        joint.setMotor(ConstraintJointAxis.ANGULAR_X, 0, 0, 30, true, moment * Math.max(0.05, 1 - 1.1 * torn));
     }
 
     /** Lo que se ha doblado, en radianes: positivo si el centro queda arriba y se abre la cubierta; negativo si se hunde y suben los extremos. */
@@ -148,7 +148,9 @@ final class Hinge {
         turnOver(bend);
         // La mitad que se hunde cuelga de la que flota.
         double pull = 0.5 * Math.abs(hanging(one, gravity) - hanging(two, gravity)) / strength;
-        torn += 0.05 * (1 / life + 0.25 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
+        // Recta apenas sufre; lo que la va rompiendo es doblarse y que una mitad cuelgue de la otra.
+        double worked = 0.35 + 0.65 * Math.min(1, angle / YIELDS);
+        torn += 0.05 * (worked / life + 0.25 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
         if (torn >= 1 || angle >= WIDEST || one.landings() + two.landings() > 0 || one.isLocked()) {
             Hundimiento.LOG.info("Las mitades de {} se desgarran dobladas {} grados, con {}", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)), bend < 0 ? "los extremos arriba" : "el centro arriba");
             rip(2.2f);

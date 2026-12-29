@@ -203,6 +203,11 @@ public final class Splitting {
             else host.hinge(other, joint);
             host.rend();
             other.rend();
+            // Lo que se desprende de una mitad ya no suelta nada mas.
+            if (hinge.length() > 0) {
+                host.shedLater();
+                other.shedLater();
+            }
         }
         return true;
     }

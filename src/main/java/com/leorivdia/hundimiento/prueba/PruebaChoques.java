@@ -50,7 +50,13 @@ final class PruebaChoques {
     private static int doorTicks, doorGone, whole, sand;
     private static long slowest;
     private static int hinged;
-    private static double bent;
+    private static double bent, dragged;
+    private static int patience = 4000;
+
+    /** Grados que se levanta a lo largo. */
+    private static double steep(Ship s) {
+        return Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, s.body.logicalPose().orientation().transform(new Vector3d(0, 0, 1)).y))));
+    }
 
     private PruebaChoques() {
     }
@@ -78,6 +84,11 @@ final class PruebaChoques {
 
     /** Devuelve true al terminar. */
     static boolean run(MinecraftServer server, ServerLevel level) {
+        // El juego va aqui muy acelerado: antes de empezar cada escena se espera a que los barcos esten estudiados.
+        if (tick == 59 && patience > 0 && ShipManager.ships(level).stream().anyMatch(s -> s.sim() == null && !s.body.isRemoved() && count(s.body) > 100)) {
+            patience--;
+            return false;
+        }
         tick++;
         if (phase >= 1 && phase < 4 && doorway != null) {
             doorTicks++;
@@ -268,6 +279,7 @@ final class PruebaChoques {
                 }
                 if (broke && hinged < 0) {
                     Ship half = ShipManager.get(level, ShipManager.SPLITS.keySet().iterator().next());
+                    if (half != null && half.sim() != null) dragged = Math.max(dragged, Math.max(Math.abs(steep(s)), Math.abs(steep(half))));
                     if (half != null && half.sim() != null) bent = Math.max(bent, Math.toDegrees(Math.acos(Math.min(1, Math.abs(s.body.logicalPose().orientation().dot(half.body.logicalPose().orientation())))) * 2));
                     if (!s.isHinged()) {
                         hinged = tick - (int) deepest;
@@ -275,10 +287,19 @@ final class PruebaChoques {
                     }
                 }
                 if (broke && (tick - deepest) % 200 == 0) for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) log((tick - (int) deepest) / 20 + " s: " + count(w.body) + " bloques, " + w.wreckState());
-                if (broke && tick == deepest + 4200 || tick == 7600) {
+                // Se espera a que los pecios acaben de repartir lo que han apartado: la cuenta tiene que salir exacta, sin nada pendiente.
+                if (broke && tick >= deepest + 4200 && (waiting(level, Blocks.ACACIA_PLANKS) == 0 || tick >= deepest + 6000) || tick == 8900) {
+                    log("se cuenta a los " + (tick - (int) deepest) / 20 + " s");
+                    check(waiting(level, Blocks.ACACIA_PLANKS) == 0, "no queda ningun bloque sin colocar: " + waiting(level, Blocks.ACACIA_PLANKS));
                     check(broke, "el barco se parte en dos");
-                    for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) check(w.sunk() && w.landings() > 0, "cada mitad acaba en el fondo: " + w.wreckState());
-                    check(hinged > 0 && hinged < 900 && bent > 4, "se dobla antes de separarse: " + num(hinged / 20.0) + " s y " + num(bent) + " grados");
+                    for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) {
+                        check(w.sunk() && w.landings() > 0, "cada mitad acaba en el fondo: " + w.wreckState());
+                        double[] drift = w.drift();
+                        check(w.swayed() < 60, "se posa sin balancearse: " + num(w.swayed()) + " grados de vaiven");
+                        check(drift[0] < 6 && drift[1] < 0.7, "y una vez acostada no se mueve: " + num(drift[0]) + " grados y " + num(drift[1]) + " bloques");
+                    }
+                    // O se cierran como una navaja, o la mitad inundada cuelga de la otra y la arrastra hasta levantarla.
+                    check(hinged > 0 && hinged < 900 && (bent > 4 || dragged > 25), "se dobla o se arrastran antes de separarse: " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados y levantadas hasta " + num(dragged));
                     int now = tally(level, Blocks.ACACIA_PLANKS);
                     check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now + where);
                     for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));
@@ -445,7 +466,7 @@ final class PruebaChoques {
 
     /** Todos los bloques de un tipo, esten donde esten: en barcos, en el mundo, volando o en el suelo como objeto. */
     private static int tally(ServerLevel level, Block block) {
-        int n = 0, aboard, flying, items;
+        int n = 0, aboard, flying, items, waiting = waiting(level, block);
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         for (ServerSubLevel body : container.getAllSubLevels()) if (!body.isRemoved()) n += count(body, block);
         aboard = n;
@@ -463,7 +484,14 @@ final class PruebaChoques {
                 for (int i = 0; i < 4096; i++) if (section.getBlockState(i & 15, i >> 8, i >> 4 & 15).is(block)) n++;
             }
         }
-        where = " (a bordo " + aboard + ", volando " + flying + ", objetos " + items + ", en el mundo " + (n - aboard - flying - items) + ")";
+        where = " (a bordo " + aboard + ", volando " + flying + ", objetos " + items + ", en el mundo " + (n - aboard - flying - items) + ", por colocar " + waiting + ")";
+        return n + waiting;
+    }
+
+    /** Bloques que algun pecio ha apartado y que todavia no ha vuelto a colocar. */
+    private static int waiting(ServerLevel level, Block block) {
+        int n = 0;
+        for (Ship s : ShipManager.ships(level)) n += s.unplaced(block);
         return n;
     }
 }

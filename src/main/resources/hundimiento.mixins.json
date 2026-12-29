@@ -26,9 +26,12 @@
     "create.CreativeMotorBlockEntityMixin",
     "create.OpenEndedPipeMixin",
     "prueba.ServerChunkCacheMixin",
-    "simulated.PortableEngineBlockEntityMixin"
+    "simulated.PortableEngineBlockEntityMixin",
+    "aeronautics.BasePropellerBlockEntityMixin",
+    "aeronautics.PropellerBearingBlockEntityMixin"
   ],
   "client": [
+    "aeronautics.PropellerActorBehaviourMixin",
     "BlockLightEngineMixin",
     "CameraMixin",
     "LevelRendererMixin",

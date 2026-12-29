@@ -140,7 +140,7 @@ public final class Power {
                 continue;
             }
             Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(b.corner().getX() + b.width() / 2.0, b.corner().getY() + b.height() / 2.0, b.corner().getZ() + b.width() / 2.0));
-            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 12, b.width() * 0.6, b.height() * 0.4, b.width() * 0.6, 0.12);
+            ShipWater.puff(level, p.x, p.y, p.z, 12, b.width() * 0.6, b.height() * 0.4, b.width() * 0.6, 0.12);
             level.playSound(null, p.x, p.y, p.z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1.4f, 0.5f);
             if (level.getGameTime() < e.getValue()) continue;
             it.remove();
@@ -151,7 +151,7 @@ public final class Power {
     /** El deposito se abre y sus planchas salen despedidas; lo de alrededor se agrieta o cae. */
     private static void burst(ServerLevel level, Ship ship, Machines.Boiler b, Vector3d p) {
         Hundimiento.LOG.info("Una caldera de {} bloques revienta a bordo de {}", b.volume(), ship.body.getUniqueId());
-        level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 160, 2, 2, 2, 0.5);
+        ShipWater.puff(level, p.x, p.y, p.z, 160, 2, 2, 2, 0.5);
         List<BlockPos> emptied = new ArrayList<>();
         for (BlockPos at : BlockPos.betweenClosed(b.corner(), b.corner().offset(b.width() - 1, b.height() - 1, b.width() - 1))) {
             // En una caldera enorme revienta una parte y el resto se queda en su sitio, rajado.
@@ -183,7 +183,7 @@ public final class Power {
         if (!off) return;
         Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5));
         level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8f, 0.6f + 0.2f * level.random.nextFloat());
-        level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y, p.z, 6, 0.3, 0.3, 0.3, 0.02);
-        level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 14, 0.4, 0.4, 0.4, 0.05);
+        if (!ShipWater.isUnder(level, p.x, p.y, p.z)) level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y, p.z, 6, 0.3, 0.3, 0.3, 0.02);
+        ShipWater.puff(level, p.x, p.y, p.z, 14, 0.4, 0.4, 0.4, 0.05);
     }
 }

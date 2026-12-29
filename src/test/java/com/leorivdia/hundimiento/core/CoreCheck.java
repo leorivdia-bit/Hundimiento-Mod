@@ -173,6 +173,29 @@ public final class CoreCheck {
         s.setPose(Math.sin(ang), Math.cos(ang), 0, 0);
         s.computeForces(1);
         check(s.momentX / s.lift < 6.9, "el centro del agua se va a la banda baja: x=" + s.momentX / s.lift + " (centro 7.0)");
+
+        // Vaiven: al escorar de golpe el agua tarda en llegar a la banda baja, se pasa de largo y al final se queda en su sitio.
+        double calm = s.momentX / s.lift;
+        s.setPose(0, 1, 0, 0);
+        s.solveLevels();
+        s.slosh(0.05, 0, 0, 0);
+        s.setPose(Math.sin(ang), Math.cos(ang), 0, 0);
+        double early = 0, lowest = 99, crossed = 0;
+        for (int t = 0; t < 2400; t++) {
+            s.slosh(0.05, 0, 0, 0);
+            s.computeForces(1);
+            double x = s.momentX / s.lift;
+            if (t == 2) early = x;
+            if (x < calm && crossed == 0) crossed = t / 20.0;
+            lowest = Math.min(lowest, x);
+        }
+        check(early > 7 - 0.2 * (7 - calm) && 7 - lowest > 1.3 * (7 - calm) && Math.abs(s.momentX / s.lift - calm) < 0.02 && crossed > 0.4 && crossed < 4,
+                "el agua suelta llega tarde y se pasa de largo: centro " + early + " al escorar, " + lowest + " en el vaiven a partir de " + crossed + " s, y al final " + s.momentX / s.lift + " (en calma " + calm + ")");
+        s.setPose(0, 1, 0, 0);
+        for (int t = 0; t < 600; t++) s.slosh(0.05, 0, 0, 0);
+        for (int t = 0; t < 1200; t++) s.slosh(0.05, 2, 0, 0);
+        s.computeForces(1);
+        check(s.momentX / s.lift < 6.6, "al acelerar hacia una banda el agua se va a la otra: x=" + s.momentX / s.lift);
         double before = s.water[1];
         for (int i = 0; i < 200; i++) s.step(0.05);
         check(s.water[1] == before, "sin huecos no cambia el agua");

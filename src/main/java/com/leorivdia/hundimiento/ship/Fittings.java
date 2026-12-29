@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.FloodSim;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import com.leorivdia.hundimiento.wreck.Toughness;
@@ -189,7 +190,7 @@ final class Fittings {
             }
             level.playSound(null, x, y, z, glass ? SoundEvents.GLASS_HIT : Toughness.isMetal(state) ? SoundEvents.IRON_DOOR_CLOSE : SoundEvents.WOODEN_DOOR_CLOSE,
                     SoundSource.BLOCKS, 0.5f + 0.2f * stage, 0.55f);
-            level.sendParticles(ParticleTypes.SPLASH, x + flow.getStepX() * 0.5, y, z + flow.getStepZ() * 0.5, 6 * stage, 0.3, 0.6, 0.3, 0.1);
+            level.sendParticles(ShipWater.isUnder(level, x + flow.getStepX() * 0.5, y, z + flow.getStepZ() * 0.5) ? ParticleTypes.BUBBLE : ParticleTypes.SPLASH, x + flow.getStepX() * 0.5, y, z + flow.getStepZ() * 0.5, 6 * stage, 0.3, 0.6, 0.3, 0.1);
         }
     }
 
@@ -255,9 +256,10 @@ final class Fittings {
         }
         level.playSound(null, x, y, z, glass ? SoundEvents.GLASS_BREAK : metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 0.9f, 0.75f);
         level.playSound(null, x, y, z, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, (float) Math.min(1.2, 0.4 + push * 0.15), 0.7f);
-        for (int k = 0; k < 24; k++) {
+        boolean under = ShipWater.isUnder(level, x + out.x * 0.6, y, z + out.z * 0.6);
+        for (int k = 0; k < (under ? 10 : 24); k++) {
             double s = speed * (0.02 + 0.03 * level.random.nextDouble());
-            level.sendParticles(k % 4 == 0 ? ParticleTypes.CLOUD : ParticleTypes.SPLASH, x + out.x * 0.6, y + (level.random.nextDouble() - 0.5) * 1.4, z + out.z * 0.6, 0,
+            level.sendParticles(under ? ParticleTypes.BUBBLE : k % 4 == 0 ? ParticleTypes.CLOUD : ParticleTypes.SPLASH, x + out.x * 0.6, y + (level.random.nextDouble() - 0.5) * 1.4, z + out.z * 0.6, 0,
                     out.x + (level.random.nextDouble() - 0.5) * 0.7, out.y + 0.2, out.z + (level.random.nextDouble() - 0.5) * 0.7, s);
         }
     }

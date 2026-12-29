@@ -50,7 +50,10 @@ final class Wake {
         bow.removeIf(m -> clock - m.time > LIFE);
         stern.removeIf(m -> clock - m.time > LIFE);
         Pose3dc pose = body.logicalPose();
-        double x = pose.position().x(), z = pose.position().z(), vx = (x - lastX) * 20, vz = (z - lastZ) * 20;
+        // Se sigue un punto fijo del casco: el centro de masas salta de sitio cada vez que se le pone o se le quita un bloque.
+        BlockPos keel = body.getPlot().getCenterBlock();
+        Vector3d now = pose.transformPosition(new Vector3d(keel.getX() + 0.5, keel.getY() + 0.5, keel.getZ() + 0.5));
+        double x = now.x, z = now.z, vx = (x - lastX) * 20, vz = (z - lastZ) * 20;
         lastX = x;
         lastZ = z;
         if (!known || vx * vx + vz * vz > 3600) {

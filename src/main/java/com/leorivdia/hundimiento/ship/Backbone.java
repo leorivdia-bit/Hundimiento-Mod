@@ -55,8 +55,8 @@ public final class Backbone {
         FloodSim sim = ship.sim();
         Girder girder = ship.girder();
         if (cut || sim == null || girder == null || sim.stations == null || !Config.SE_PARTE.get()) return;
-        // Bajo el agua el peso y el empuje se reparten y el casco deja de doblarse; y una mitad ya rota no vuelve a partirse sola.
-        if (up == null && side == null && (ship.sunk() || ship.isPiece())) {
+        // Bajo el agua el peso y el empuje se reparten y el casco deja de doblarse; y medio barco solo vuelve a partirse si es muy largo.
+        if (up == null && side == null && (ship.sunk() || ship.isPiece() && !ship.mayBreakAgain())) {
             strain = ratio = 0;
             return;
         }
@@ -84,6 +84,48 @@ public final class Backbone {
         if (strain > 1.5 || hit && ratio > 2.5) start(b.slice(), sim.alongX, b.fromTop());
     }
 
+    /**
+     * El golpe contra el fondo: si cae de punta, el resto del barco sigue empujando detras y le parte el lomo. slices es como se reparte la reaccion
+     * del terreno por las rebanadas y force su valor, en kN.
+     */
+    void strike(double[] slices, double force) {
+        FloodSim sim = ship.sim();
+        Girder girder = ship.girder();
+        if (cut || slices == null || sim == null || girder == null || sim.stations == null || !Config.SE_PARTE.get() || slices.length != (sim.alongX ? sim.layout.nx : sim.layout.nz)) return;
+        double[] up = new double[slices.length];
+        for (int i = 0; i < up.length; i++) up[i] = slices[i] * force;
+        load.stations = sim.stations;
+        load.up = up;
+        load.side = null;
+        load.gravity = DimensionPhysicsData.getGravity(ship.level()).length();
+        double along = ship.upAlong(sim.alongX);
+        load.upright = Math.sqrt(Math.max(0, 1 - along * along));
+        load.waves = 0;
+        Girder.Bending b = girder.bend(sim.alongX, load);
+        load.up = null;
+        double blow = b.ratio() / Config.RESISTENCIA.get();
+        Hundimiento.LOG.info("El golpe contra el fondo dobla el casco {} al {}% de lo que aguanta", ship.body.getUniqueId(), Math.round(100 * blow));
+        if (blow > 1) start(b.slice(), sim.alongX, b.fromTop());
+    }
+
+    /**
+     * El extremo por el que se ha roto un barco queda en voladizo, con las cubiertas colgando: al rato se desprende otro trozo de casco entero, como
+     * la seccion central del Titanic, que bajo suelta entre las dos mitades.
+     */
+    void shed(boolean alongX, int broken) {
+        FloodSim sim = ship.sim();
+        if (cut || ship.isSplitting() || sim == null || sim.alongX != alongX || !Config.SE_PARTE.get()) return;
+        SolidBricks s = sim.layout.solids;
+        int first = alongX ? s.minX : s.minZ, last = alongX ? s.maxX : s.maxZ, length = last - first + 1, at = broken - (alongX ? sim.layout.ox : sim.layout.oz);
+        int wide = (int) Math.max(4, Math.min(14, length * (0.10 + 0.06 * ship.level().random.nextDouble()))), slice = at < (first + last) / 2 ? Math.max(first, at) + wide : Math.min(last, at) - wide;
+        if (slice <= first + 3 || slice >= last - 3) return;
+        start(slice, alongX, ship.level().random.nextBoolean());
+        shedding = true;
+        pace *= 1.6;
+    }
+
+    private boolean shedding;
+
     /** El casco se queja mucho antes de romperse. */
     private void groan() {
         ServerLevel level = ship.level();
@@ -96,12 +138,23 @@ public final class Backbone {
 
     // ---------------------------------------------------------------- rotura
 
-    /** Parte el barco por el centro sin esperar a que ceda. */
+    /** Parte el barco sin esperar a que ceda, por donde mas esta sufriendo de la parte central. */
     public void force() {
-        if (cut || ship.isSplitting()) return;
-        SolidBricks s = ship.sim().layout.solids;
-        boolean x = ship.sim().alongX;
-        start(x ? (s.minX + s.maxX) / 2 : (s.minZ + s.maxZ) / 2, x, true);
+        FloodSim sim = ship.sim();
+        if (cut || ship.isSplitting() || sim == null) return;
+        SolidBricks s = sim.layout.solids;
+        boolean x = sim.alongX;
+        int first = x ? s.minX : s.minZ, last = x ? s.maxX : s.maxZ, slice = (first + last) / 2;
+        if (ship.girder() != null && sim.stations != null) {
+            load.stations = sim.stations;
+            load.up = load.side = null;
+            load.upright = 1;
+            load.waves = Girder.waveMoment(last - first + 1, 1 + (x ? s.maxZ - s.minZ : s.maxX - s.minX), 0.3);
+            Girder.Bending b = ship.girder().bend(x, load);
+            if (b.ratio() > 0) slice = b.slice();
+        }
+        int edge = (int) (0.36 * (last - first));
+        start(Math.max(first + edge, Math.min(last - edge, slice)), x, true);
     }
 
     void start(int slice, boolean alongX, boolean fromTop) {
@@ -116,7 +169,10 @@ public final class Backbone {
         ship.hurt();
         front = 0;
         pieces = 0;
-        crack = new Crack(alongX, this.slice, ship.level().random.nextLong(), l.oy, l.ny, alongX ? l.oz : l.ox, alongX ? l.nz : l.nx);
+        shedding = false;
+        // En un barco pequeno los dientes de la rotura tambien son pequenos.
+        double rough = Math.max(0.4, Math.min(1, Math.min(high - low + 1, alongX ? s.maxZ - s.minZ + 1 : s.maxX - s.minX + 1) / 15.0));
+        crack = new Crack(alongX, this.slice, ship.level().random.nextLong(), l.oy, l.ny, alongX ? l.oz : l.ox, alongX ? l.nz : l.nx, rough);
         double length = alongX ? s.maxX - s.minX : s.maxZ - s.minZ;
         pace = (high - low + 1) / (20 * Math.max(1, Math.min(4, length / 60)));
         Hundimiento.LOG.info("El casco {} se parte por la rebanada {} (esfuerzo {})", ship.body.getUniqueId(), this.slice, ratio);
@@ -130,7 +186,7 @@ public final class Backbone {
         final int slice, y0, c0, ny, nc;
         final byte[] jag;
 
-        Crack(boolean alongX, int slice, long seed, int y0, int ny, int c0, int nc) {
+        Crack(boolean alongX, int slice, long seed, int y0, int ny, int c0, int nc, double rough) {
             this.alongX = alongX;
             this.slice = slice;
             this.y0 = y0;
@@ -140,7 +196,7 @@ public final class Backbone {
             jag = new byte[ny * nc];
             for (int i = 0; i < ny; i++) for (int k = 0; k < nc; k++) {
                 int y = y0 + i, across = c0 + k;
-                jag[i * nc + k] = (byte) Math.round(Math.sin(y * 0.9 + (seed & 63)) * 1.3 + Math.sin(across * 0.7 + (seed >> 6 & 63)) * 1.5 + Math.sin((y + across) * 0.37 + (seed >> 12 & 63)) * 1.6);
+                jag[i * nc + k] = (byte) Math.round(rough * (Math.sin(y * 0.9 + (seed & 63)) * 1.3 + Math.sin(across * 0.7 + (seed >> 6 & 63)) * 1.5 + Math.sin((y + across) * 0.37 + (seed >> 12 & 63)) * 1.6));
             }
         }
 
@@ -254,7 +310,7 @@ public final class Backbone {
         ship.brokeAt(cut.alongX, cut.slice);
         // La bisagra queda en lo ultimo que aguanta: el fondo si la grieta bajo desde cubierta, y al reves.
         Hinge.Plan hinge = new Hinge.Plan(cut.alongX, fromTop, cut.slice + 0.5, low + 0.5, deck(cut) + 0.5,
-                (cut.alongX ? l.oz + (s.minZ + s.maxZ + 1) / 2.0 : l.ox + (s.minX + s.maxX + 1) / 2.0), cut.alongX ? s.maxX - s.minX + 1 : s.maxZ - s.minZ + 1, moveFar);
+                (cut.alongX ? l.oz + (s.minZ + s.maxZ + 1) / 2.0 : l.ox + (s.minX + s.maxX + 1) / 2.0), shedding ? 0 : cut.alongX ? s.maxX - s.minX + 1 : s.maxZ - s.minZ + 1, moveFar);
         ship.separate(moved, new Ship.Side() {
             @Override
             public boolean moves(int x, int y, int z) {

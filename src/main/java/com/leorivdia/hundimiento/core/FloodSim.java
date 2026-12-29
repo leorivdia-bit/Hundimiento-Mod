@@ -6,6 +6,9 @@ package com.leorivdia.hundimiento.core;
  * Sigue el metodo habitual en ingenieria naval: cada sala tiene una superficie de agua horizontal, el caudal por cada
  * hueco sale de la ecuacion de Bernoulli con un coeficiente de descarga, y el aire atrapado se comprime segun la ley de
  * Boyle. Las presiones se miden en metros de columna de agua. No depende de Minecraft.
+ * <p>
+ * El agua suelta tiene inercia: cuando el barco se mueve, la superficie de cada sala se queda atras, llega tarde a la banda baja y se pasa de
+ * largo, con el periodo de vaiven que le corresponde por el ancho de la sala y el agua que lleva.
  */
 public final class FloodSim {
     /** Presion atmosferica en metros de agua. */
@@ -30,6 +33,13 @@ public final class FloodSim {
     public final boolean[] vented;
     private final double[] surface, bottom, top, head, stiff, escape, escapeArea, groupVolume, groupAir, groupReserve;
     private final int[] group, escapeTo;
+    /** Vertical de la superficie de cada sala en ejes del barco y como cambia; solo cuenta en las salas con el agua suelta (loose). */
+    private final double[] nx, ny, nz, vx, vy, vz;
+    private final boolean[] loose;
+    /** Centro de cada sala y lo que mide a lo largo de cada eje. */
+    private final double[] midX, midY, midZ, spanX, spanY, spanZ;
+    /** La vertical con la que se mide ahora el agua de una sala, y la altura del origen en ella. */
+    private double sx = 0, sy = 1, sz = 0, sh = 0;
     /** Lamina de agua que no llega a tapar un hueco horizontal grande: por el cae el agua a golpes y a la vez sube el aire. */
     private final double[] spill;
 
@@ -107,6 +117,40 @@ public final class FloodSim {
         java.util.Arrays.fill(openingSea, DRY);
         java.util.Arrays.fill(brickSea, DRY);
         for (int r = 1; r < n; r++) air[r] = ATM * capacity(r);
+        nx = new double[n];
+        ny = new double[n];
+        nz = new double[n];
+        vx = new double[n];
+        vy = new double[n];
+        vz = new double[n];
+        loose = new boolean[n];
+        midX = new double[n];
+        midY = new double[n];
+        midZ = new double[n];
+        spanX = new double[n];
+        spanY = new double[n];
+        spanZ = new double[n];
+        for (int r = 1; r < n; r++) {
+            double[] low = {1e9, 1e9, 1e9}, high = {-1e9, -1e9, -1e9};
+            for (int b = layout.brickStart[r]; b < layout.brickStart[r + 1]; b++) {
+                double part = layout.bn[b] / capacity(r);
+                midX[r] += part * layout.bx[b];
+                midY[r] += part * layout.by[b];
+                midZ[r] += part * layout.bz[b];
+                span(low, high, 0, layout.bx[b], layout.cxx[b]);
+                span(low, high, 1, layout.by[b], layout.cyy[b]);
+                span(low, high, 2, layout.bz[b], layout.czz[b]);
+            }
+            spanX[r] = Math.max(1, high[0] - low[0]);
+            spanY[r] = Math.max(1, high[1] - low[1]);
+            spanZ[r] = Math.max(1, high[2] - low[2]);
+        }
+    }
+
+    private static void span(double[] low, double[] high, int axis, double center, double spread) {
+        double half = Math.sqrt(3 * spread);
+        low[axis] = Math.min(low[axis], center - half);
+        high[axis] = Math.max(high[axis], center + half);
     }
 
     public double capacity(int room) {
@@ -183,18 +227,124 @@ public final class FloodSim {
 
     /** Media altura del grupo de celdas en la direccion vertical. */
     private double brickHalf(int b) {
+        return half(b, ux, uy, uz);
+    }
+
+    private double half(int b, double ax, double ay, double az) {
         HullLayout l = layout;
-        double var = ux * ux * l.cxx[b] + uy * uy * l.cyy[b] + uz * uz * l.czz[b]
-                + 2 * (ux * uy * l.cxy[b] + ux * uz * l.cxz[b] + uy * uz * l.cyz[b]);
+        double var = ax * ax * l.cxx[b] + ay * ay * l.cyy[b] + az * az * l.czz[b]
+                + 2 * (ax * ay * l.cxy[b] + ax * az * l.cxz[b] + ay * az * l.cyz[b]);
         return Math.sqrt(3 * Math.max(var, 0.02));
+    }
+
+    // ---------------------------------------------------------------- vaiven
+
+    /** Lo mas que se puede desviar la superficie de lo que pediria en calma: a partir de ahi rompe como una ola. */
+    private static final double STEEPEST = 0.42;
+
+    /**
+     * Avanza el vaiven del agua suelta. (ax, ay, az) es la aceleracion del barco en sus propios ejes, en m/s2: al frenar, al girar o al chocar el agua se
+     * va hacia un lado. Si no se llama nunca, la superficie de todas las salas esta siempre horizontal.
+     */
+    public void slosh(double dt, double ax, double ay, double az) {
+        double ex = G * ux + ax, ey = G * uy + ay, ez = G * uz + az, size = Math.sqrt(ex * ex + ey * ey + ez * ez);
+        if (size < 1) return;
+        ex /= size;
+        ey /= size;
+        ez /= size;
+        for (int r = 1; r < n; r++) {
+            double cap = capacity(r);
+            if (cap < 12 || water[r] < 0.05 || water[r] > 0.985 * cap) {
+                loose[r] = false;
+                continue;
+            }
+            if (!loose[r]) {
+                loose[r] = true;
+                nx[r] = ux;
+                ny[r] = uy;
+                nz[r] = uz;
+                vx[r] = vy[r] = vz[r] = 0;
+            }
+            double deep = water[r] / Math.max(1, surface[r]), dx = nx[r] - ex, dy = ny[r] - ey, dz = nz[r] - ez, off = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            // Se frena mas cuanto mas se levanta: el agua rompe contra las paredes.
+            double drag = 0.14 + 1.4 * off;
+            vx[r] += push(spanX[r], deep, dx, vx[r], drag) * dt;
+            vy[r] += push(spanY[r], deep, dy, vy[r], drag) * dt;
+            vz[r] += push(spanZ[r], deep, dz, vz[r], drag) * dt;
+            dx += vx[r] * dt;
+            dy += vy[r] * dt;
+            dz += vz[r] * dt;
+            off = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (off > STEEPEST) {
+                double k = STEEPEST / off;
+                dx *= k;
+                dy *= k;
+                dz *= k;
+                vx[r] *= 0.6;
+                vy[r] *= 0.6;
+                vz[r] *= 0.6;
+            }
+            double x = ex + dx, y = ey + dy, z = ez + dz, len = Math.sqrt(x * x + y * y + z * z);
+            nx[r] = x / len;
+            ny[r] = y / len;
+            nz[r] = z / len;
+        }
+    }
+
+    /** Periodo de una ola que va y viene entre dos paredes: mas lento cuanto mas ancha es la sala y menos agua hay. */
+    private static double push(double span, double deep, double away, double speed, double drag) {
+        double k = Math.PI / span, w2 = G * k * Math.tanh(k * deep);
+        return -w2 * away - drag * Math.sqrt(w2) * speed;
+    }
+
+    /** Lo deprisa que se mueve la superficie de una sala junto a las paredes, en m/s. */
+    public double churn(int r) {
+        return loose[r] ? Math.sqrt(vx[r] * vx[r] + vy[r] * vy[r] + vz[r] * vz[r]) * 0.5 * Math.max(spanX[r], spanZ[r]) : 0;
+    }
+
+    /** Prepara la vertical con la que se mide el agua de una sala. */
+    private void lean(int r) {
+        if (!loose[r]) {
+            sx = ux;
+            sy = uy;
+            sz = uz;
+            sh = h0;
+            return;
+        }
+        sx = nx[r];
+        sy = ny[r];
+        sz = nz[r];
+        sh = h0 + (ux - sx) * midX[r] + (uy - sy) * midY[r] + (uz - sz) * midZ[r];
+    }
+
+    /** Altura del agua de una sala sobre un punto de la rejilla. */
+    public double surfaceOver(int r, double x, double y, double z) {
+        if (!loose[r]) return level[r];
+        lean(r);
+        double straight = Math.max(0.3, sx * ux + sy * uy + sz * uz);
+        return heightOf(x, y, z) + (level[r] - (sh + sx * x + sy * y + sz * z)) / straight;
+    }
+
+    private double levelAt(int r, int o) {
+        return loose[r] ? surfaceOver(r, layout.px[o], layout.py[o], layout.pz[o]) : level[r];
+    }
+
+    /** El plano de la superficie de una sala en ejes de la rejilla: normal y distancia. */
+    public void plane(int r, double[] out) {
+        lean(r);
+        out[0] = sx;
+        out[1] = sy;
+        out[2] = sz;
+        out[3] = level[r] - sh;
     }
 
     /** Calcula la altura de la superficie del agua de una sala a partir de su volumen. */
     private void solveLevel(int r) {
         int from = layout.brickStart[r], to = layout.brickStart[r + 1];
         double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+        lean(r);
         for (int b = from; b < to; b++) {
-            double c = brickHeight(b), w = brickHalf(b);
+            double c = sh + sx * layout.bx[b] + sy * layout.by[b] + sz * layout.bz[b], w = half(b, sx, sy, sz);
             lo = Math.min(lo, c - w);
             hi = Math.max(hi, c + w);
         }
@@ -215,7 +365,7 @@ public final class FloodSim {
             double sum = 0;
             area = 0;
             for (int k = from; k < to; k++) {
-                double w = brickHalf(k), f = (h - brickHeight(k) + w) / (2 * w);
+                double w = half(k, sx, sy, sz), f = (h - (sh + sx * layout.bx[k] + sy * layout.by[k] + sz * layout.bz[k]) + w) / (2 * w);
                 if (f <= 0) continue;
                 if (f >= 1) sum += layout.bn[k];
                 else {
@@ -327,8 +477,8 @@ public final class FloodSim {
             int a = l.oa[o], b = l.ob[o];
             double upper = openingHeight(o) + 0.75 * openingHalf(o);
             if (Math.abs(l.axis[o] == 0 ? ux : l.axis[o] == 1 ? uy : uz) > 0.6) upper += spill[o];
-            double ha = a == 0 ? openingSea[o] : wet(a) ? level[a] : DRY;
-            double hb = wet(b) ? level[b] : DRY;
+            double ha = a == 0 ? openingSea[o] : wet(a) ? levelAt(a, o) : DRY;
+            double hb = wet(b) ? levelAt(b, o) : DRY;
             if (upper > ha && upper > hb && airVolume(b) > 1e-3 && (a == 0 || airVolume(a) > 1e-3)) {
                 int ra = root(a), rb = root(b);
                 // La raiz del exterior es siempre 0.
@@ -373,10 +523,10 @@ public final class FloodSim {
         double net = 0, maxDrive = 0, lowest = Double.MAX_VALUE;
         boolean submerged = false;
         for (int o = from; o < to; o++) {
-            double ha = a == 0 ? openingSea[o] : wet(a) ? level[a] : DRY;
-            double hb = wet(b) ? level[b] : DRY;
-            double ea = a == 0 ? ha + ram(o) : head[a] + gauge[a];
-            double eb = head[b] + gauge[b];
+            double ha = a == 0 ? openingSea[o] : wet(a) ? levelAt(a, o) : DRY;
+            double hb = wet(b) ? levelAt(b, o) : DRY;
+            double ea = a == 0 ? ha + ram(o) : head[a] + gauge[a] + (loose[a] && wet(a) ? ha - level[a] : 0);
+            double eb = head[b] + gauge[b] + (loose[b] && wet(b) ? hb - level[b] : 0);
             double ga = a == 0 ? 0 : gauge[a], gb = gauge[b];
             double z = openingHeight(o), w = openingHalf(o), part = l.area[o] / QUANTILES.length;
             double q = 0, bubbles = 0, fastest = 0;
@@ -506,14 +656,18 @@ public final class FloodSim {
             boolean wet = wet(r);
             boolean full = water[r] >= capacity(r);
             if (wet && !full) solveLevel(r);
+            boolean slack = wet && !full && loose[r];
+            if (slack) lean(r);
             double h = level[r];
             for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
                 double w = brickHalf(b), c = brickHeight(b);
                 double sea = brickSea[b] <= DRY / 2 ? 0 : clamp((brickSea[b] + swell(l.bx[b], l.by[b], l.bz[b]) - c + w) / (2 * w));
-                double in = full ? 1 : wet ? clamp((h - c + w) / (2 * w)) : 0;
+                double v = slack ? half(b, sx, sy, sz) : w, d = slack ? sh + sx * l.bx[b] + sy * l.by[b] + sz * l.bz[b] : c;
+                double in = full ? 1 : wet ? clamp((h - d + v) / (2 * v)) : 0;
                 if (sea == 0 && in == 0 || sea == 1 && in == 1 && seaWeight == floodWeight) continue;
-                addColumn(b, w, sea, l.bn[b] * sea * seaWeight);
-                addColumn(b, w, in, -l.bn[b] * in * floodWeight);
+                addColumn(b, w, sea, l.bn[b] * sea * seaWeight, ux, uy, uz);
+                if (slack) addColumn(b, v, in, -l.bn[b] * in * floodWeight, sx, sy, sz);
+                else addColumn(b, w, in, -l.bn[b] * in * floodWeight, ux, uy, uz);
                 displaced += l.bn[b] * (sea - in);
             }
         }
@@ -617,16 +771,16 @@ public final class FloodSim {
         }
     }
 
-    private void addColumn(int b, double w, double fraction, double force) {
+    private void addColumn(int b, double w, double fraction, double force, double ax, double ay, double az) {
         if (fraction <= 0) return;
         HullLayout l = layout;
         double x = l.bx[b], y = l.by[b], z = l.bz[b];
         if (fraction < 1) {
             // Centro de la parte mojada del grupo.
             double shift = w * (fraction - 1) * 3 / (w * w);
-            x += shift * (ux * l.cxx[b] + uy * l.cxy[b] + uz * l.cxz[b]);
-            y += shift * (ux * l.cxy[b] + uy * l.cyy[b] + uz * l.cyz[b]);
-            z += shift * (ux * l.cxz[b] + uy * l.cyz[b] + uz * l.czz[b]);
+            x += shift * (ax * l.cxx[b] + ay * l.cxy[b] + az * l.cxz[b]);
+            y += shift * (ax * l.cxy[b] + ay * l.cyy[b] + az * l.cyz[b]);
+            z += shift * (ax * l.cxz[b] + ay * l.cyz[b] + az * l.czz[b]);
         }
         load(x, z, force);
         lift += force;
@@ -708,6 +862,19 @@ public final class FloodSim {
         for (int r = 1; r < n; r++) {
             water[r] = Math.min(water[r], capacity(r));
             air[r] += ATM * Math.max(0, capacity(r) - known[r]);
+        }
+        int[] most = new int[n];
+        for (int k = 0; k < t.a.length; k++) {
+            int ra = t.a[k], rb = t.b[k];
+            if (!old.loose[ra] || t.cells[k] <= most[rb]) continue;
+            most[rb] = t.cells[k];
+            loose[rb] = true;
+            nx[rb] = old.nx[ra];
+            ny[rb] = old.ny[ra];
+            nz[rb] = old.nz[ra];
+            vx[rb] = old.vx[ra];
+            vy[rb] = old.vy[ra];
+            vz[rb] = old.vz[ra];
         }
     }
 

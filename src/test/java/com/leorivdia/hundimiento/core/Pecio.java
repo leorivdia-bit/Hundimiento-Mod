@@ -108,7 +108,7 @@ public final class Pecio {
         int out = 0, up = 0;
         for (int d : dug.values()) out += d;
         long clock = System.nanoTime();
-        Map<Long, Integer> rim = Furrow.rim(covered, (x, z) -> ground(x + 0.5, z + 0.5) - dug.getOrDefault(Furrow.key(x, z), 0), (int) (out * 1.25), 4, 1.5, 0, 3);
+        Map<Long, Integer> rim = Furrow.bank(covered.keySet().stream().mapToLong(k -> k).toArray(), (x, z) -> ground(x + 0.5, z + 0.5) - dug.getOrDefault(Furrow.key(x, z), 0), (int) (out * 1.25), 3, 3);
         System.out.println("monton en " + (System.nanoTime() - clock) / 1_000_000 + " ms");
         for (int d : rim.values()) up += d;
         System.out.println("excavado " + out + ", amontonado " + up);

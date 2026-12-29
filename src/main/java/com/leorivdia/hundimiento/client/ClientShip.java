@@ -2,6 +2,7 @@ package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.HullLayout;
+import com.leorivdia.hundimiento.core.RoomBoxes;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
@@ -18,6 +19,8 @@ final class ClientShip {
     HullLayout layout;
     FloodSim sim;
     MaskMesh mask;
+    /** Las salas en cajas grandes, para saber que trozo del mar cae dentro del casco. */
+    RoomBoxes boxes;
     /** El barco visto de lado, para el cuadro de averias. */
     Panel.Profile profile;
     /** Grupos completos de 8x8x8 celdas de una misma sala. */
@@ -70,7 +73,8 @@ final class ClientShip {
         return (long) room << 48 | (long) x << 32 | (long) y << 16 | z;
     }
 
-    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask, Panel.Profile profile) {
+    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask, RoomBoxes boxes, Panel.Profile profile) {
+        this.boxes = boxes;
         this.profile = profile;
         if (this.mask != null) this.mask.close();
         this.version = version;
@@ -122,6 +126,14 @@ final class ClientShip {
             for (int up = 0; up < 256 && level.getFluidState(at.above()).is(net.minecraft.tags.FluidTags.WATER); up++) at.move(0, 1, 0);
             sea = Math.max(sea, at.getY() + level.getFluidState(at).getHeight(level, at));
         }
+    }
+
+    /** Si sus chorros y el agua de sus salas se ven desde donde esta la camara. */
+    boolean watched = true;
+
+    /** Si el mar lo cubre entero. */
+    boolean drowned(dev.ryanhcode.sable.companion.math.BoundingBox3dc box) {
+        return sea > box.maxY() - 0.3;
     }
 
     /** Altura del agua de una sala vista desde un hueco: muy alta si esta llena y muy baja si esta seca. La sala 0 es el mar. */
@@ -190,6 +202,7 @@ final class ClientShip {
     /** Acerca el agua dibujada a la recibida para que suba sin saltos. */
     void animate(float seconds) {
         if (sim == null) return;
+        for (float left = Math.min(0.25f, seconds); left > 1e-4f; left -= 0.05f) sim.slosh(Math.min(0.05f, left), sway.x, sway.y, sway.z);
         double k = 1 - Math.exp(-seconds * 5);
         for (int r = 1; r < target.length; r++) sim.water[r] += (target[r] - sim.water[r]) * k;
         if (smoke.length == 0 && shown.length == 0) return;
@@ -201,6 +214,31 @@ final class ClientShip {
             most = Math.max(most, shown[r]);
         }
         if (smoke.length == 0 && most < 0.01f) shown = new float[0];
+    }
+
+    /** Aceleracion del barco en sus propios ejes, suavizada: lo que echa el agua hacia un lado al girar o al frenar. */
+    private final Vector3d sway = new Vector3d(), lastAt = new Vector3d(), lastSpeed = new Vector3d(), spot = new Vector3d();
+    private int seen;
+    int nextSlap;
+
+    /** Una vez por tick: mide como se mueve el barco. */
+    void feel(ClientSubLevel body) {
+        var keel = body.getPlot().getCenterBlock();
+        Pose3dc pose = body.logicalPose();
+        pose.transformPosition(spot.set(keel.getX() + 0.5, keel.getY() + 0.5, keel.getZ() + 0.5));
+        Vector3d speed = new Vector3d(spot).sub(lastAt).mul(20);
+        lastAt.set(spot);
+        if (++seen < 3 || speed.lengthSquared() > 3600) {
+            lastSpeed.set(speed.lengthSquared() > 3600 ? new Vector3d() : speed);
+            return;
+        }
+        // La posicion que llega del servidor va a saltitos: solo se nota lo que dura.
+        speed.lerp(lastSpeed, 0.7);
+        Vector3d pull = new Vector3d(speed).sub(lastSpeed).mul(20);
+        lastSpeed.set(speed);
+        if (pull.length() > 5) pull.normalize(5);
+        pose.orientation().transformInverse(pull);
+        sway.lerp(pull, 0.2);
     }
 
     void updatePose(Pose3dc pose) {

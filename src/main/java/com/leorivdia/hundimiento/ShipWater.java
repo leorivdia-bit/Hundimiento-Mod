@@ -3,6 +3,9 @@ package com.leorivdia.hundimiento;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -79,6 +82,18 @@ public final class ShipWater {
     /** Bajo el agua embarcada de una sala. */
     public static boolean isWet(Level level, Vec3 p) {
         return p.y < surfaceAt(level, p.x, p.y, p.z);
+    }
+
+    /** Bajo el agua, sea la del mar o la de una sala inundada. */
+    public static boolean isUnder(Level level, double x, double y, double z) {
+        double surface = surfaceAt(level, x, y, z);
+        return Double.isNaN(surface) ? level.getFluidState(BlockPos.containing(x, y, z)).is(FluidTags.WATER) : y < surface;
+    }
+
+    /** Un soplo de vapor o de humo. Bajo el agua no hay nubes: solo burbujas que suben. */
+    public static void puff(ServerLevel level, double x, double y, double z, int count, double sx, double sy, double sz, double speed) {
+        boolean under = isUnder(level, x, y, z);
+        level.sendParticles(under ? ParticleTypes.BUBBLE_COLUMN_UP : ParticleTypes.CLOUD, x, y, z, under ? (count + 1) / 2 : count, sx, sy, sz, under ? Math.min(0.12, speed) : speed);
     }
 
     /** Un hueco empuja lo que tiene delante hacia dentro y atrae lo que tiene detras. */

@@ -11,6 +11,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
@@ -43,6 +44,8 @@ final class Effects {
             if (mc.level.getGameTime() % 10 == 0) ship.findSea(mc.level, body);
             Pose3dc pose = body.logicalPose();
             ship.wake.tick(mc.level, ship, body, ear);
+            ship.feel(body);
+            slap(mc.level, ship, pose, ear);
             if (ship.smoke.length > 0 && Config.PARTICULAS.get()) Haze.plumes(mc.level, ship, pose, ear);
             if (ship.jets.length > 0) {
                 ship.updatePose(pose);
@@ -63,8 +66,12 @@ final class Effects {
             pose.transformPosition(p.set(ship.layout.ox + jet.x(), ship.layout.oy + jet.y(), ship.layout.oz + jet.z()));
             double distance = p.distance(ear.x, ear.y, ear.z);
             if (distance > 80) continue;
-            JetPath path = JetPath.trace(ship, pose, jet);
             float detail = distance < 24 ? 1 : 0.4f;
+            if (!ship.watched) {
+                budget -= bubbles(level, random, jet, p, detail);
+                continue;
+            }
+            JetPath path = JetPath.trace(ship, pose, jet);
             if (path != null) {
                 Vector3d end = path.end(), v = path.velocity[path.points - 1];
                 int count = Math.min(14, 1 + (int) (jet.flow() * 2.5f * detail));
@@ -84,7 +91,7 @@ final class Effects {
                     budget -= plunge;
                 }
                 // Agua pulverizada donde rompe un chorro fuerte.
-                if (jet.flow() * path.speed > 8 && random.nextFloat() < 0.5f * detail) {
+                if (jet.flow() * path.speed > 8 && random.nextFloat() < 0.5f * detail && level.getFluidState(BlockPos.containing(end.x, end.y + 0.8, end.z)).isEmpty()) {
                     level.addParticle(ParticleTypes.CLOUD, end.x, end.y + 0.3, end.z,
                             (random.nextDouble() - 0.5) * 0.12, 0.04 + random.nextDouble() * 0.05, (random.nextDouble() - 0.5) * 0.12);
                 }
@@ -111,6 +118,17 @@ final class Effects {
                 level.addParticle(ParticleTypes.BUBBLE_POP, x, top.getY(), z, 0, 0.02, 0);
             }
         }
+    }
+
+    /** Un barco bajo el agua visto desde fuera: por los huecos solo sale aire, en burbujas sueltas que suben. Devuelve cuantas. */
+    private static int bubbles(ClientLevel level, RandomSource random, WaterPayload.Jet jet, Vector3d p, float detail) {
+        double air = jet.air() * 1.5 + (jet.crack() ? 0 : 0.12 * jet.flow());
+        int count = (int) Math.min(6, air * detail) + (random.nextDouble() < air * detail % 1 ? 1 : 0);
+        for (int i = 0; i < count; i++) {
+            level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP, p.x + (random.nextDouble() - 0.5) * (jet.ex() * 2 + 0.3), p.y + (random.nextDouble() - 0.5) * (jet.ey() * 2 + 0.3),
+                    p.z + (random.nextDouble() - 0.5) * (jet.ez() * 2 + 0.3), 0, 0.08 + random.nextDouble() * 0.08, 0);
+        }
+        return count;
     }
 
     /** El casco recien sacado del mar chorrea: mucho al principio, despues gotas sueltas. */
@@ -143,6 +161,24 @@ final class Effects {
     }
 
     // ---------------------------------------------------------------- sonido
+
+    /** El agua suelta golpea contra las paredes de la sala. */
+    private static void slap(ClientLevel level, ClientShip ship, Pose3dc pose, Vec3 ear) {
+        double master = Config.VOLUMEN.get();
+        if (master <= 0 || --ship.nextSlap > 0 || !ship.watched) return;
+        HullLayout l = ship.layout;
+        for (int r = 1; r <= l.roomCount; r++) {
+            double speed = ship.sim.churn(r);
+            if (ship.sim.water[r] < 4 || speed < 0.9 || l.brickStart[r] == l.brickStart[r + 1]) continue;
+            int b = l.brickStart[r] + level.random.nextInt(l.brickStart[r + 1] - l.brickStart[r]);
+            Vector3d p = pose.transformPosition(new Vector3d(l.ox + l.bx[b], l.oy + l.by[b], l.oz + l.bz[b]));
+            if (p.distanceSquared(ear.x, ear.y, ear.z) > 24 * 24) continue;
+            float volume = (float) (master * Math.min(0.5, 0.06 + 0.05 * speed + 0.004 * Math.sqrt(ship.sim.water[r])));
+            level.playLocalSound(p.x, ship.sim.level[r], p.z, SoundEvents.PLAYER_SPLASH, SoundSource.BLOCKS, volume, 0.5f + 0.2f * level.random.nextFloat(), false);
+            ship.nextSlap = 22 + level.random.nextInt(20);
+            return;
+        }
+    }
 
     /** Un rumor suave en el hueco que mas se oye; con poca agua apenas un hilo, con mucha mas grave. */
     private static void sound(ClientLevel level, ClientShip ship, Pose3dc pose, Vec3 ear) {

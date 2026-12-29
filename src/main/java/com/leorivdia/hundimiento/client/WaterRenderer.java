@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -38,11 +39,12 @@ import java.util.List;
 public final class WaterRenderer {
     static @Nullable ShaderInstance waterShader, jetShader, smokeShader;
 
-    private static final ByteBufferBuilder WATER_BYTES = new ByteBufferBuilder(1 << 20), JET_BYTES = new ByteBufferBuilder(1 << 16), SMOKE_BYTES = new ByteBufferBuilder(1 << 12);
+    private static final ByteBufferBuilder WATER_BYTES = new ByteBufferBuilder(1 << 20), JET_BYTES = new ByteBufferBuilder(1 << 16), SMOKE_BYTES = new ByteBufferBuilder(1 << 12), SECTION_BYTES = new ByteBufferBuilder(1 << 16);
     private static @Nullable VertexBuffer waterBuffer, jetBuffer, smokeBuffer;
     private static final PlaneClip CLIP = new PlaneClip();
     private static final Long2IntOpenHashMap LIGHT = new Long2IntOpenHashMap();
     private static final Vector3d TMP = new Vector3d(), TMP2 = new Vector3d();
+    private static final double[] PLANE = new double[4];
     private static long lastFrame;
 
     static {
@@ -67,7 +69,8 @@ public final class WaterRenderer {
         Vec3 camera = event.getCamera().getPosition();
         int range = Config.DISTANCIA.get();
         List<SeaMask.Entry> masks = new ArrayList<>();
-        boolean cameraInside = false;
+        boolean cameraInside = false, diving = mc.level.getFluidState(event.getCamera().getBlockPosition()).is(FluidTags.WATER);
+        BufferBuilder section = new BufferBuilder(SECTION_BYTES, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
         BufferBuilder water = new BufferBuilder(WATER_BYTES, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP);
         BufferBuilder jets = new BufferBuilder(JET_BYTES, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP);
         BufferBuilder smoke = null;
@@ -83,9 +86,16 @@ public final class WaterRenderer {
             BoundingBox3dc b = body.boundingBox();
             AABB box = new AABB(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()).inflate(2);
             if (box.distanceToSqr(camera) > (double) range * range) continue;
-            if (box.contains(camera) && ship.roomAt(body, pose, camera.x, camera.y, camera.z, TMP) != 0) cameraInside = true;
+            boolean aboard = box.contains(camera) && ship.roomAt(body, pose, camera.x, camera.y, camera.z, TMP) != 0;
+            cameraInside |= aboard;
             if (!event.getFrustum().isVisible(box)) continue;
-            if (!ship.mask.isEmpty()) masks.add(new SeaMask.Entry(ship.mask, shipMatrix(event.getModelViewMatrix(), pose, ship.layout, camera)));
+            if (!ship.mask.isEmpty()) {
+                masks.add(new SeaMask.Entry(ship.mask, shipMatrix(event.getModelViewMatrix(), pose, ship.layout, camera)));
+                buildSection(section, ship, pose, camera);
+            }
+            // Bajo el mar todo es agua: sus chorros y sus salas a medio llenar solo se ven desde dentro de una bolsa de aire.
+            ship.watched = aboard || !diving && !ship.drowned(b);
+            if (!ship.watched) continue;
             if (Config.SUPERFICIE.get()) {
                 buildSurfaces(water, mc, ship, body, pose, camera, range);
                 buildWalls(water, mc, ship, body, pose, camera);
@@ -97,7 +107,7 @@ public final class WaterRenderer {
             }
         }
 
-        SeaMask.render(masks, cameraInside, event.getProjectionMatrix());
+        SeaMask.render(masks, cameraInside, section.build(), event.getModelViewMatrix(), event.getProjectionMatrix());
         waterBuffer = draw(water.build(), waterBuffer, waterShader, event, camera);
         jetBuffer = draw(jets.build(), jetBuffer, jetShader, event, camera);
         if (smoke != null) smokeBuffer = draw(smoke.build(), smokeBuffer, smokeShader, event, camera);
@@ -151,23 +161,48 @@ public final class WaterRenderer {
         return buffer;
     }
 
+    /** Las cajas de las salas se agrandan un poco, hacia dentro de las paredes y del suelo, para que no quede ni una raya de mar en las juntas. */
+    private static final double SPREAD = 0.04;
+
+    /** Donde cortaria el mar las salas del barco: ahi dentro no se dibuja. */
+    private static void buildSection(BufferBuilder out, ClientShip ship, Pose3dc pose, Vec3 camera) {
+        if (ship.sea < -1e8) return;
+        HullLayout l = ship.layout;
+        double ux = ship.up.x, uy = ship.up.y, uz = ship.up.z;
+        double d = ship.sea - (pose.position().y() + ux * (l.ox - pose.rotationPoint().x()) + uy * (l.oy - pose.rotationPoint().y()) + uz * (l.oz - pose.rotationPoint().z()));
+        int[] at = ship.boxes.at;
+        for (int k = 0; k < ship.boxes.count * 6; k += 6) {
+            double x0 = at[k] - SPREAD, y0 = at[k + 1] - SPREAD, z0 = at[k + 2] - SPREAD, x1 = at[k + 3] + SPREAD, y1 = at[k + 4] + SPREAD, z1 = at[k + 5] + SPREAD;
+            int n = CLIP.clip(ux, uy, uz, d, x0, y0, z0, x1, y1, z1);
+            for (int c = 0; c < n; c++) {
+                pose.transformPosition(TMP.set(l.ox + CLIP.x[c], l.oy + CLIP.y[c], l.oz + CLIP.z[c]));
+                VX[c] = (float) (TMP.x - camera.x);
+                VY[c] = (float) (TMP.y - camera.y);
+                VZ[c] = (float) (TMP.z - camera.z);
+            }
+            for (int c = 1; c + 1 < n; c++) {
+                out.addVertex(VX[0], VY[0], VZ[0]);
+                out.addVertex(VX[c], VY[c], VZ[c]);
+                out.addVertex(VX[c + 1], VY[c + 1], VZ[c + 1]);
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- superficie
 
     private static void buildSurfaces(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, int range) {
         HullLayout l = ship.layout;
-        double ux = ship.up.x, uy = ship.up.y, uz = ship.up.z;
-        double h0 = pose.position().y() + ux * (l.ox - pose.rotationPoint().x()) + uy * (l.oy - pose.rotationPoint().y()) + uz * (l.oz - pose.rotationPoint().z());
         int tint = BiomeColors.getAverageWaterColor(mc.level, BlockPos.containing(pose.position().x(), pose.position().y(), pose.position().z()));
         int size = HullLayout.BRICK;
-        double reach = size * (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2;
-        double cellReach = (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2;
         for (int r = 1; r <= l.roomCount; r++) {
             double water = ship.sim.water[r];
             if (water < 0.02 || water >= l.roomCells[r] * 0.999) continue;
-            double d = ship.sim.level[r] - h0;
+            // Cada sala tiene su propia superficie: el agua suelta va y viene.
+            ship.sim.plane(r, PLANE);
+            double ux = PLANE[0], uy = PLANE[1], uz = PLANE[2], d = PLANE[3], reach = size * (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2, cellReach = (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2;
             // Sobre un hueco no se sostiene una lamina de agua: se ve caer, no flotar.
             if (ship.floorless[r] && uy > 0.7 && d - ship.floor[r] * uy < 0.9) continue;
-            float churn = ship.turbulence[r];
+            float churn = Math.min(1, ship.turbulence[r] + 0.35f * (float) ship.sim.churn(r));
             for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
                 int bx = (int) l.bx[b] / size, by = (int) l.by[b] / size, bz = (int) l.bz[b] / size;
                 double cx = (bx + 0.5) * size, cy = (by + 0.5) * size, cz = (bz + 0.5) * size;

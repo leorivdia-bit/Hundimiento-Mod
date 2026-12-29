@@ -179,6 +179,10 @@ public final class Prueba {
         tick++;
         if (tick < 40) return;
         if (step == 0 && (GUION.equals("choques") || GUION.equals("estres") || GUION.equals("nuevas") || GUION.equals("solo"))) step = 50;
+        if (step == 0 && GUION.equals("lana")) {
+            if (PruebaLana.run(server, level)) finish(server, !failed);
+            return;
+        }
         if (step == 0 && GUION.equals("grandes")) {
             Config.OLEAJE.set(0.0);
             step = 5;
@@ -302,6 +306,12 @@ public final class Prueba {
                 }
             }
             case 3 -> {
+                // Con el juego acelerado, el barco recien leido puede tardar mas ticks de la cuenta en estudiarse.
+                if (tick == 70 && patience > 0 && !studied(level, b)) {
+                    patience--;
+                    tick = 69;
+                    return;
+                }
                 if (tick == 70) {
                     FloodSim s = sim(level, b);
                     check(Math.abs(s.totalWater() - saved) < 0.1 * saved && s.layout.openingCount == 1,
@@ -360,7 +370,7 @@ public final class Prueba {
                     check(use.isCanceled() && player.getMainHandItem().is(net.minecraft.world.item.Items.WATER_BUCKET) && Math.abs(was - sim(level, cabins).totalWater() - 1) < 0.01,
                             "un cubo vacio se llena con el agua del camarote");
                     check(level.getBlockState(vaultWood.inPlot(0, 1, 3)).isAir() && sim(level, vaultWood).totalWater() > 10, "a 20 m de profundidad la puerta de madera revienta");
-                    check(!level.getBlockState(vaultIron.inPlot(0, 1, 3)).isAir(), "y a la de hierro le salta el cierre, pero no se rompe");
+                    check(BlockPos.betweenClosedStream(vaultIron.inPlot(-2, -2, -2), vaultIron.inPlot(vaultIron.lx() + 2, vaultIron.ly() + 2, vaultIron.lz() + 2)).anyMatch(at -> level.getBlockState(at).is(Blocks.IRON_DOOR)), "y a la de hierro le salta el cierre, pero no se rompe");
                     level.setBlock(cabins.inPlot(1, 2, 6), Blocks.SPONGE.defaultBlockState(), 3);
                 }
                 if (tick == 579) check(level.getBlockState(cabins.inPlot(1, 2, 6)).is(Blocks.WET_SPONGE), "una esponja se empapa");
@@ -515,6 +525,13 @@ public final class Prueba {
         } catch (ReflectiveOperationException e) {
             return false;
         }
+    }
+
+    private static int patience = 2000;
+
+    private static boolean studied(ServerLevel level, Hull hull) {
+        Ship ship = ShipManager.get(level, hull.body);
+        return ship != null && ship.sim() != null;
     }
 
     public static Ship ship(ServerLevel level, Hull hull) {

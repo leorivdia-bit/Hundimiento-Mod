@@ -178,9 +178,7 @@ final class Pressure {
         bursts++;
         quietUntil = level.getGameTime() + 50 + level.random.nextInt(60);
         ship.hurt();
-        level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, w.x, w.y, w.z, (int) (90 * size), size, size, size, 0.5);
-        level.sendParticles(ParticleTypes.BUBBLE, w.x, w.y, w.z, (int) (60 * size), size * 1.5, size, size * 1.5, 0.3);
-        level.sendParticles(ParticleTypes.EXPLOSION, w.x, w.y, w.z, 2, 0.5, 0.5, 0.5, 0);
+        level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, w.x, w.y, w.z, (int) (50 * size), 0.6 * size, 0.6 * size, 0.6 * size, 0.12);
         level.playSound(null, w.x, w.y, w.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2 + size, 0.5f);
         level.playSound(null, w.x, w.y, w.z, Toughness.isMetal(w.state) ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.6f, 0.5f);
         ship.gush(w.x, w.y, w.z, size);

@@ -51,7 +51,7 @@ final class PruebaMaquinas {
                 x += 14;
             }
             // Barcaza con un barril de polvora junto al fuego.
-            keg = build(level, new BlockPos(30, y, -90), 9, 7, 24, (i, j, k) -> box(i, j, k, 9, 7, 24, planks));
+            keg = build(level, new BlockPos(30, y, -90), 9, 7, 24, (i, j, k) -> j == 0 && i > 1 && i < 7 && k > 9 && k < 15 ? Blocks.NETHERRACK.defaultBlockState() : box(i, j, k, 9, 7, 24, planks));
             engines = build(level, new BlockPos(46, y, -112), 11, 9, 21, (i, j, k) -> box(i, j, k, 11, 9, 21, planks));
         }
         if (tick == 60) {

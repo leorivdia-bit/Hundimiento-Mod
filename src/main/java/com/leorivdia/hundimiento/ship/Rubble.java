@@ -4,6 +4,7 @@ import com.leorivdia.hundimiento.wreck.Debris;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -16,6 +17,8 @@ import org.joml.Vector3d;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Restos posados. Un trozo de barco que ya no se va a mover deja de ser un cuerpo con fisicas y pasa a formar parte del fondo, como
@@ -53,8 +56,10 @@ public final class Rubble {
     /** Deja caer un bloque hasta el fondo; si queda en lo alto de una torre, rueda hacia el lado mas bajo. */
     public static boolean put(ServerLevel level, BlockPos from, Debris.Piece piece, RandomSource random) {
         BlockPos.MutableBlockPos at = from.mutable();
+        // Si cae sobre un pecio, resbala por el costado: ni dentro ni debajo, que lo dejaria levantado del fondo.
+        for (Ship ship : ShipManager.ships(level)) if (settled(ship)) ship.shrug(at);
         if (!level.isLoaded(at)) return false;
-        for (int k = 0; k < 8 && !free(level, at); k++) at.move(0, 1, 0);
+        for (int k = 0; k < 24 && !free(level, at); k++) at.move(0, 1, 0);
         if (!free(level, at)) return false;
         fall(level, at);
         for (int roll = 0; roll < 6; roll++) {
@@ -70,7 +75,35 @@ public final class Rubble {
             }
             if (!moved) break;
         }
-        return Debris.place(level, at.immutable(), piece);
+        BlockPos place = at.immutable();
+        if (!Debris.place(level, place, piece)) return false;
+        scatter(level, place);
+        return true;
+    }
+
+    /** Escombros sueltos por el fondo: un casco que se asienta encima los aparta, en lugar de quedarse subido a ellos. */
+    private static final Map<ServerLevel, LongOpenHashSet> LOOSE = new WeakHashMap<>();
+
+    static void scatter(ServerLevel level, BlockPos at) {
+        LongOpenHashSet set = LOOSE.computeIfAbsent(level, l -> new LongOpenHashSet());
+        if (set.size() > 60_000) set.clear();
+        set.add(at.asLong());
+    }
+
+    /** Un escombro que se quita de su sitio. */
+    static void pick(ServerLevel level, BlockPos at) {
+        LongOpenHashSet set = LOOSE.get(level);
+        if (set != null) set.remove(at.asLong());
+    }
+
+    static boolean isLoose(ServerLevel level, BlockPos at) {
+        LongOpenHashSet set = LOOSE.get(level);
+        return set != null && set.contains(at.asLong());
+    }
+
+    /** Un barco que todavia se mueve no cuenta: lo que cayera encima se quedaria colgado en medio del agua al pasar el casco de largo. */
+    private static boolean settled(Ship ship) {
+        return ship.landings() > 0 && ship.stillFor() >= 20;
     }
 
     private static void fall(ServerLevel level, BlockPos.MutableBlockPos at) {
@@ -79,6 +112,9 @@ public final class Rubble {
 
     private static boolean free(ServerLevel level, BlockPos at) {
         BlockState state = level.getBlockState(at);
-        return state.canBeReplaced() || state.getCollisionShape(level, at).isEmpty() && !state.hasBlockEntity();
+        if (!state.canBeReplaced() && (!state.getCollisionShape(level, at).isEmpty() || state.hasBlockEntity())) return false;
+        // Tampoco dentro de la chapa de un pecio ya posado: lo levantaria del fondo.
+        for (Ship ship : ShipManager.ships(level)) if (settled(ship) && ship.overlaps(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5, 0.47)) return false;
+        return true;
     }
 }

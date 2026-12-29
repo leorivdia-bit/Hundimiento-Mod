@@ -4,10 +4,18 @@ package com.leorivdia.hundimiento.core;
  * Reparto del lastre. Un barco de verdad nunca sale torcido del astillero: se colocan el lastre, el combustible y la carga hasta
  * que queda adrizado. Aqui se calcula cuanto habria que mover el centro de masas para que flote derecho y estable, con un tope:
  * si el desequilibrio es enorme, no hay lastre que lo arregle y el barco escora.
+ * <p>
+ * No basta con que aguante derecho en calma: un casco alto y ligero que apenas cala se endereza hasta los veinte grados y, pasados los
+ * treinta, vuelca aunque sea simetrico. Por eso se mira el brazo que lo endereza en todo el recorrido, como en la curva de estabilidad que
+ * se exige a los barcos de verdad, y se baja el peso lo justo para que vuelva solo desde cualquier escora.
  */
 public final class Balance {
     /** Tope del lastre a lo ancho, a lo largo y hacia la quilla, en partes de la manga, la eslora y el puntal. */
-    private static final double ACROSS = 0.15, ALONG = 0.10, DOWN = 0.40;
+    private static final double ACROSS = 0.15, ALONG = 0.10;
+    /** Lo mas bajo que puede quedar el centro de masas, en partes del puntal. */
+    private static final double LOWEST = 0.10;
+    /** Escoras a las que se comprueba, y brazo que hace falta en cada una por el seno del angulo, en partes de la manga. */
+    private static final double[] HEEL = {4, 10, 20, 32, 45, 60, 75}, NEED = {0.07, 0.07, 0.06, 0.05, 0.05, 0.05, 0.05};
 
     private Balance() {
     }
@@ -27,14 +35,14 @@ public final class Balance {
         double beam = Math.min(lx, lz), length = Math.max(lx, lz);
         double dx = clamp(sim.momentX / sim.lift - cx, alongX ? ALONG * length : ACROSS * beam);
         double dz = clamp(sim.momentZ / sim.lift - cz, alongX ? ACROSS * beam : ALONG * length);
-        // Estabilidad: escorado unos grados, el empuje tiene que devolverlo a su sitio.
-        double sin = Math.sin(Math.toRadians(4)), cos = Math.cos(Math.toRadians(4)), dy = 0;
-        if (floats(sim, alongX ? 0 : sin, cos, alongX ? sin : 0, weight, waterWeight)) {
+        double lower = 0;
+        for (int k = 0; k < HEEL.length; k++) for (int side = -1; side <= 1; side += 2) {
+            double sin = side * Math.sin(Math.toRadians(HEEL[k])), cos = Math.cos(Math.toRadians(HEEL[k]));
+            if (!floats(sim, alongX ? 0 : sin, cos, alongX ? sin : 0, weight, waterWeight)) continue;
             double across = alongX ? sim.momentZ / sim.lift - cz - dz : sim.momentX / sim.lift - cx - dx, up = sim.momentY / sim.lift - cy;
-            double arm = up * sin - across * cos, wanted = Math.max(0.2, 0.05 * beam) * sin;
-            dy = -Math.max(0, Math.min(DOWN * ly, (wanted - arm) / sin));
+            lower = Math.max(lower, Math.max(k == 0 ? 0.25 : 0, NEED[k] * beam) - (up - across * cos / sin));
         }
-        return new double[]{dx, dy, dz};
+        return new double[]{dx, -Math.max(0, Math.min(cy - s.minY - LOWEST * ly, lower)), dz};
     }
 
     /** Busca el calado con el que el empuje iguala al peso. Devuelve false si ni sumergido del todo flota. */
