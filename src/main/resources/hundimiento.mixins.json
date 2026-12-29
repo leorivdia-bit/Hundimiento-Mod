@@ -41,6 +41,8 @@
     "sodium.ShaderChunkRendererMixin",
     "sodium.ShaderLoaderMixin",
     "BlockEntityRenderDispatcherMixin",
+    "ReachAroundPoolMixin",
+    "ReachAroundSubLevelRenderDispatcherMixin",
     "SectionCompilerMixin",
     "sodium.BlockRendererMixin"
   ],

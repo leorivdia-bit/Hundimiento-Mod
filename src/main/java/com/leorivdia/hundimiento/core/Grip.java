@@ -11,6 +11,8 @@ public final class Grip {
 
     /** Cuanto mas cuesta sacar el casco que seguir metiendolo. */
     private static final double LIFT = 2;
+    /** Al tumbarse, la parte de delante se levanta: ahi solo pesa la arena que ha caido encima, que aguanta mucho menos que la de debajo. */
+    private static final double TILT = 0.25;
 
     private final double[][] a = new double[6][7];
     /** Velocidad y giro con los que se queda el cuerpo. */
@@ -54,13 +56,14 @@ public final class Grip {
                 a[3 + k][6] = inertia[3 * k] * v[3] + inertia[3 * k + 1] * v[4] + inertia[3 * k + 2] * v[5] + push[3 + k];
             }
             double s = 0, sx = 0, sy = 0, sz = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
+            double lift = moved[0] * ux + moved[1] * uy + moved[2] * uz > 0 ? LIFT : TILT;
             for (int i = 0; i < count; i++) {
                 double px = x[i], py = y[i], pz = z[i];
                 double vx = moved[0] + moved[4] * pz - moved[5] * py, vy = moved[1] + moved[5] * px - moved[3] * pz, vz = moved[2] + moved[3] * py - moved[4] * px;
                 double speed = Math.sqrt(vx * vx + vy * vy + vz * vz), rise = vx * ux + vy * uy + vz * uz;
                 double c = dt * (hold[i] * (1 + drag * speed) + flow * speed * speed) / Math.max(CREEP, speed), side = across * c;
                 // Lo que esta bien clavado no sale solo: el barro tira de el como una ventosa y encima lleva la arena que ha caido.
-                double extra = (rise > 0 ? LIFT * c : c) - side;
+                double extra = (rise > 0 ? lift * c : c) - side;
                 s += side;
                 sx += side * px;
                 sy += side * py;
