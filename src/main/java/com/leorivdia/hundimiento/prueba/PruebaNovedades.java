@@ -43,6 +43,9 @@ final class PruebaNovedades {
     private static int dark, wounds;
     private static Vector3d bow;
     private static boolean counted, pocketed;
+    private static int stopped;
+    private static Hull slider;
+    private static Vector3d landedAt, before200 = new Vector3d();
 
     private PruebaNovedades() {
     }
@@ -144,7 +147,13 @@ final class PruebaNovedades {
             });
             // Y una sala de madera grande, cerrada y seca, que se lleva abajo a la fuerza.
             bell = build(level, new BlockPos(92, TOP - 6, -120), 13, 11, 21, (i, j, k) -> box(i, j, k, 13, 11, 21, planks));
-            server.tickRateManager().requestGameToSprint(2500);
+            // Y una ladera de arena de unos treinta grados: lo que cae en ella no se queda colgado a media cuesta.
+            slope(level);
+            slider = build(level, new BlockPos(128, TOP - 4, -150), 11, 6, 27, (i, j, k) -> {
+                if (j == 0 && i % 5 != 0 && k % 5 == 2 && i % 5 == 2) return null;
+                return j == 0 || j == 5 || i % 5 == 0 || k % 5 == 0 ? iron : null;
+            });
+            server.tickRateManager().requestGameToSprint(3000);
             return false;
         }
         if (tick <= 760) return false;
@@ -159,6 +168,13 @@ final class PruebaNovedades {
                 handle.addLinearAndAngularVelocity(new Vector3d(-v.x, -3 - v.y, -v.z), handle.getAngularVelocity(new Vector3d()).negate());
                 before = TOP - p.y;
             }
+        }
+        // A medio camino se le para en seco un buen rato, como con el baston de fisicas: al soltarlo tiene que seguir bajando.
+        if (w != null && w.sunk() && w.landings() == 0 && stopped < 300 && TOP - wreck.body().logicalPose().position().y() > 16) {
+            stopped++;
+            var handle = physics.getPhysicsHandle(wreck.body());
+            handle.addLinearAndAngularVelocity(handle.getLinearVelocity(new Vector3d()).negate(), handle.getAngularVelocity(new Vector3d()).negate());
+            if (stopped == 300) log("parado quince segundos a " + num(TOP - wreck.body().logicalPose().position().y()) + " m y suelto otra vez");
         }
         FloodSim s = w == null ? null : w.sim();
         if (tick > 760 && !counted && s != null && TOP - wreck.body().logicalPose().position().y() > 30) {
@@ -176,17 +192,25 @@ final class PruebaNovedades {
                     + s.layout.roomCount + ", hundido " + w.sunk());
             pocketed = pockets > 0;
         }
+        Ship sl = Prueba.ship(level, slider);
+        if (sl != null && landedAt == null && sl.landings() > 0) landedAt = new Vector3d(slider.body().logicalPose().position());
+        if (sl != null && tick % 200 == 0) before200.set(slider.body().logicalPose().position());
+        if (sl != null && tick % 100 == 0) log("en la ladera: x " + num(slider.body().logicalPose().position().x()) + ", " + sl.wreckState());
         Ship d = com.leorivdia.hundimiento.ship.ShipManager.get(level, diver.body());
         if (tick % 40 == 0 && d != null && d.sim() != null) log("de punta: cabeceo " + num(diver.trim()) + ", " + d.woundCount() + " bloques agrietados, " + d.wreckState());
         // Se espera a que el que cae de punta llegue abajo y se quede quieto.
-        if (tick >= 1500 && (d == null || d.isResting() || tick >= 3000)) {
+        if (tick >= 2100 && (d == null || d.isResting() || tick >= 3400)) {
             check(d != null && d.landings() > 0, "el barco pesado que cae de punta llega al fondo: " + (d == null ? "" : d.woundCount() + " bloques agrietados, " + d.wreckState()));
             Ship b = Prueba.ship(level, bell);
             check(b.bursts() > 0, "una bodega de madera seca revienta por la presion a " + num(before) + " m de profundidad");
             log("pecio a " + num(TOP - wreck.body().logicalPose().position().y()) + " m, reventadas " + w.bursts());
             check(pocketed, "en algunos camarotes queda aire atrapado");
             double bottom = wreck.body().logicalPose().position().y();
-            check(bottom < FLOOR + 14, "y el pecio llega al fondo");
+            check(bottom < FLOOR + 14, "y el pecio llega al fondo aunque se le pare a medio camino: " + stopped + " ticks parado");
+            Vector3d end = new Vector3d(slider.body().logicalPose().position());
+            check(landedAt != null && end.x - landedAt.x > 3, "en una ladera resbala cuesta abajo: " + (landedAt == null ? "no llega" : num(end.x - landedAt.x) + " bloques, y baja " + num(landedAt.y - end.y)));
+            double crept = Math.hypot(end.x - before200.x, end.z - before200.z);
+            check(sl != null && crept < 0.3, "y acaba parandose: " + num(crept) + " bloques en los ultimos segundos, " + (sl == null ? "" : sl.wreckState()));
             bell.body().markRemoved();
             wreck.body().markRemoved();
             for (ServerSubLevel left : List.copyOf(dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level).getAllSubLevels())) if (!left.isRemoved()) left.markRemoved();
@@ -196,6 +220,19 @@ final class PruebaNovedades {
             return true;
         }
         return false;
+    }
+
+    private static void slope(ServerLevel level) {
+        int x0 = 118, x1 = 172, z0 = -165, z1 = -108;
+        for (int cx = x0 - 2 >> 4; cx <= x1 + 2 >> 4; cx++) for (int cz = z0 - 2 >> 4; cz <= z1 + 2 >> 4; cz++) level.setChunkForced(cx, cz, true);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int x = x0 - 1; x <= x1 + 1; x++) for (int z = z0 - 1; z <= z1 + 1; z++) {
+            boolean wall = x < x0 || x > x1 || z < z0 || z > z1;
+            int high = FLOOR + 5 + (int) Math.max(0, 0.6 * (155 - x));
+            for (int y = FLOOR; y <= TOP; y++) {
+                level.setBlock(p.set(x, y, z), (wall || y < high - 5 ? Blocks.STONE : y < high ? Blocks.SAND : Blocks.WATER).defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            }
+        }
     }
 
     private static void deep(ServerLevel level, int x0, int z0, int x1, int z1) {

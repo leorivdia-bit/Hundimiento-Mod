@@ -42,7 +42,7 @@ public final class Splitting {
     private static final long SHORT = 12_000_000, LONG = 26_000_000;
     private static final int BATCH = 96;
     /** Ticks que se espera como mucho a que los jugadores terminen de dibujar. */
-    private static final int PATIENCE = 60;
+    private static final int PATIENCE = 300;
 
     /** Cuerpos nuevos que aun no son barcos por su cuenta. */
     static final Set<ServerSubLevel> GUESTS = new HashSet<>();
@@ -117,6 +117,7 @@ public final class Splitting {
     private final SubLevelAssemblyHelper.AssemblyTransform transform;
     private final long begin = System.nanoTime();
     private int cursor, wait, ticket, patience;
+    private long askedAt;
     private boolean told, visible;
     private final Set<UUID> drawing = new HashSet<>();
     private long spent;
@@ -186,7 +187,7 @@ public final class Splitting {
             patience = 0;
             // La mitad nueva ya se ve: se borra la copia vieja, la nueva recibe su agua, sus danos y su hueco, y las dos se estudian.
             SECRET.remove(host.body.getPlot());
-            CompoundTag tag = host.halve(side, anchor, wounds);
+            CompoundTag tag = host.halve(side, anchor, wounds, felled != null);
             if (felled != null) {
                 tag.getCompound(Ship.TAG).putBoolean("torre", true);
                 tag.getCompound(Ship.TAG).putLongArray("roturas", new long[0]);
@@ -199,7 +200,7 @@ public final class Splitting {
         Ship other = ShipManager.get(level, guest);
         visible = visible || everyoneHasDrawn();
         wait++;
-        if ((!visible || other == null || other.sim() == null || !host.studied()) && wait < 600) return false;
+        if ((!visible || other == null || other.sim() == null || !host.studied()) && (wait < 600 || !visible && System.nanoTime() - askedAt < 30_000_000_000L)) return false;
         finish();
         host.hurt();
         if (other != null) other.hurt();
@@ -233,6 +234,7 @@ public final class Splitting {
         if (++patience == 2) {
             ASKED.remove(ticket);
             ASKED.put(ticket = ++tickets, this);
+            askedAt = System.nanoTime();
             drawing.clear();
             for (UUID id : host.body.getTrackingPlayers()) {
                 ServerPlayer player = players.getPlayer(id);
@@ -241,7 +243,8 @@ public final class Splitting {
         }
         if (patience < 4) return false;
         drawing.removeIf(id -> players.getPlayer(id) == null);
-        return drawing.isEmpty() || patience >= PATIENCE;
+        // Se cuenta tambien en tiempo de verdad: si el servidor va deprisa, el ordenador del jugador no por eso dibuja antes.
+        return drawing.isEmpty() || patience >= PATIENCE && System.nanoTime() - askedAt > PATIENCE * 50_000_000L;
     }
 
     /** Un jugador ha terminado de dibujar. */

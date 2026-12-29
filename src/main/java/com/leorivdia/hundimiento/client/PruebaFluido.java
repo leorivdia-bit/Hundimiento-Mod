@@ -86,8 +86,10 @@ final class PruebaFluido {
         if (pool != null && t % 20 == 0) {
             Fluid f = pool.fluid;
             // Lo que hay junto al costado bajo, cerca de la escotilla y lejos de ella.
-            double near = 0, far = 0, wet = 0;
+            double near = 0, far = 0, wet = 0, drawn = 0;
             for (int i = 0; i < f.count; i++) {
+                if (f.room[i] != upper) continue;
+                drawn += f.depth[i];
                 int x = f.axis == 0 ? 0 : f.u[i] + ship.layout.ox - hull.inPlot(0, 0, 0).getX(), z = f.v[i] + ship.layout.oz - hull.inPlot(0, 0, 0).getZ();
                 if (f.depth[i] > 0.02) wet++;
                 if (x < 10) continue;
@@ -95,7 +97,7 @@ final class PruebaFluido {
                 if (z > 44) far = Math.max(far, f.depth[i]);
             }
             if (arrived < 0 && near > 0.05) arrived = t;
-            Hundimiento.LOG.info("[prueba] a los {} s: agua {} (dibujada {}), {} de {} columnas mojadas, junto a la escotilla {}, lejos {}, rapidez {}, escora {}", t / 20, water, f.volume(), (int) wet, f.count, near, far, f.fastest(), hull.list());
+            Hundimiento.LOG.info("[prueba] a los {} s: agua {} (dibujada {}), {} de {} columnas mojadas, junto a la escotilla {}, lejos {}, rapidez {}, escora {}", t / 20, water, drawn, (int) wet, f.count, near, far, f.fastest(), hull.list());
         }
         if (t < 320 ? t % 20 == 10 : t % 80 == 10) shot(mc, String.format("f%02d", shots++));
         if (shots >= 28) {

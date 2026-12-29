@@ -156,7 +156,7 @@ public final class Panel {
     /** Avisos a la derecha del titulo: fuego, sin energia, fisicas paradas, a punto de partirse. */
     private static void state(GuiGraphics g, Font font, int right, int y) {
         int f = last.flags();
-        String key = (f & PanelPayload.BENDING) != 0 ? "doblado" : (f & PanelPayload.FIRE) != 0 ? "fuego" : (f & PanelPayload.NO_POWER) != 0 ? "energia" : (f & PanelPayload.LOCKED) != 0 ? "parado" : null;
+        String key = (f & PanelPayload.LOCKED) != 0 ? "parado" : (f & PanelPayload.BENDING) != 0 ? "doblado" : (f & PanelPayload.FIRE) != 0 ? "fuego" : (f & PanelPayload.NO_POWER) != 0 ? "energia" : null;
         if (key == null) return;
         Component text = Component.translatable("hundimiento.panel.aviso." + key);
         g.drawString(font, text, right - font.width(text), y, key.equals("parado") ? 0xFF9FB4C4 : System.currentTimeMillis() / 500 % 2 == 0 ? 0xFFFFB35C : 0xFFE8604F, false);
@@ -232,7 +232,8 @@ public final class Panel {
 
     private static void bar(GuiGraphics g, Font font, int x, int y, Component name, float value, int color, String text) {
         g.drawString(font, name, x, y, 0xFFB9CBD8, false);
-        int left = x + 44, right = x + PLAN_W - 28;
+        // La barra empieza donde acaba el nombre mas largo de los dos.
+        int left = x + 5 + Math.max(39, Math.max(font.width(Component.translatable("hundimiento.panel.agua")), font.width(Component.translatable("hundimiento.panel.casco")))), right = x + PLAN_W - 28;
         g.fill(left, y + 1, right, y + 7, 0xFF07101A);
         g.fill(left + 1, y + 2, left + 1 + Math.round((right - left - 2) * Mth.clamp(value, 0, 1)), y + 6, color);
         g.drawString(font, text, x + PLAN_W - font.width(text), y, 0xFFD9E8F2, false);

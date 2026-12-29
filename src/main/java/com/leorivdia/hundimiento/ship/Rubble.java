@@ -6,6 +6,8 @@ import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -60,6 +62,12 @@ public final class Rubble {
         for (Ship ship : ShipManager.ships(level)) if (settled(ship)) ship.shrug(at);
         if (!level.isLoaded(at)) return false;
         for (int k = 0; k < 24 && !free(level, at); k++) at.move(0, 1, 0);
+        // Si justo ahi no cabe, en algun sitio cerca cabra: un objeto suelto desaparece a los cinco minutos.
+        for (int k = 0; k < 60 && !free(level, at); k++) {
+            int far = 2 + k / 6;
+            at.set(from.getX() + random.nextInt(2 * far + 1) - far, from.getY() + random.nextInt(24), from.getZ() + random.nextInt(2 * far + 1) - far);
+            if (!level.isLoaded(at)) at.set(from);
+        }
         if (!free(level, at)) return false;
         fall(level, at);
         for (int roll = 0; roll < 6; roll++) {
@@ -77,6 +85,25 @@ public final class Rubble {
         }
         BlockPos place = at.immutable();
         if (!Debris.place(level, place, piece)) return false;
+        scatter(level, place);
+        return true;
+    }
+
+    /**
+     * La chapa que un casco ha aplastado contra el fondo acaba metida en la arena, debajo y alrededor de el, y no amontonada encima. Se cambia
+     * por un bloque de fondo de esa columna que no se vea. Devuelve false si ahi no hay fondo blando donde meterla.
+     */
+    static boolean bury(ServerLevel level, int x, int z, BlockState state, RandomSource random) {
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(x, 0, z);
+        if (!level.isLoaded(at)) return false;
+        int y = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z) - 1, least = level.getMinBuildHeight();
+        for (int k = 0; k < 12 && y > least && !SeaFloor.soft(level.getBlockState(at.set(x, y, z))); k++) y--;
+        int depth = 1 + random.nextInt(5);
+        for (int k = 0; k <= depth; k++) if (y - k <= least || !SeaFloor.soft(level.getBlockState(at.set(x, y - k, z)))) return false;
+        BlockPos place = at.immutable();
+        // Que no asome por el costado de un monton.
+        for (Direction d : Direction.values()) if (!level.isLoaded(place.relative(d)) || !level.getBlockState(place.relative(d)).isSolidRender(level, place.relative(d))) return false;
+        level.setBlock(place, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         scatter(level, place);
         return true;
     }
@@ -103,7 +130,7 @@ public final class Rubble {
 
     /** Un barco que todavia se mueve no cuenta: lo que cayera encima se quedaria colgado en medio del agua al pasar el casco de largo. */
     private static boolean settled(Ship ship) {
-        return ship.landings() > 0 && ship.stillFor() >= 20;
+        return ship.isBuried() || ship.landings() > 0 && ship.stillFor() >= 20;
     }
 
     private static void fall(ServerLevel level, BlockPos.MutableBlockPos at) {

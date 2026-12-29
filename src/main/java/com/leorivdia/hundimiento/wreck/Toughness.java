@@ -78,6 +78,18 @@ public final class Toughness {
         return state.getBlock() instanceof SnowLayerBlock;
     }
 
+    /**
+     * Si en un barco hace de chapa. Casi nadie construye un casco con bloques de hierro: se usa hormigon, terracota o piedra del color que toca, y tiene que
+     * crujir y romperse como el acero al que representa. La madera, la lana, el cristal y la tierra no.
+     */
+    public static boolean isPlating(BlockState state) {
+        if (isMetal(state)) return true;
+        SoundType sound = state.getSoundType();
+        if (sound == SoundType.WOOD || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD || sound == SoundType.NETHER_WOOD || sound == SoundType.WOOL || sound == SoundType.GLASS
+                || state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS) || state.is(BlockTags.WOOL) || isSoil(state) || isIce(state)) return false;
+        return state.is(BlockTags.MINEABLE_WITH_PICKAXE);
+    }
+
     public static boolean isMetal(BlockState state) {
         SoundType sound = state.getSoundType();
         return sound == SoundType.METAL || sound == SoundType.COPPER || sound == SoundType.NETHERITE_BLOCK || sound == SoundType.ANVIL

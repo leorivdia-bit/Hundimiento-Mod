@@ -135,5 +135,6 @@
   "hundimiento.configuration.section.hundimiento.server.toml.title": "Del mundo (físicas y daños)",
   "hundimiento.configuration.section.hundimiento.client.toml.title": "De este ordenador (dibujo y sonido)",
   "hundimiento.configuration.estela": "Estela",
-  "hundimiento.configuration.estela.tooltip": "Dibujar la espuma que dejan los barcos y las olas que abre la proa."
+  "hundimiento.configuration.estela.tooltip": "Dibujar la espuma que dejan los barcos y las olas que abre la proa.",
+  "block.hundimiento.sedimento": "Sedimento"
 }

@@ -129,7 +129,7 @@ public final class PruebaLarga {
             }
             log("barco " + k + ": casco roto o agrietado, de proa a popa: " + text + "; " + (s == null ? "" : s.wreckState()));
             if (TOUCH[k] > 0 && STERN[k] > 0) touched++;
-            if (worst > 0.25) hurt++;
+            if (worst > 0.2) hurt++;
         }
         int bodies = 0, crumbs = 0, towers = 0, adrift = 0;
         for (ServerSubLevel b : SubLevelContainer.getContainer(level).getAllSubLevels()) {

@@ -180,7 +180,17 @@ public final class WaterRenderer {
         shader.safeGetUniform("SkyTint").set((float) sky.x, (float) sky.y, (float) sky.z);
         buffer.bind();
         if (mesh != null) buffer.upload(mesh);
+        // Una lamina pegada a la cara de un bloque gana siempre: si no, las dos se pelean por el mismo sitio y parpadea.
+        boolean flush = shader == waterShader;
+        if (flush) {
+            RenderSystem.enablePolygonOffset();
+            RenderSystem.polygonOffset(-1, -6);
+        }
         buffer.drawWithShader(event.getModelViewMatrix(), event.getProjectionMatrix(), shader);
+        if (flush) {
+            RenderSystem.polygonOffset(0, 0);
+            RenderSystem.disablePolygonOffset();
+        }
         VertexBuffer.unbind();
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
@@ -268,10 +278,22 @@ public final class WaterRenderer {
     private static float[] shownDepth = new float[0], shownHeight = new float[0];
     /** Esquinas de la superficie de una columna: a lo largo de los dos ejes, altura, hondura, espuma y corriente. */
     private static double[][] corner = new double[10][7], cut = new double[10][7];
+    /** Alturas de las cuatro esquinas antes de recortar. */
+    private static final double[] EDGE = new double[4];
+    /** Hacia que vecinas de la columna en curso cae el agua por un escalon, en lugar de seguir la misma superficie. */
+    private static final boolean[] DROP = new boolean[4];
+
+    /** Si entre dos columnas hay un salto: el borde queda por encima del agua de la de abajo. */
+    private static boolean drops(Fluid f, float[] d, float[] h, int i, int j, int way) {
+        if (j < 0 || d[j] > f.cap[j] - 0.05f && d[i] > f.cap[i] - 0.05f) return false;
+        int high = h[i] >= h[j] ? i : j, low = high == i ? j : i;
+        return h[high] - h[low] > 0.35 && f.height(f.u[low] + 0.5, f.v[low] + 0.5, f.sill(i, way)) > h[low] + 0.12;
+    }
 
     /**
-     * El agua que corre por una sala. Cada columna tiene su propia altura; en las esquinas se junta con la de sus vecinas, asi que la superficie es
-     * continua. Un charco queda plano y horizontal, y una lamina que baja por el suelo se le pega y acaba en punta.
+     * El agua que corre por las salas. Cada columna tiene su propia altura; en las esquinas se junta con la de sus vecinas, asi que la superficie es
+     * continua. Un charco queda plano y horizontal, y una lamina que baja por el suelo se le pega y acaba en punta. Donde el agua cae por un escalon se
+     * dibuja la cortina que va de un nivel al otro.
      */
     private static void buildPool(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, RoomWater.Pool pool, float partial, int range) {
         Fluid f = pool.fluid;
@@ -285,21 +307,33 @@ public final class WaterRenderer {
             d[i] = Math.min(f.cap[i], f.before[i] + (f.depth[i] - f.before[i]) * partial);
             h[i] = (float) f.height(f.u[i] + 0.5, f.v[i] + 0.5, f.floor[i] + d[i]);
         }
+        // Con los ojos dentro del agua, lo que cae por encima no se ve como una cortina.
+        pose.transformPositionInverse(TMP.set(camera.x, camera.y, camera.z)).sub(l.ox, l.oy, l.oz);
+        int eye = f.at(TMP.x, TMP.y, TMP.z);
+        boolean below = eye >= 0 && f.sense * (f.axis == 0 ? TMP.x : f.axis == 1 ? TMP.y : TMP.z) < f.floor[eye] + d[eye];
         double steep = 0.7 * (Math.abs(f.along(1, 0, 0)) + Math.abs(f.along(0, 1, 0))) + 0.03, baseX = Math.floor(camera.x / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
         for (int i = 0; i < f.count; i++) {
-            boolean wet = d[i] > 0.015f;
+            boolean wet = d[i] > THIN, brim = d[i] > f.cap[i] - 0.02f;
             int touching = 0;
             double level = 0, deep = 0;
             for (int w = 0; w < 4; w++) {
                 int j = f.neighbor(i, w);
-                if (j < 0 || d[j] <= 0.015f) continue;
+                DROP[w] = drops(f, d, h, i, j, w);
+                if (j < 0 || d[j] <= THIN || DROP[w]) continue;
                 touching++;
                 level += h[j];
                 deep += d[j];
             }
             if (!wet && touching == 0) continue;
-            // Llena hasta el techo y rodeada de columnas llenas: no hay superficie que ver.
-            if (d[i] > f.cap[i] - 0.02f && (touching == 0 || deep / touching > f.cap[i] - 0.05)) continue;
+            // Llena hasta el techo no tiene superficie que ver, salvo que a su lado el agua quede mas baja que ese techo.
+            if (brim) {
+                boolean open = false;
+                for (int w = 0; w < 4 && !open; w++) {
+                    int j = f.neighbor(i, w);
+                    open = j >= 0 && d[j] < f.cap[j] - 0.02f && h[j] < h[i] - 0.03;
+                }
+                if (!open) continue;
+            }
             if (wet) {
                 level += h[i];
                 deep += d[i];
@@ -309,15 +343,23 @@ public final class WaterRenderer {
             deep /= touching;
             for (int c = 0; c < 4; c++) {
                 int cu = c == 1 || c == 2 ? 1 : 0, cv = c > 1 ? 1 : 0;
-                int a = f.neighbor(i, cu == 1 ? 0 : 2), b = f.neighbor(i, cv == 1 ? 1 : 3), e = a >= 0 ? f.neighbor(a, cv == 1 ? 1 : 3) : -1;
-                if (e < 0 && b >= 0) e = f.neighbor(b, cu == 1 ? 0 : 2);
+                int wa = cu == 1 ? 0 : 2, wb = cv == 1 ? 1 : 3, a = DROP[wa] ? -1 : f.neighbor(i, wa), b = DROP[wb] ? -1 : f.neighbor(i, wb);
+                // La de la esquina, solo si se llega a ella sin saltar ningun escalon.
+                int e = a >= 0 ? f.neighbor(a, wb) : -1;
+                if (e >= 0 && drops(f, d, h, a, e, wb)) e = -1;
+                if (e < 0 && b >= 0) {
+                    e = f.neighbor(b, wa);
+                    if (e >= 0 && drops(f, d, h, b, e, wa)) e = -1;
+                }
                 double sumH = 0, sumD = 0, vu = 0, vv = 0;
                 int n = 0, all = 0;
                 for (int m = 0; m < 4; m++) {
                     int j = m == 0 ? i : m == 1 ? a : m == 2 ? b : e;
                     if (j < 0) continue;
+                    // Una llena hasta un techo mas bajo no dice a que altura esta la superficie.
+                    if (j != i && !brim && d[j] > f.cap[j] - 0.02f && h[j] < h[i]) continue;
                     all++;
-                    if (d[j] <= 0.015f) continue;
+                    if (d[j] <= THIN) continue;
                     n++;
                     sumH += h[j];
                     sumD += d[j];
@@ -335,19 +377,20 @@ public final class WaterRenderer {
                 double[] p = corner[c];
                 p[0] = pu;
                 p[1] = pv;
-                p[2] = film + (flat - film) * w;
+                p[2] = EDGE[c] = film + (flat - film) * w;
                 p[3] = n > 0 ? here : 0;
                 if (n > 0) {
                     vu /= n;
                     vv /= n;
                 }
                 double fast = Math.hypot(vu, vv);
-                // Espuma donde corre, en el frente que avanza y contra las paredes.
-                p[4] = 0.62 * Math.max(0, Math.min(1, (fast - 0.5) / 3)) + (n < all ? 0.42 * Math.min(1, fast) : 0) + (all < 4 ? 0.10 + 0.25 * Math.min(1, fast / 2) : 0) + 0.22 * pool.churn;
+                // Espuma donde corre de verdad, en el frente que avanza y contra las paredes. Una pelicula fina no hace espuma: se veria una sabana blanca.
+                double white = 0.55 * Math.max(0, Math.min(1, (fast - 1.2) / 4)) + (n < all ? 0.3 * Math.min(1, fast / 2) : 0) + (all < 4 ? 0.06 + 0.16 * Math.min(1, fast / 3) : 0) + 0.22 * pool.churn[f.room[i]];
+                p[4] = Math.min(0.62, white) * Math.max(0, Math.min(1, (here - 0.03) / 0.22));
                 p[5] = vu;
                 p[6] = vv;
             }
-            int n = trim(4, f.floor[i] + 0.008, 1);
+            int n = trim(4, f.floor[i] + 0.02, 1);
             n = trim(n, f.floor[i] + f.cap[i] - 0.002, -1);
             if (n < 3) continue;
             boolean near = false;
@@ -371,6 +414,42 @@ public final class WaterRenderer {
                 vertex(out, k);
                 vertex(out, k + 1);
             }
+            if (wet && !below) for (int w = 0; w < 4; w++) if (DROP[w] && h[f.neighbor(i, w)] < h[i]) lip(out, mc, body, pose, l, camera, f, d, h, i, w);
+        }
+    }
+
+    /** Por debajo de esto un tramo se da por seco. */
+    private static final float THIN = 0.03f;
+
+    /** El agua que salta de una columna a otra mucho mas baja: una cortina desde su borde hasta el agua, o el suelo, de abajo. */
+    private static void lip(BufferBuilder out, Minecraft mc, ClientSubLevel body, Pose3dc pose, HullLayout l, Vec3 camera, Fluid f, float[] d, float[] h, int i, int w) {
+        int j = f.neighbor(i, w);
+        // Los dos extremos del borde, en el orden de las esquinas.
+        int c0 = w == 0 ? 1 : w == 1 ? 2 : w == 2 ? 3 : 0, c1 = (c0 + 1) % 4;
+        double foot = f.floor[j] + Math.max(0.02, d[j]), sill = f.sill(i, w);
+        double u0 = f.u[i] + (c0 == 1 || c0 == 2 ? 1 : 0), v0 = f.v[i] + (c0 > 1 ? 1 : 0), u1 = f.u[i] + (c1 == 1 || c1 == 2 ? 1 : 0), v1 = f.v[i] + (c1 > 1 ? 1 : 0);
+        double t0 = Math.max(sill + 0.03, EDGE[c0]), t1 = Math.max(sill + 0.03, EDGE[c1]), out0 = 0.05 + 0.2 * Math.min(1, d[i]);
+        if (Math.min(t0, t1) - foot < 0.1) return;
+        double du = w == 0 ? out0 : w == 2 ? -out0 : 0, dv = w == 1 ? out0 : w == 3 ? -out0 : 0;
+        double baseX = Math.floor(camera.x / 256) * 256, baseY = Math.floor(camera.y / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
+        int rough = (int) (255 * Math.min(0.75, 0.25 + 0.25 * Math.min(2, h[i] - h[j]))) << 24 | STILL;
+        for (int k = 0; k < 4; k++) {
+            boolean left = k == 0 || k == 3;
+            double pu = (left ? u0 : u1) + (k > 1 ? du : 0), pv = (left ? v0 : v1) + (k > 1 ? dv : 0), s = f.sense * (k > 1 ? foot : left ? t0 : t1);
+            double x = f.axis == 0 ? s : pu, y = f.axis == 1 ? s : pv, z = f.axis == 0 ? pu : f.axis == 1 ? pv : s;
+            pose.transformPosition(TMP.set(l.ox + x, l.oy + y, l.oz + z));
+            VX[k] = (float) (TMP.x - camera.x);
+            VY[k] = (float) (TMP.y - camera.y);
+            VZ[k] = (float) (TMP.z - camera.z);
+            VU[k] = (float) (w % 2 == 0 ? TMP.z - baseZ : TMP.x - baseX);
+            VV[k] = (float) (TMP.y - baseY);
+            VC[k] = rough;
+            VL[k] = light(mc, body, l, x + (f.axis == 0 ? 0 : 0.4 * Math.signum(du)), y, z);
+        }
+        for (int k = 1; k < 3; k++) {
+            vertex(out, 0);
+            vertex(out, k);
+            vertex(out, k + 1);
         }
     }
 
@@ -468,7 +547,8 @@ public final class WaterRenderer {
     private static void buildWalls(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera) {
         HullLayout l = ship.layout;
         for (int o = 0; o < l.openingCount; o++) {
-            if (l.crack[o]) continue;
+            // Entre dos salas que comparten el agua en marcha no hay pared que valga: se la ve pasar.
+            if (l.crack[o] || ship.running.joined(l.oa[o], l.ob[o])) continue;
             if ((l.oa[o] == 0 || l.ob[o] == 0) && seam(out, mc, ship, body, pose, camera, o)) continue;
             double a = ship.surfaceBeside(l.oa[o], o), b = ship.surfaceBeside(l.ob[o], o), low = Math.min(a, b), high = Math.max(a, b);
             if (high - low < 0.002) continue;

@@ -2,7 +2,12 @@ package com.leorivdia.hundimiento.mixin;
 
 import com.leorivdia.hundimiento.ship.HiddenWater;
 import com.leorivdia.hundimiento.ship.Impacts;
+import com.leorivdia.hundimiento.ship.Ship;
+import com.leorivdia.hundimiento.ship.ShipManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.ryanhcode.sable.physics.chunk.VoxelNeighborhoodState;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -31,6 +36,23 @@ public abstract class RapierPhysicsPipelineMixin {
     private double[] hundimiento$readCollisions(double[] collisions) {
         Impacts.read(level, collisions, activeSubLevels::get);
         return collisions;
+    }
+
+    /**
+     * A un pecio parado en la arena se le da como caja un trozo vacio muy por encima de el: el motor de fisicas deja de comparar sus bloques con los del
+     * fondo. Son los mismos dieciseis bloques de una seccion entera, como los guarda el, para que no descoloque ninguno.
+     */
+    @WrapOperation(method = "onStatsChanged", at = @At(value = "INVOKE", target = "Ldev/ryanhcode/sable/physics/impl/rapier/Rapier3D;setLocalBounds(JIIIIIII)V"))
+    private void hundimiento$thinWreck(long scene, int id, int x0, int y0, int z0, int x1, int y1, int z1, Operation<Void> original, @Local(argsOnly = true) ServerSubLevel body) {
+        Ship ship = ShipManager.get(level, body);
+        int[] box = ship == null ? null : ship.touchable();
+        if (box == null || box.length > 0) {
+            if (box == null) original.call(scene, id, x0, y0, z0, x1, y1, z1);
+            else original.call(scene, id, box[0], box[1], box[2], box[3], box[4], box[5]);
+            return;
+        }
+        int x = x0 & ~15, y = (y1 & ~15) + 64, z = z0 & ~15;
+        original.call(scene, id, x, y, z, x + 15, y + 15, z + 15);
     }
 
     /** Se llama justo despues de consultar el bloque; si era agua oculta, la celda queda vacia. */

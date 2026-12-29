@@ -23,6 +23,8 @@ public final class Forecast {
     private Girder girder;
     private double breaking = Double.NaN, strain;
     private final double ix, iy, iz;
+    /** Lo que tiene ya de naufragio, de 0 a 1, y volumen macizo del casco. */
+    private double fall, volume;
 
     /** up es la vertical vista desde el barco y height la altura del origen de la rejilla; el mar queda a la altura sea. */
     public Forecast(FloodSim sim, Body body, double upX, double upY, double upZ, double height, double sea) {
@@ -36,6 +38,7 @@ public final class Forecast {
         java.util.Arrays.fill(sim.solidTop, sea);
         java.util.Arrays.fill(sim.solidFloor, -1e9);
         SolidBricks s = sim.layout.solids;
+        for (float x : s.volume) volume += x;
         double lx = s.maxX - s.minX + 1, ly = s.maxY - s.minY + 1, lz = s.maxZ - s.minZ + 1;
         ix = body.mass * (ly * ly + lz * lz) / 9;
         iy = body.mass * (lx * lx + lz * lz) / 9;
@@ -80,8 +83,10 @@ public final class Forecast {
         sim.setPose(ux, uy, uz, h);
         sim.computeForces(body.seaWeight, body.floodWeight);
         sim.addSolids(body.seaWeight, 0, 0, 0, 0, 0, 0, 0, body.cx, body.cy, body.cz);
+        // Con todo el casco bajo el agua y mas peso que empuje deja de comportarse como un barco y cae cada vez mas deprisa, igual que en el juego.
+        fall = Math.max(0, Math.min(0.97, fall + (sim.wetSolids > 0.97 * volume && sim.lift < body.mass * body.gravity ? dt / 2 : -dt)));
         double keep = Math.exp(-1.2 * dt);
-        v = (v + (sim.lift / body.mass - body.gravity) * 0.6 * dt) * keep;
+        v = (v + (sim.lift / body.mass - body.gravity) * (0.6 + 0.4 * fall) * dt) * Math.exp(-1.2 * (1 - 0.8 * fall) * dt);
         double mx = sim.momentX - sim.lift * body.cx, my = sim.momentY - sim.lift * body.cy, mz = sim.momentZ - sim.lift * body.cz;
         wx = (wx + (my * uz - mz * uy) / ix * dt) * keep;
         wy = (wy + (mz * ux - mx * uz) / iy * dt) * keep;

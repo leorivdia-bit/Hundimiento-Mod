@@ -33,7 +33,13 @@ final class ClientShip {
     final java.util.Map<Long, Stream> streams = new java.util.LinkedHashMap<>();
     /** Agitacion de cada sala segun el agua que le cae. */
     float[] turbulence = new float[0];
-    private WaterPayload early;
+    /** El agua que ha llegado para formas del barco que todavia se estan preparando: la ultima de cada una. */
+    private final java.util.TreeMap<Integer, WaterPayload> early = new java.util.TreeMap<>();
+    /** La ultima forma recibida que falta por preparar, y si ya hay una en ello. */
+    final java.util.TreeMap<Integer, byte[]> earlySmoke = new java.util.TreeMap<>();
+    byte[] waiting;
+    int waitingVersion;
+    boolean building;
     boolean fresh;
     int nextFlowSound;
     /** Salas sin suelo propio: el agua cae a la de abajo en vez de quedarse encima. Y altura del suelo de cada una. */
@@ -77,24 +83,34 @@ final class ClientShip {
         return (long) room << 48 | (long) x << 32 | (long) y << 16 | z;
     }
 
-    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask, RoomBoxes boxes, Panel.Profile profile) {
+    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask, RoomBoxes boxes, Panel.Profile profile, @org.jetbrains.annotations.Nullable FloodSim.Transfer carry) {
         this.boxes = boxes;
         this.profile = profile;
         if (this.mask != null) this.mask.close();
         running.reshape();
+        FloodSim old = sim;
         this.version = version;
         this.layout = layout;
         this.sim = new FloodSim(layout);
         this.fullBricks = full;
         this.mask = mask;
+        // El agua sigue donde estaba, aunque las salas se llamen ahora de otra manera.
+        fresh = old == null || carry == null;
+        if (!fresh) sim.inherit(old, carry);
         target = new float[layout.roomCount + 1];
+        for (int r = 1; r < target.length; r++) target[r] = (float) sim.water[r];
         turbulence = new float[layout.roomCount + 1];
+        earlySmoke.headMap(version, false).clear();
+        smoke = earlySmoke.getOrDefault(version, new byte[0]);
+        earlySmoke.remove(version);
         jets = new WaterPayload.Jet[0];
         for (Stream s : streams.values()) s.orphan();
         findFloors();
-        fresh = true;
-        if (early != null && early.version() == version) setWater(early);
-        early = null;
+        early.headMap(version, false).clear();
+        WaterPayload water = early.remove(version);
+        if (water != null) setWater(water);
+        if (old != null) sim.follow(old);
+        running.refit();
     }
 
     private void findFloors() {
@@ -185,7 +201,10 @@ final class ClientShip {
     void setWater(WaterPayload p) {
         if (p.version() != version) {
             // El agua puede llegar antes de terminar de preparar la forma nueva.
-            if (p.version() > version) early = p;
+            if (p.version() > version) {
+                early.put(p.version(), p);
+                if (early.size() > 12) early.pollFirstEntry();
+            }
             return;
         }
         if (p.water().length != target.length) return;

@@ -11,6 +11,7 @@
     "ChunkHolderMixin",
     "ChunkMapMixin",
     "EntityMixin",
+    "FallingBlockMixin",
     "LevelChunkMixin",
     "PlotChunkHolderMixin",
     "RapierPhysicsPipelineMixin",
@@ -38,7 +39,12 @@
     "WaterOcclusionRendererMixin",
     "sodium.LightDataAccessMixin",
     "sodium.ShaderChunkRendererMixin",
-    "sodium.ShaderLoaderMixin"
+    "sodium.ShaderLoaderMixin",
+    "BlockEntityRenderDispatcherMixin",
+    "ReachAroundPoolMixin",
+    "ReachAroundSubLevelRenderDispatcherMixin",
+    "SectionCompilerMixin",
+    "sodium.BlockRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

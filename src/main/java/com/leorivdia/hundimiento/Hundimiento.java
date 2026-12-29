@@ -1,9 +1,11 @@
 package com.leorivdia.hundimiento;
 
 import com.leorivdia.hundimiento.client.ClientShips;
+import com.leorivdia.hundimiento.net.BendPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.PanelPayload;
 import com.leorivdia.hundimiento.net.FlotsamPayload;
+import com.leorivdia.hundimiento.net.SiltPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
 import com.leorivdia.hundimiento.net.StatePayload;
 import com.leorivdia.hundimiento.net.WaterPayload;
@@ -19,6 +21,7 @@ import com.leorivdia.hundimiento.ship.Doors;
 import com.leorivdia.hundimiento.ship.Repairs;
 import com.leorivdia.hundimiento.ship.Stale;
 import com.leorivdia.hundimiento.wreck.Debris;
+import com.leorivdia.hundimiento.wreck.Sediment;
 import com.leorivdia.hundimiento.ship.ShipManager;
 import com.mojang.logging.LogUtils;
 import dev.ryanhcode.sable.sublevel.plot.heat.SubLevelHeatMapManager;
@@ -42,6 +45,8 @@ public final class Hundimiento {
         ShipWater.server = ShipManager.WATER;
         modBus.addListener(Hundimiento::registerPayloads);
         Debris.TYPES.register(modBus);
+        Sediment.BLOCKS.register(modBus);
+        com.leorivdia.hundimiento.ship.Vigil.register();
         NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStarting);
@@ -59,12 +64,14 @@ public final class Hundimiento {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("5");
+        PayloadRegistrar registrar = event.registrar("7");
         registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(PanelPayload.TYPE, PanelPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(FlotsamPayload.TYPE, FlotsamPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(SiltPayload.TYPE, SiltPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(SmokePayload.TYPE, SmokePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(StatePayload.TYPE, StatePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(BendPayload.TYPE, BendPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playBidirectional(DrawnPayload.TYPE, DrawnPayload.CODEC, new DirectionalPayloadHandler<>((payload, context) -> Drawn.receive(payload),
                 (payload, context) -> Splitting.drawn(context.player().getUUID(), payload.ticket())));

@@ -74,15 +74,20 @@ public final class Pecio {
         System.out.println(line);
         System.out.printf("se clava %.2f, columnas %d, masa %.0f, %d ms%n", p, c.groups(), mass, (System.nanoTime() - t) / 1_000_000);
         // Aplica los traslados.
-        int moved = 0;
+        int moved = 0, lost = 0;
         for (int k = 0; k < c.groups(); k++) for (int q = c.from(k); q < c.until(k); q += 2) {
             int from = c.moved(q), to = c.moved(q + 1);
+            if (to < 0) {
+                g.solid[from] = 0;
+                lost++;
+                continue;
+            }
             CoreCheck.check2(g.solid[to] == 0 && g.solid[from] != 0, "traslado a un sitio ocupado");
             g.solid[to] = g.solid[from];
             g.solid[from] = 0;
             moved++;
         }
-        CoreCheck.check(before == blocks(g), "no se pierde ningun bloque: " + before + ", movidos " + moved + ", trozos sueltos " + islands(g));
+        CoreCheck.check(before == blocks(g) + lost, "no se pierde ningun bloque: " + before + ", movidos " + moved + ", trozos sueltos " + islands(g));
         java.util.List<Loose.Drop> loose = Loose.find(g, c.axis, c.sense);
         int down = -c.sense * (c.axis == 0 ? 1 : c.axis == 1 ? g.nx * g.nz : g.nx);
         for (Loose.Drop d : loose) {

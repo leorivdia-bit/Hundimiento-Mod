@@ -18,59 +18,83 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * El agua que corre por las salas cercanas al jugador. El servidor dice cuanta entra por cada hueco y cuanta hay en cada sala; aqui se ve como llega:
- * cae donde rompe el chorro, baja por el suelo, choca con la pared y se va amontonando. Donde no ha llegado, el suelo sigue seco.
+ * El agua que corre por las salas cercanas al jugador, toda en un mismo fluido: pasa por las puertas, cae por las escaleras y las rejillas y se remansa donde
+ * puede. El servidor manda cuanta hay en cada sala y cuanta entra del mar; aqui se ve por donde llega. Si las dos cuentas se separan, se van igualando
+ * despacio y por igual en toda la sala.
  */
 final class RoomWater {
-    private static final double REACH = 56;
-    private static final int BUDGET = 30_000;
+    private static final double REACH = 48;
+    private static final int BUDGET = 18_000;
 
-    /** Una sala con su agua en marcha. */
+    /** Las salas que comparten agua en marcha. */
     static final class Pool {
         final Fluid fluid;
-        /** Tramos junto a cada hueco, por su numero en la forma del barco. */
+        final boolean[] in;
+        final int[] rooms;
+        /** Tramos junto a cada hueco: hueco * 2 por el lado de oa y hueco * 2 + 1 por el de ob. */
         private final Map<Integer, int[]> doors = new HashMap<>();
-        /** Huecos en el suelo por los que el agua se va a la sala de abajo. */
-        private final List<Integer> drains = new ArrayList<>();
-        private int calm;
-        float churn;
+        /** Agua que hay y que falta en cada sala, y cuantos ticks lleva muy lejos de la cuenta del servidor. */
+        private final double[] have, missing;
+        private final int[] lost;
+        private int calm, age;
+        float[] churn;
 
-        Pool(Fluid fluid) {
+        Pool(Fluid fluid, int[] rooms, int count) {
             this.fluid = fluid;
+            this.rooms = rooms;
+            in = new boolean[count + 1];
+            for (int r : rooms) in[r] = true;
+            have = new double[count + 1];
+            missing = new double[count + 1];
+            lost = new int[count + 1];
+            churn = new float[count + 1];
         }
     }
 
     private final ClientShip ship;
-    private Map<Integer, Pool> pools = new HashMap<>();
-    /** Las de antes de que cambiara la forma del barco, para no perder de vista el agua que ya corria. */
-    private @Nullable Map<Integer, Pool> former;
-    private int formerX, formerY, formerZ, formerAge;
+    private @Nullable Pool pool;
+    /** El de antes de que cambiara la forma del barco, para no perder de vista el agua que ya corria. */
+    private @Nullable Pool former;
+    private int formerX, formerY, formerZ, wait;
 
     RoomWater(ClientShip ship) {
         this.ship = ship;
     }
 
     @Nullable Pool pool(int room) {
-        return pools.isEmpty() ? null : pools.get(room);
+        return pool != null && room > 0 && room < pool.in.length && pool.in[room] ? pool : null;
+    }
+
+    /** Si el agua pasa sola de una sala a la otra, sin que haga falta dibujar nada en el hueco. */
+    boolean joined(int a, int b) {
+        return pool(a) != null && pool(b) != null;
     }
 
     /** La forma del barco va a cambiar: las salas se numeran de otra manera. */
     void reshape() {
-        if (ship.layout == null || pools.isEmpty()) return;
-        former = pools;
+        memo.clear();
+        if (ship.layout == null || pool == null) return;
+        former = pool;
         formerX = ship.layout.ox;
         formerY = ship.layout.oy;
         formerZ = ship.layout.oz;
-        formerAge = 0;
-        pools = new HashMap<>();
+        pool = null;
+        wait = 0;
     }
 
-    void clear() {
-        pools = new HashMap<>();
+    /** La forma nueva ya esta: se vuelve a montar en el acto, sin que se vea ni un fotograma sin agua. */
+    void refit() {
+        if (former == null || ship.layout == null || ship.sim == null) return;
+        choose(ship.layout);
         former = null;
     }
 
-    private final Vector3d tmp = new Vector3d(), eye = new Vector3d(), lean = new Vector3d();
+    void clear() {
+        memo.clear();
+        pool = former = null;
+    }
+
+    private final Vector3d tmp = new Vector3d(), eye = new Vector3d(), lean = new Vector3d(0, 1, 0);
 
     void tick(ClientLevel level, Pose3dc pose, Vec3 ear) {
         HullLayout l = ship.layout;
@@ -78,141 +102,190 @@ final class RoomWater {
             clear();
             return;
         }
-        if (former != null && ++formerAge > 40) former = null;
         // Todo va en ejes de la rejilla del barco. La vertical es la que nota el agua: se echa hacia un lado si el barco gira o frena.
         pose.transformPositionInverse(eye.set(ear.x, ear.y, ear.z)).sub(l.ox, l.oy, l.oz);
         lean.set(ship.up).mul(9.81).add(ship.sway()).normalize();
-        choose(l);
-        for (var it = pools.entrySet().iterator(); it.hasNext(); ) {
-            var e = it.next();
-            if (!run(l, pose, e.getKey(), e.getValue())) it.remove();
+        if (pool == null || --wait <= 0) {
+            wait = 10;
+            choose(l);
         }
+        if (pool == null) return;
+        stir(level, pose, l, pool.fluid);
+        run(l, pose, pool);
+        if (pool == null) return;
         if (Config.PARTICULAS.get()) spray(level, pose, l);
         roar(level, pose, l);
     }
 
-    /** Se queda con las salas a medio llenar mas cercanas. */
-    private void choose(HullLayout l) {
-        record Near(int room, double distance) {
-        }
-        List<Near> near = new ArrayList<>();
-        for (int r = 1; r <= l.roomCount; r++) {
-            double water = ship.sim.water[r];
-            if (water < 0.03 || water > 0.992 * l.roomCells[r]) continue;
-            double best = 1e9;
-            for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) best = Math.min(best, eye.distanceSquared(l.bx[b], l.by[b], l.bz[b]));
-            if (best < REACH * REACH) near.add(new Near(r, best));
-        }
-        near.sort((a, b) -> Double.compare(a.distance, b.distance));
-        Map<Integer, Pool> kept = new HashMap<>();
-        int columns = 0, built = 0;
-        for (Near n : near) {
-            Pool pool = pools.get(n.room);
-            if (pool == null) {
-                if (built >= 3) continue;
-                built++;
-                pool = open(l, n.room, -1);
-                if (pool == null) continue;
-            }
-            columns += pool.fluid.count;
-            if (columns > BUDGET && !kept.isEmpty()) break;
-            kept.put(n.room, pool);
-        }
-        pools = kept;
+    private boolean soggy(int room) {
+        return room > 0 && ship.sim.water[room] > 0.03;
     }
 
-    private @Nullable Pool open(HullLayout l, int room, int axis) {
-        Fluid f = Fluid.of(l, room, lean.x, lean.y, lean.z, axis);
-        if (f == null) return null;
-        Pool pool = new Pool(f);
-        for (int o = 0; o < l.openingCount; o++) {
-            if (l.oa[o] != room && l.ob[o] != room) continue;
-            pool.doors.put(o, beside(l, f, o, l.oa[o] == room ? -l.dir[o] : l.dir[o]));
-            // Un hueco en el suelo: la vertical entra por el hacia dentro de la sala.
-            double way = (l.oa[o] == room ? -l.dir[o] : l.dir[o]) * (l.axis[o] == 0 ? lean.x : l.axis[o] == 1 ? lean.y : lean.z);
-            if (!l.crack[o] && l.axis[o] == f.axis && way > 0) pool.drains.add(o);
+    private boolean brimming(HullLayout l, int room) {
+        return ship.sim.water[room] > (pool(room) != null ? 0.998 : 0.985) * l.roomCells[room];
+    }
+
+    /** Se queda con las salas mojadas mas cercanas y con las que tienen al lado, por donde el agua puede seguir. */
+    private void choose(HullLayout l) {
+        double[] far = new double[l.roomCount + 1];
+        for (int r = 1; r <= l.roomCount; r++) {
+            double best = 1e9;
+            for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) best = Math.min(best, eye.distanceSquared(l.bx[b], l.by[b], l.bz[b]));
+            far[r] = Math.sqrt(best);
         }
-        double water = ship.sim.water[room];
-        if (former != null) for (Pool old : former.values()) f.inherit(old.fluid, formerX - l.ox, formerY - l.oy, formerZ - l.oz);
-        // Si apenas ha empezado a entrar, se ve llegar; si ya habia mucha cuando nos hemos acercado, esta en reposo.
-        if (f.volume() < 0.3 * water && water > Math.max(2.5, 0.012 * l.roomCells[room])) still(f, room);
-        return pool;
+        boolean[] want = new boolean[l.roomCount + 1];
+        for (int r = 1; r <= l.roomCount; r++) want[r] = soggy(r) && !brimming(l, r) && far[r] < REACH + (pool(r) != null ? 10 : 0);
+        boolean[] beside = new boolean[l.roomCount + 1];
+        for (int o = 0; o < l.openingCount; o++) {
+            int a = l.oa[o], b = l.ob[o];
+            if (l.crack[o] || a == 0 || b == 0) continue;
+            // La que ya esta llena tambien cuenta si da a una que no lo esta: de ahi viene el agua.
+            if (want[a] && !want[b] && far[b] < REACH) beside[b] = true;
+            if (want[b] && !want[a] && far[a] < REACH) beside[a] = true;
+        }
+        List<Integer> order = new ArrayList<>();
+        for (int r = 1; r <= l.roomCount; r++) if (want[r] || beside[r]) order.add(r);
+        if (order.isEmpty()) {
+            pool = null;
+            return;
+        }
+        order.sort((a, b) -> Double.compare(far[a] + (want[a] ? 0 : 12), far[b] + (want[b] ? 0 : 12)));
+        int columns = 0, n = 0;
+        for (int r : order) {
+            columns += l.roomCells[r] / 2 + 4;
+            if (columns > 2 * BUDGET && n > 0) break;
+            n++;
+        }
+        if (pool != null) {
+            // Si las que hay bastan, no se toca nada: volver a montarlo cuesta.
+            boolean enough = true;
+            for (int k = 0; k < n && enough; k++) enough = pool.in[order.get(k)] || !want[order.get(k)] && far[order.get(k)] > 16;
+            if (enough && (pool.rooms.length <= n + 30 || pool.age < 200)) return;
+        }
+        open(l, order.subList(0, n), -1);
+    }
+
+    private void open(HullLayout l, List<Integer> chosen, int axis) {
+        Fluid f = null;
+        int[] rooms = new int[0];
+        for (int n = chosen.size(); n > 0 && f == null; n = n * 2 / 3) {
+            rooms = chosen.subList(0, n).stream().mapToInt(r -> r).toArray();
+            f = Fluid.of(l, rooms, lean.x, lean.y, lean.z, axis);
+        }
+        if (f == null) {
+            pool = null;
+            return;
+        }
+        Pool next = new Pool(f, rooms, l.roomCount);
+        for (int o = 0; o < l.openingCount; o++) {
+            // Por el lado de oa el hueco mira hacia dir, asi que la sala queda al contrario.
+            if (l.oa[o] > 0 && next.in[l.oa[o]]) next.doors.put(o * 2, beside(l, f, o, -l.dir[o], l.oa[o]));
+            if (l.ob[o] > 0 && next.in[l.ob[o]]) next.doors.put(o * 2 + 1, beside(l, f, o, l.dir[o], l.ob[o]));
+        }
+        boolean[] known = new boolean[l.roomCount + 1];
+        if (former != null) f.inherit(former.fluid, formerX - l.ox, formerY - l.oy, formerZ - l.oz, known);
+        else if (pool != null) f.inherit(pool.fluid, 0, 0, 0, known);
+        // Las que no se estaban siguiendo empiezan en reposo, con el agua que diga el servidor.
+        for (int r : rooms) if (!known[r]) still(f, r);
+        f.keep();
+        pool = next;
     }
 
     /** El agua de una sala en reposo: plana, y ni una gota mas de la que hay. */
     private void still(Fluid f, int room) {
-        f.rest(ship.sim.level[room] - ship.sim.origin());
         double water = ship.sim.water[room];
-        if (f.volume() > 0.5 * water && f.volume() < 2 * water) {
-            f.balance(water);
-            return;
-        }
-        // Un charco tan pequeno que la altura media no dice nada: va al rincon mas bajo.
-        f.puddle(water);
+        f.fill(room, water < 0.02 ? 0 : water);
     }
 
     /** Los tramos de una sala pegados a un hueco. inside es el sentido, a lo largo de su eje, en el que queda la sala. */
-    private static int[] beside(HullLayout l, Fluid f, int o, int inside) {
+    private static int[] beside(HullLayout l, Fluid f, int o, int inside, int room) {
         java.util.LinkedHashSet<Integer> found = new java.util.LinkedHashSet<>();
         int axis = l.axis[o];
-        double shift = 0.55 * inside;
-        for (int a = 0; a < 7; a++) for (int b = 0; b < 7; b++) {
-            double s = (a + 0.5) / 3.5 - 1, t = (b + 0.5) / 3.5 - 1;
-            double x = l.px[o] + (axis == 0 ? shift : s * l.ex[o]), y = l.py[o] + (axis == 1 ? shift : axis == 0 ? s * l.ey[o] : t * l.ey[o]), z = l.pz[o] + (axis == 2 ? shift : t * l.ez[o]);
+        // El vano de una puerta tiene un bloque de fondo: puede ser de esta sala o de la otra.
+        for (double shift = 0.55; shift < 2.6 && found.isEmpty(); shift++) for (int a = 0; a < 7; a++) for (int b = 0; b < 7; b++) {
+            double s = (a + 0.5) / 3.5 - 1, t = (b + 0.5) / 3.5 - 1, in = shift * inside;
+            double x = l.px[o] + (axis == 0 ? in : s * l.ex[o]), y = l.py[o] + (axis == 1 ? in : axis == 0 ? s * l.ey[o] : t * l.ey[o]), z = l.pz[o] + (axis == 2 ? in : t * l.ez[o]);
             int i = f.at(x, y, z);
-            if (i >= 0) found.add(i);
+            if (i >= 0 && f.room[i] == room) found.add(i);
         }
         return found.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    private boolean run(HullLayout l, Pose3dc pose, int room, Pool pool) {
+    private boolean stirred;
+
+    /** Quien anda o cae dentro del agua la mueve: deja estela y levanta olas que rebotan en las paredes. */
+    private void stir(ClientLevel level, Pose3dc pose, HullLayout l, Fluid f) {
+        int budget = 24;
+        for (net.minecraft.world.entity.Entity e : level.entitiesForRendering()) {
+            if (e.isSpectator() || e.isPassenger()) continue;
+            pose.transformPositionInverse(tmp.set(e.getX(), e.getY() + 0.1, e.getZ())).sub(l.ox, l.oy, l.oz);
+            if (tmp.distanceSquared(eye) > 24 * 24) continue;
+            int i = f.at(tmp.x, tmp.y, tmp.z);
+            if (i < 0 || f.depth[i] < 0.05 || f.sense * (f.axis == 0 ? tmp.x : f.axis == 1 ? tmp.y : tmp.z) > f.floor[i] + f.depth[i]) continue;
+            Vec3 speed = e.getDeltaMovement();
+            pose.orientation().transformInverse(tmp.set(speed.x, speed.y, speed.z)).mul(20);
+            double du = f.axis == 0 ? tmp.z : tmp.x, dv = f.axis == 1 ? tmp.z : tmp.y, fall = Math.max(0, -speed.y * 20 - 4);
+            if (du * du + dv * dv < 0.2 && fall == 0) continue;
+            double limit = Math.min(1, 7 / Math.max(1, Math.hypot(du, dv)));
+            stirred = true;
+            f.stir(i, du * limit, dv * limit, Math.min(4, 0.6 * fall), Math.min(0.45, 0.35 * e.getBbWidth() + 0.05));
+            if (--budget == 0) return;
+        }
+    }
+
+    private void run(HullLayout l, Pose3dc pose, Pool pool) {
         Fluid f = pool.fluid;
+        pool.age++;
         if (!f.tilt(lean.x, lean.y, lean.z)) {
-            Pool next = open(l, room, -1);
-            if (next == null) return false;
-            still(next.fluid, room);
-            pools.replace(room, next);
-            return true;
+            // El barco se ha tumbado: las columnas van ahora por otro eje.
+            List<Integer> same = new ArrayList<>();
+            for (int r : pool.rooms) same.add(r);
+            open(l, same, -1);
+            return;
         }
         f.keep();
-        double dt = 0.05, wanted = ship.sim.water[room], in = 0, gone = 0;
+        double dt = 0.05;
+        boolean busy = f.fastest() > 0.04 || stirred;
+        stirred = false;
+        // Lo que entra del mar o de una sala que no esta aqui, donde rompe cada chorro, y lo que se va, por donde se va. Entre las demas ya pasa sola.
         for (WaterPayload.Jet jet : ship.jets) {
-            if (jet.room() == room) in += jet.flow() * dt;
-            else if (jet.from() == room) gone += jet.flow() * dt;
+            boolean to = pool(jet.room()) != null, from = pool(jet.from()) != null;
+            if (to == from && !(to && jet.crack())) continue;
+            busy = true;
+            if (from) take(l, pool, jet, jet.flow() * dt);
+            if (to) give(l, pose, pool, jet, jet.flow() * dt);
         }
-        double missing = wanted - f.volume();
-        boolean busy = in + gone > 1e-3 || Math.abs(missing) > 0.02 + 0.002 * wanted || f.fastest() > 0.04;
-        if (!busy && ++pool.calm > 30 && ship.steady()) return true;
-        if (busy) pool.calm = 0;
-        // Lo que sale, por donde sale.
-        for (WaterPayload.Jet jet : ship.jets) if (jet.from() == room && jet.room() != room) take(l, pool, jet, jet.flow() * dt);
-        for (int o : pool.drains) {
-            // Por un hueco del suelo el agua se cae a la sala de abajo, si no esta llena hasta arriba.
-            int other = l.oa[o] == room ? l.ob[o] : l.oa[o];
-            if (ship.surface(other) > ship.sim.origin() + lean.x * l.px[o] + lean.y * l.py[o] + lean.z * l.pz[o] - 0.15) continue;
-            for (int i : pool.doors.get(o)) f.draw(i, f.depth[i] * 0.6);
+        f.volumes(pool.have);
+        boolean off = false;
+        for (int r : pool.rooms) {
+            double wanted = ship.sim.water[r] < 0.02 ? 0 : ship.sim.water[r], gap = wanted - pool.have[r];
+            pool.missing[r] = 0;
+            pool.churn[r] = Math.min(1, ship.turbulence[r]);
+            if (Math.abs(gap) < 0.02 + 0.002 * wanted) {
+                pool.lost[r] = 0;
+                continue;
+            }
+            off = busy = true;
+            // Una sala que se queda muy atras, por ejemplo porque se ha abierto algo de golpe, se pone al dia mas deprisa.
+            pool.lost[r] = Math.abs(gap) > 0.3 * wanted + 1.5 ? pool.lost[r] + 1 : 0;
+            pool.missing[r] = gap * (pool.lost[r] > 60 ? 0.12 : 0.04);
+            if (gap > 0 && pool.have[r] < 0.02 + 0.04 * gap) {
+                // Todavia esta seca y ya deberia tener agua: aparece como un charco en lo mas bajo.
+                pool.missing[r] = 0;
+                if (pool.lost[r] > 30 || gap < 1.5) f.fill(r, Math.min(gap, 0.4 + pool.have[r]));
+            }
         }
-        missing = wanted - f.volume();
-        // Lo que entra, donde rompe cada chorro, en la proporcion que manda el servidor.
-        if (missing > 0 && in > 1e-4) {
-            double k = Math.min(missing, 4 * in + 0.05 * missing) / in;
-            for (WaterPayload.Jet jet : ship.jets) if (jet.room() == room) give(l, pose, pool, jet, jet.flow() * dt * k);
-            missing = wanted - f.volume();
-            // Si se queda muy atras, por ejemplo porque el jugador acaba de llegar, se reparte lo que falta.
-            if (missing > 0.25 * wanted + 1) f.balance(wanted - 0.2 * wanted);
-        } else if (Math.abs(missing) > 1e-3) {
-            if (f.volume() > 0.05) f.balance(f.volume() + missing * (missing > 0 ? 0.15 : 0.4));
-            else if (missing > 0) f.puddle(wanted);
-        }
+        if (!busy) {
+            if (++pool.calm > 30 && ship.steady()) return;
+        } else pool.calm = 0;
+        if (off) f.adjust(pool.missing, 0.025);
         f.step(dt / 2);
         f.step(dt / 2);
         f.currents();
-        pool.churn = Math.min(1, ship.turbulence[room]);
-        return true;
     }
 
     private void take(HullLayout l, Pool pool, WaterPayload.Jet jet, double amount) {
-        int[] near = nodes(l, pool, jet);
+        int[] near = nodes(l, pool, jet, jet.from());
         if (near.length == 0) return;
         double each = amount / near.length, left = 0;
         for (int i : near) left += each - pool.fluid.draw(i, each);
@@ -236,29 +309,64 @@ final class RoomWater {
                 }
                 s.heading(i, tmp);
                 pose.orientation().transformInverse(tmp);
-                f.pour(at, amount / hit, 0.5 * (f.axis == 0 ? tmp.z : tmp.x), 0.5 * (f.axis == 1 ? tmp.z : tmp.y));
+                spill(f, at, amount / hit, 0.5 * (f.axis == 0 ? tmp.z : tmp.x), 0.5 * (f.axis == 1 ? tmp.z : tmp.y));
             }
             if (hit > 0) return;
         }
-        int[] near = nodes(l, pool, jet);
+        int[] near = nodes(l, pool, jet, jet.room());
         if (near.length == 0) return;
         double push = jet.axis() == f.axis ? 0 : Math.min(6, jet.speed()) * 0.5 * jet.dir();
         int au = f.axis == 0 ? 2 : 0;
-        for (int i : near) f.pour(i, amount / near.length, jet.axis() == au ? push : 0, jet.axis() == au ? 0 : push);
+        for (int i : near) spill(f, i, amount / near.length, jet.axis() == au ? push : 0, jet.axis() == au ? 0 : push);
     }
 
-    private int[] nodes(HullLayout l, Pool pool, WaterPayload.Jet jet) {
+    /** Un chorro muy fuerte no cae entero en una sola columna, que se levantaria como un poste: se reparte con las de al lado. */
+    private static void spill(Fluid f, int i, double amount, double pushU, double pushV) {
+        double here = Math.min(amount, 0.12);
+        f.pour(i, here, pushU, pushV);
+        double left = amount - here;
+        if (left <= 0) return;
+        int n = 0;
+        for (int w = 0; w < 4; w++) if (f.neighbor(i, w) >= 0) n++;
+        if (n == 0) f.pour(i, left, 0, 0);
+        else for (int w = 0; w < 4; w++) {
+            int j = f.neighbor(i, w);
+            if (j >= 0) f.pour(j, left / n, pushU, pushV);
+        }
+    }
+
+    private int[] nodes(HullLayout l, Pool pool, WaterPayload.Jet jet, int room) {
+        int o = opening(l, jet);
+        int[] near = o < 0 ? null : pool.doors.get(l.oa[o] == room ? o * 2 : o * 2 + 1);
+        return near == null ? new int[0] : near;
+    }
+
+    /** Huecos ya buscados para cada chorro, mientras el barco no cambie de forma. */
+    private final Map<Long, Integer> memo = new HashMap<>();
+
+    /** El hueco por el que sale un chorro, o el mas cercano entre las mismas dos salas. */
+    private int opening(HullLayout l, WaterPayload.Jet jet) {
+        long key = Stream.key(jet) * 31 + jet.room();
+        Integer known = memo.get(key);
+        if (known != null) return known;
+        if (memo.size() > 4000) memo.clear();
+        int best = search(l, jet);
+        memo.put(key, best);
+        return best;
+    }
+
+    private static int search(HullLayout l, WaterPayload.Jet jet) {
         int best = -1;
         double close = 4;
-        for (int o : pool.doors.keySet()) {
-            if (l.axis[o] != jet.axis()) continue;
+        for (int o = 0; o < l.openingCount; o++) {
+            if (l.axis[o] != jet.axis() || !(l.oa[o] == jet.room() && l.ob[o] == jet.from() || l.ob[o] == jet.room() && l.oa[o] == jet.from())) continue;
             double d = Math.abs(l.px[o] - jet.x()) + Math.abs(l.py[o] - jet.y()) + Math.abs(l.pz[o] - jet.z());
             if (d < close) {
                 close = d;
                 best = o;
             }
         }
-        return best < 0 ? new int[0] : pool.doors.get(best);
+        return best;
     }
 
     // ---------------------------------------------------------------- consultas
@@ -269,7 +377,7 @@ final class RoomWater {
         if (pool == null) return Double.NaN;
         Fluid f = pool.fluid;
         int i = f.at(x, y, z);
-        if (i < 0) return Double.NaN;
+        if (i < 0 || f.room[i] != room) return Double.NaN;
         if (f.depth[i] < 0.02) return -1e9;
         return ship.sim.origin() + f.height(f.axis == 0 ? z : x, f.axis == 1 ? z : y, f.floor[i] + Math.min(f.depth[i], f.cap[i]));
     }
@@ -277,7 +385,8 @@ final class RoomWater {
     /** Altura del agua junto a un hueco. NaN si esa sala no tiene agua en marcha. */
     double surfaceBeside(int room, int opening) {
         Pool pool = pool(room);
-        int[] near = pool == null ? null : pool.doors.get(opening);
+        if (pool == null) return Double.NaN;
+        int[] near = pool.doors.get(ship.layout.oa[opening] == room ? opening * 2 : opening * 2 + 1);
         if (near == null || near.length == 0) return Double.NaN;
         double best = -1e9;
         for (int i : near) if (pool.fluid.depth[i] > 0.02) best = Math.max(best, ship.sim.origin() + pool.fluid.surface(i));
@@ -285,11 +394,7 @@ final class RoomWater {
     }
 
     int openingOf(int room, WaterPayload.Jet jet) {
-        Pool pool = pool(room);
-        if (pool == null) return -1;
-        HullLayout l = ship.layout;
-        for (int o : pool.doors.keySet()) if (l.axis[o] == jet.axis() && Math.abs(l.px[o] - jet.x()) + Math.abs(l.py[o] - jet.y()) + Math.abs(l.pz[o] - jet.z()) < 0.1) return o;
-        return -1;
+        return pool(room) == null ? -1 : opening(ship.layout, jet);
     }
 
     /** Velocidad del agua en un punto de la rejilla, en ejes del barco y bloques por segundo. Null si ahi no corre. */
@@ -305,7 +410,7 @@ final class RoomWater {
     private void spray(ClientLevel level, Pose3dc pose, HullLayout l) {
         RandomSource random = level.random;
         int budget = 36;
-        for (Pool pool : pools.values()) {
+        for (Pool pool : all()) {
             Fluid f = pool.fluid;
             if (f.fastest() < 1.6) continue;
             int tries = Math.min(260, f.count);
@@ -332,7 +437,7 @@ final class RoomWater {
         if (--nextRoar > 0 || Config.VOLUMEN.get() <= 0) return;
         double best = 0;
         Vector3d at = new Vector3d();
-        for (Pool pool : pools.values()) {
+        for (Pool pool : all()) {
             Fluid f = pool.fluid;
             if (f.fastest() < 1.2) continue;
             for (int k = 0; k < Math.min(160, f.count); k++) {
@@ -357,6 +462,6 @@ final class RoomWater {
     }
 
     Iterable<Pool> all() {
-        return pools.values();
+        return pool == null ? List.of() : List.of(pool);
     }
 }

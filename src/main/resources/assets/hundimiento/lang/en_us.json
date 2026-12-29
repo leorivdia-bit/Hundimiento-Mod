@@ -135,5 +135,6 @@
   "hundimiento.configuration.section.hundimiento.server.toml.title": "World (physics and damage)",
   "hundimiento.configuration.section.hundimiento.client.toml.title": "This computer (drawing and sound)",
   "hundimiento.configuration.estela": "Wake",
-  "hundimiento.configuration.estela.tooltip": "Draw the foam trail and bow waves of moving ships."
+  "hundimiento.configuration.estela.tooltip": "Draw the foam trail and bow waves of moving ships.",
+  "block.hundimiento.sedimento": "Sediment"
 }

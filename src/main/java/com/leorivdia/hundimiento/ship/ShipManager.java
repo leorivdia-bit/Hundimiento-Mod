@@ -106,15 +106,35 @@ public final class ShipManager {
         return best;
     }
 
+    private static Map<SubLevel, Ship> fleet(ServerLevel level, ServerSubLevelContainer container) {
+        return SHIPS.computeIfAbsent(level, l -> {
+            container.addObserver(HEIR);
+            return new HashMap<>();
+        });
+    }
+
+    /** Los pecios que acaban de cargarse metidos en la arena: si el motor de fisicas los viera asi, los sacaria de un empujon. */
+    private static void adopt(ServerLevel level) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) return;
+        Map<SubLevel, Ship> map = fleet(level, container);
+        List<Ship> fresh = null;
+        for (ServerSubLevel body : container.getAllSubLevels()) {
+            if (body.isRemoved() || map.containsKey(body) || Splitting.GUESTS.contains(body) || !Ship.buried(body)) continue;
+            if (fresh == null) fresh = new java.util.ArrayList<>();
+            fresh.add(new Ship(body));
+        }
+        if (fresh == null) return;
+        for (Ship ship : fresh) map.put(ship.body, ship);
+        for (Ship ship : fresh) guard(ship, ship::settle);
+    }
+
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         long begin = System.nanoTime();
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) return;
-        Map<SubLevel, Ship> map = SHIPS.computeIfAbsent(level, l -> {
-            container.addObserver(HEIR);
-            return new HashMap<>();
-        });
+        Map<SubLevel, Ship> map = fleet(level, container);
         inheritance = null;
         crumb = false;
         mother = null;
@@ -132,10 +152,14 @@ public final class ShipManager {
         });
         long now = level.getGameTime();
         for (ServerSubLevel body : List.copyOf(container.getAllSubLevels())) {
-            if (!body.isRemoved() && !Splitting.GUESTS.contains(body)) map.computeIfAbsent(body, b -> new Ship(body)).tick(now);
+            if (body.isRemoved() || Splitting.GUESTS.contains(body)) continue;
+            Ship ship = map.computeIfAbsent(body, b -> new Ship(body));
+            guard(ship, () -> ship.tick(now));
         }
-        Impacts.process(level);
-        SeaGap.tick(level);
+        guard(null, () -> Impacts.process(level));
+        guard(null, () -> SeaGap.tick(level));
+        guard(null, () -> SeaFloor.tick(level));
+        SoftGround.refresh(level, container.getAllSubLevels(), map);
         boolean gone = false;
         for (Ship ship : map.values()) {
             ship.forgetLoss();
@@ -151,10 +175,29 @@ public final class ShipManager {
         }
     }
 
+    private static int failures;
+
+    /** Errores propios desde que se abrio el mundo. */
+    public static int failures() {
+        return failures;
+    }
+
+    /** Un error con un barco no puede cerrarle el mundo a nadie: se apunta en el registro y el juego sigue. */
+    private static void guard(@Nullable Ship ship, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            // Un cuerpo que ha desaparecido a mitad del calculo no es un error: ya no hay nada que calcular.
+            if (ship != null && ship.body.isRemoved()) return;
+            if (++failures <= 10) Hundimiento.LOG.error("Error interno con el barco {}", ship == null ? null : ship.body.getUniqueId(), e);
+        }
+    }
+
     public static void onPhysicsTick(ForgeSablePrePhysicsTickEvent event) {
         long begin = System.nanoTime();
+        guard(null, () -> adopt(event.getPhysicsSystem().getLevel()));
         for (Ship ship : ships(event.getPhysicsSystem().getLevel())) {
-            ship.physicsTick(event.getPhysicsSystem(), event.getTimeStep());
+            guard(ship, () -> ship.physicsTick(event.getPhysicsSystem(), event.getTimeStep()));
         }
         spent += System.nanoTime() - begin;
     }
@@ -174,6 +217,7 @@ public final class ShipManager {
         for (ServerLevel level : event.getServer().getAllLevels()) {
             // Los escombros que un pecio tenia a medio repartir se quedan en el fondo, no se pierden al salir.
             for (Ship ship : List.copyOf(ships(level))) ship.tidy();
+            SeaFloor.finish(level);
             ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
             if (container != null) flush(container);
         }
@@ -188,6 +232,8 @@ public final class ShipManager {
         Power.clear();
         Stale.clear();
         SeaGap.clear();
+        SeaFloor.clear();
+        SoftGround.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
@@ -211,7 +257,11 @@ public final class ShipManager {
 
     /** Si hay casco en ese punto del mundo o pegado a el. */
     static boolean touches(ServerLevel level, double x, double y, double z) {
-        for (Ship ship : ships(level)) if (ship.occupies(x, y, z)) return true;
+        return touches(level, x, y, z, null);
+    }
+
+    static boolean touches(ServerLevel level, double x, double y, double z, @Nullable Ship except) {
+        for (Ship ship : ships(level)) if (ship != except && ship.occupies(x, y, z)) return true;
         return false;
     }
 
@@ -269,6 +319,18 @@ public final class ShipManager {
 
     static void noteSplit(ServerSubLevel from, ServerSubLevel piece) {
         SPLITS.put(piece, from);
+    }
+
+    /** Si lo que hay justo debajo de ese bloque del mundo es el casco de un barco clavado en el fondo. */
+    public static boolean holdsUp(ServerLevel level, BlockPos pos) {
+        for (Ship ship : ships(level)) if (ship.inMud() && ship.occupies(pos.getX() + 0.5, pos.getY() - 0.5, pos.getZ() + 0.5)) return true;
+        return false;
+    }
+
+    /** Un barco grande que tenga ese punto dentro de su caja. */
+    static @Nullable Ship around(ServerLevel level, double x, double y, double z) {
+        for (Ship ship : ships(level)) if (!ship.isTower() && !ship.body.isRemoved() && ship.body.boundingBox().contains(x, y, z)) return ship;
+        return null;
     }
 
     /** Barco con una sala en ese punto del mundo. */

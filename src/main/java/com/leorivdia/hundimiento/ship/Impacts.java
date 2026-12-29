@@ -426,7 +426,7 @@ public final class Impacts {
         BlockState state = level.getBlockState(c.a != null ? c.cellA : c.cellB);
         float volume = (float) Math.min(3.5, 0.5 + 0.25 * Math.log1p(energy / 50));
         float pitch = (float) Math.max(0.5, 1.0 - 0.05 * Math.log1p(energy / 50)) + random.nextFloat() * 0.08f;
-        if (Toughness.isMetal(state)) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, volume * 0.6f, pitch * 0.7f);
+        if (Toughness.isPlating(state)) level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, volume * 0.6f, pitch * 0.7f);
         else level.playSound(null, c.point.x, c.point.y, c.point.z, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, volume * 0.25f, pitch * 0.75f);
         level.playSound(null, c.point.x, c.point.y, c.point.z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, volume * 0.6f, pitch * 0.6f);
     }

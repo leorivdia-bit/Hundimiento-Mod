@@ -1,0 +1,148 @@
+{
+ "variants": {
+  "kind=sand,layers=1": {
+   "model": "hundimiento:block/sedimento_sand_1"
+  },
+  "kind=sand,layers=2": {
+   "model": "hundimiento:block/sedimento_sand_2"
+  },
+  "kind=sand,layers=3": {
+   "model": "hundimiento:block/sedimento_sand_3"
+  },
+  "kind=sand,layers=4": {
+   "model": "hundimiento:block/sedimento_sand_4"
+  },
+  "kind=sand,layers=5": {
+   "model": "hundimiento:block/sedimento_sand_5"
+  },
+  "kind=sand,layers=6": {
+   "model": "hundimiento:block/sedimento_sand_6"
+  },
+  "kind=sand,layers=7": {
+   "model": "hundimiento:block/sedimento_sand_7"
+  },
+  "kind=sand,layers=8": {
+   "model": "hundimiento:block/sedimento_sand_8"
+  },
+  "kind=red_sand,layers=1": {
+   "model": "hundimiento:block/sedimento_red_sand_1"
+  },
+  "kind=red_sand,layers=2": {
+   "model": "hundimiento:block/sedimento_red_sand_2"
+  },
+  "kind=red_sand,layers=3": {
+   "model": "hundimiento:block/sedimento_red_sand_3"
+  },
+  "kind=red_sand,layers=4": {
+   "model": "hundimiento:block/sedimento_red_sand_4"
+  },
+  "kind=red_sand,layers=5": {
+   "model": "hundimiento:block/sedimento_red_sand_5"
+  },
+  "kind=red_sand,layers=6": {
+   "model": "hundimiento:block/sedimento_red_sand_6"
+  },
+  "kind=red_sand,layers=7": {
+   "model": "hundimiento:block/sedimento_red_sand_7"
+  },
+  "kind=red_sand,layers=8": {
+   "model": "hundimiento:block/sedimento_red_sand_8"
+  },
+  "kind=gravel,layers=1": {
+   "model": "hundimiento:block/sedimento_gravel_1"
+  },
+  "kind=gravel,layers=2": {
+   "model": "hundimiento:block/sedimento_gravel_2"
+  },
+  "kind=gravel,layers=3": {
+   "model": "hundimiento:block/sedimento_gravel_3"
+  },
+  "kind=gravel,layers=4": {
+   "model": "hundimiento:block/sedimento_gravel_4"
+  },
+  "kind=gravel,layers=5": {
+   "model": "hundimiento:block/sedimento_gravel_5"
+  },
+  "kind=gravel,layers=6": {
+   "model": "hundimiento:block/sedimento_gravel_6"
+  },
+  "kind=gravel,layers=7": {
+   "model": "hundimiento:block/sedimento_gravel_7"
+  },
+  "kind=gravel,layers=8": {
+   "model": "hundimiento:block/sedimento_gravel_8"
+  },
+  "kind=clay,layers=1": {
+   "model": "hundimiento:block/sedimento_clay_1"
+  },
+  "kind=clay,layers=2": {
+   "model": "hundimiento:block/sedimento_clay_2"
+  },
+  "kind=clay,layers=3": {
+   "model": "hundimiento:block/sedimento_clay_3"
+  },
+  "kind=clay,layers=4": {
+   "model": "hundimiento:block/sedimento_clay_4"
+  },
+  "kind=clay,layers=5": {
+   "model": "hundimiento:block/sedimento_clay_5"
+  },
+  "kind=clay,layers=6": {
+   "model": "hundimiento:block/sedimento_clay_6"
+  },
+  "kind=clay,layers=7": {
+   "model": "hundimiento:block/sedimento_clay_7"
+  },
+  "kind=clay,layers=8": {
+   "model": "hundimiento:block/sedimento_clay_8"
+  },
+  "kind=dirt,layers=1": {
+   "model": "hundimiento:block/sedimento_dirt_1"
+  },
+  "kind=dirt,layers=2": {
+   "model": "hundimiento:block/sedimento_dirt_2"
+  },
+  "kind=dirt,layers=3": {
+   "model": "hundimiento:block/sedimento_dirt_3"
+  },
+  "kind=dirt,layers=4": {
+   "model": "hundimiento:block/sedimento_dirt_4"
+  },
+  "kind=dirt,layers=5": {
+   "model": "hundimiento:block/sedimento_dirt_5"
+  },
+  "kind=dirt,layers=6": {
+   "model": "hundimiento:block/sedimento_dirt_6"
+  },
+  "kind=dirt,layers=7": {
+   "model": "hundimiento:block/sedimento_dirt_7"
+  },
+  "kind=dirt,layers=8": {
+   "model": "hundimiento:block/sedimento_dirt_8"
+  },
+  "kind=mud,layers=1": {
+   "model": "hundimiento:block/sedimento_mud_1"
+  },
+  "kind=mud,layers=2": {
+   "model": "hundimiento:block/sedimento_mud_2"
+  },
+  "kind=mud,layers=3": {
+   "model": "hundimiento:block/sedimento_mud_3"
+  },
+  "kind=mud,layers=4": {
+   "model": "hundimiento:block/sedimento_mud_4"
+  },
+  "kind=mud,layers=5": {
+   "model": "hundimiento:block/sedimento_mud_5"
+  },
+  "kind=mud,layers=6": {
+   "model": "hundimiento:block/sedimento_mud_6"
+  },
+  "kind=mud,layers=7": {
+   "model": "hundimiento:block/sedimento_mud_7"
+  },
+  "kind=mud,layers=8": {
+   "model": "hundimiento:block/sedimento_mud_8"
+  }
+ }
+}

@@ -30,6 +30,7 @@ import org.joml.Vector3dc;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,7 +42,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * Un casco que toca fondo. Se clava en el terreno segun la energia que trae: el fondo se abre en un surco y el casco se arruga, con las
  * cubiertas desplomadas por el extremo roto. Dura unos segundos y no suelta bloques al mundo: los recoloca. Asi quedaron la proa del
- * Titanic, clavada en el barro, y su popa, con las cubiertas aplastadas. Lo que viene despues, acostarse y hundirse en la arena, es cosa de Bedding.
+ * Titanic, clavada en el barro, y su popa, con las cubiertas aplastadas. Como entra en un fondo blando es cosa de Mire.
  */
 final class Landing {
     private static final int SOFT = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
@@ -72,11 +73,104 @@ final class Landing {
         oz = g.oz;
         nx = g.nx;
         layer = g.nx * g.nz;
+        size = new int[]{g.nx, g.ny, g.nz};
         Splitting.BUSY.add(ship.body);
+        for (int i : faces((x, y, z) -> g.solid[g.index(x, y, z)] != 0)) if (i >= 0) skin.set(i);
+    }
+
+    // ---------------------------------------------------------------- la chapa de fuera
+
+    /** Celdas que ocupan ahora los bloques que antes del golpe eran la chapa de fuera, vista de costado. */
+    private final BitSet skin = new BitSet();
+    private final int[] size;
+
+    private interface Solid {
+        boolean at(int x, int y, int z);
+    }
+
+    /** Lo primero que se ve del barco mirandolo de costado, por un lado y por el otro: la celda de cada punto, o -1. */
+    private int[] faces(Solid solid) {
+        int high = crumple.axis, p = (high + 1) % 3, q = (high + 2) % 3, along = size[p] >= size[q] ? p : q, across = 3 - high - along, n = size[along] * size[high];
+        int[] out = new int[2 * n], c = new int[3];
+        for (int side = 0; side < 2; side++) for (int h = 0; h < size[high]; h++) for (int a = 0; a < size[along]; a++) {
+            int found = -1;
+            c[high] = h;
+            c[along] = a;
+            for (int d = 0; d < size[across] / 2 + 1 && found < 0; d++) {
+                c[across] = side == 0 ? d : size[across] - 1 - d;
+                if (solid.at(c[0], c[1], c[2])) found = c[0] + c[2] * nx + c[1] * layer;
+            }
+            out[side * n + a + h * size[along]] = found;
+        }
+        return out;
+    }
+
+    /**
+     * Al arrugarse, por algun hueco de la chapa asoma el canto de una cubierta o de un mamparo, y el costado queda salpicado de cubos de otro color.
+     * Ahi iria la chapa doblada, no el suelo de un camarote: se cambia por un trozo de chapa que haya quedado aplastado dentro.
+     */
+    private void mend() {
+        int[] seen = faces((x, y, z) -> plate(level.getBlockState(new BlockPos(ox + x, oy + y, oz + z))));
+        int high = crumple.axis, p = (high + 1) % 3, q = (high + 2) % 3, along = size[p] >= size[q] ? p : q, across = 3 - high - along, wide = size[along], n = seen.length / 2, mended = 0;
+        Map<Block, ArrayDeque<BlockPos>> spare = new HashMap<>();
+        BitSet outside = new BitSet();
+        for (int i : seen) if (i >= 0) outside.set(i);
+        for (int i = skin.nextSetBit(0); i >= 0; i = skin.nextSetBit(i + 1)) if (!outside.get(i)) {
+            BlockPos at = at(i);
+            spare.computeIfAbsent(level.getBlockState(at).getBlock(), k -> new ArrayDeque<>()).add(at);
+        }
+        for (int k = 0; k < seen.length; k++) {
+            if (seen[k] < 0 || skin.get(seen[k])) continue;
+            BlockPos here = at(seen[k]);
+            BlockState odd = level.getBlockState(here);
+            if (odd.hasBlockEntity() || !odd.isSolidRender(level, here)) continue;
+            int m = k % n, a = m % wide, h = m / wide, alike = 0, most = 0;
+            BlockState hull = null;
+            BlockState[] around = new BlockState[8];
+            for (int e = 0, c = 0; e < 9; e++) {
+                if (e == 4) continue;
+                int a2 = a + e % 3 - 1, h2 = h + e / 3 - 1;
+                if (a2 < 0 || a2 >= wide || h2 < 0 || h2 >= size[high]) continue;
+                int there = seen[k - m + a2 + h2 * wide];
+                if (there < 0 || !skin.get(there) || Math.abs(depth(there, across) - depth(seen[k], across)) > 2) continue;
+                BlockState s = around[c++] = level.getBlockState(at(there));
+                if (s.is(odd.getBlock())) alike++;
+                int same = 0;
+                for (int b = 0; b < c; b++) if (around[b].is(s.getBlock())) same++;
+                if (same > most) {
+                    most = same;
+                    hull = s;
+                }
+            }
+            // Si alrededor hay mas como el, es parte del dibujo del casco: una franja, una ventana o el nombre del barco.
+            if (hull == null || alike > 0 || most < 3 || hull.hasBlockEntity() || !hull.isSolidRender(level, here)) continue;
+            ArrayDeque<BlockPos> from = spare.get(hull.getBlock());
+            BlockPos inside = null;
+            while (from != null && !from.isEmpty() && inside == null) {
+                BlockPos b = from.poll();
+                if (level.getBlockState(b).is(hull.getBlock())) inside = b;
+            }
+            if (inside != null) level.setBlock(inside, odd, Breaker.QUIET);
+            else if (ship.litter().removeFirstOccurrence(hull)) ship.litter().add(odd);
+            else continue;
+            level.setBlock(here, hull, Breaker.QUIET);
+            skin.set(seen[k]);
+            mended++;
+        }
+        if (mended > 0) Hundimiento.LOG.info("El casco {} queda con {} huecos de la chapa tapados con chapa aplastada", ship.body.getUniqueId(), mended);
+    }
+
+    private static boolean plate(BlockState state) {
+        return !state.isAir() && (state.canOcclude() || state.is(net.minecraft.tags.BlockTags.IMPERMEABLE));
+    }
+
+    private int depth(int i, int axis) {
+        int rest = i % layer;
+        return axis == 0 ? rest % nx : axis == 1 ? i / layer : rest / nx;
     }
 
     /** Prepara el golpe. speed es la velocidad con la que baja y energy la que ha perdido, en kJ. Devuelve null si apenas roza. */
-    static @Nullable Landing plan(Ship ship, Vector3d velocity, double speed, double energy) {
+    static @Nullable Landing plan(Ship ship, Vector3d velocity, double speed, double energy, boolean mud) {
         ServerLevel level = ship.level();
         HullGrid g = ship.grid();
         RandomSource random = level.random;
@@ -119,6 +213,8 @@ final class Landing {
         if (start < 0) return null;
         double resist = Config.RESISTENCIA.get();
         boolean digs = Config.ROMPE_TERRENO.get();
+        double tough = 0;
+        int felt = 0;
         for (int k = 0; k < n; k++) {
             if (gap[k] == Float.MAX_VALUE) continue;
             gap[k] -= (float) Math.max(-0.5, Math.min(2, lowest));
@@ -127,10 +223,12 @@ final class Landing {
             int i = c.index(k, c.first[k]);
             BlockState hull = level.getBlockState(cell(g, i));
             double fh = Math.max(40, Math.min(1200, Toughness.energy(hull) * 0.3)) * resist, fs = !digs ? 1e7 : give(soil);
+            tough += Toughness.energy(hull);
+            felt++;
             boolean soft = digs && Toughness.isSoil(soil);
             // Cada uno cede en proporcion a lo blando que es, pero siempre se nota en los dos.
             double part = fs / (fs + fh);
-            share[k] = (float) (soft ? Math.max(0.35, Math.min(0.6, part)) : Math.max(0.7, Math.min(1, part)));
+            share[k] = (float) (soft ? Math.max(mud ? 0.08 : 0.35, Math.min(0.6, part)) : Math.max(0.7, Math.min(1, part)));
             force[k] = (float) Math.min(fh, fs);
         }
         // Cuando todo el barco descansa en la punta de la proa, la chapa cede mucho mas que si apoya a lo largo de la quilla.
@@ -140,12 +238,17 @@ final class Landing {
             sole++;
             if (gap[k] < 1.5 + 0.7 * speed) touching++;
         }
+        // Cuanto mas pequeno es un casco, mas gruesa es su chapa para lo que mide: un bote o una caja llegan a la arena sin arrugarse.
+        double small = mud ? Math.max(0.05, Math.min(1, (Math.min(g.nx, g.nz) - 6) / 8.0)) : 1;
+        for (int k = 0; k < n; k++) share[k] *= (float) (Math.min(1.1, ship.ruin().frail()) * small);
         double focus = 1 - Math.min(1, touching / (0.25 * Math.max(1, sole)));
-        for (int k = 0; k < n; k++) if (share[k] > 0) share[k] = (float) Math.min(1, share[k] + 0.3 * focus);
+        // Contra el barro, algo mucho mas duro que el, como una caja de hierro, entra sin arrugarse por mucho que apoye en una esquina.
+        for (int k = 0; k < n; k++) if (share[k] > 0) share[k] = (float) Math.min(1, share[k] + 0.3 * focus * small * (mud ? Math.min(1, share[k] / 0.3) : 1));
         double most = Math.min(0.45 * c.height, (1 + 1.3 * speed) * (1 + 0.5 * focus) * Math.max(0.3, Math.min(2.5, strength)));
         // El agua que arrastra el casco empuja casi tanto como el propio barco.
         double depth = c.penetration(gap, force, 2 * energy * strength, most);
-        depth = Math.max(depth, Math.min(most, 0.7 * speed * strength));
+        // En un fondo blando el que cede es el barro, no una caja de hierro: solo se arruga lo que es mas debil que el suelo.
+        depth = Math.max(depth, Math.min(most, (mud ? 0.4 : 0.7) * speed * strength));
         if (depth < 0.6) return null;
 
         int cu = c.axis == 0 ? g.oy : c.axis == 1 ? g.oz : g.ox, cv = c.axis == 0 ? g.oz : c.axis == 1 ? g.ox : g.oy;
@@ -158,7 +261,11 @@ final class Landing {
             near[k] = ship.nearBreak(c.axis, cu + k % c.nu, cv + k / c.nu, alongX);
         }
         c.press(gap, share, depth, doneBelow);
-        c.slump(near, Math.max(0, speed - 1) * Math.min(1.5, strength), doneAbove);
+        // Al que ha llegado entero se le hunden poco las cubiertas; el que ha reventado y perdido chapas por el camino se aplasta como un acordeon.
+        double frail = ship.ruin().frail();
+        // Una caja pequena aguanta lo que a un trasatlantico le hunde las cubiertas: cuanto mas ancho es un techo, menos lo sostienen sus paredes.
+        double wide = Math.max(0, Math.min(1, (Math.min(g.nx, g.nz) - 7) / 12.0)), firm = Math.min(1, 500 / Math.max(1, tough / Math.max(1, felt)));
+        c.slump(near, Math.max(0, speed - 1) * Math.min(1.5, strength) * frail * wide * firm, doneAbove);
         for (int k = 0; k < n; k++) {
             if (c.bottom[k] == 0 && c.top[k] == 0) continue;
             long key = Ship.columnKey(c.axis, cu + k % c.nu, cv + k / c.nu);
@@ -188,7 +295,7 @@ final class Landing {
         double sx = Furrow.x(column[start]), sz = Furrow.z(column[start]);
         for (int k = 0; k < n; k++) {
             if (gap[k] > depth + 2) continue;
-            int down = digs ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.6 - share[k]) + 0.6) : 0;
+            int down = digs && !mud ? (int) Math.floor(Math.max(0, depth - gap[k]) * (1.6 - share[k]) + 0.6) : 0;
             if (down <= 0) continue;
             l.dug.merge(column[k], down, Math::max);
             where.put(column[k], tops[k]);
@@ -330,7 +437,16 @@ final class Landing {
             return false;
         }
         while (!unchecked.isEmpty() && System.nanoTime() < end) unsupported(unchecked.poll());
-        return unchecked.isEmpty();
+        if (!unchecked.isEmpty()) return false;
+        Splitting.bulk(level, ship.body, () -> {
+            ship.moving = true;
+            try {
+                mend();
+            } finally {
+                ship.moving = false;
+            }
+        });
+        return true;
     }
 
     private volatile BlockPos corner = BlockPos.ZERO, fall = BlockPos.ZERO;
@@ -390,8 +506,15 @@ final class Landing {
     /** Recoloca los bloques de una columna. */
     private void fold(int k) {
         for (int q = crumple.from(k); q < crumple.until(k); q += 2) {
-            BlockPos from = at(crumple.moved(q)), to = at(crumple.moved(q + 1));
-            BlockState state = level.getBlockState(from), there = level.getBlockState(to);
+            BlockPos from = at(crumple.moved(q));
+            BlockState state = level.getBlockState(from);
+            if (crumple.moved(q + 1) < 0) {
+                skin.clear(crumple.moved(q));
+                fallOff(from, state);
+                continue;
+            }
+            BlockPos to = at(crumple.moved(q + 1));
+            BlockState there = level.getBlockState(to);
             if (state.isAir() || Toughness.energy(state) >= Toughness.UNBREAKABLE || !ship.hasRoomFor(to)) continue;
             if (!there.isAir()) {
                 if (!there.canBeReplaced() && !there.getCollisionShape(level, to).isEmpty()) continue;
@@ -401,21 +524,28 @@ final class Landing {
             level.setBlock(to, state, Breaker.QUIET);
             if (data != null) restore(to, data);
             moved++;
-            if (cracked < 1500 && level.random.nextInt(4) == 0) {
+            skin.set(crumple.moved(q + 1), skin.get(crumple.moved(q)));
+            skin.clear(crumple.moved(q));
+            if (cracked < 1500 && crumple.crease(crumple.moved(q + 1)) && level.random.nextInt(3) == 0) {
                 cracked++;
                 ship.setWound(to, 0.35f + 0.4f * level.random.nextFloat());
             }
         }
     }
 
+    /** Un trozo aplastado para el que no queda sitio a bordo: acaba en el fondo, junto al pecio. */
+    private void fallOff(BlockPos from, BlockState state) {
+        if (state.isAir() || Toughness.energy(state) >= Toughness.UNBREAKABLE) return;
+        if (state.hasBlockEntity() || state.getCollisionShape(level, from).isEmpty()) {
+            level.destroyBlock(from, true);
+            return;
+        }
+        level.setBlock(from, Blocks.AIR.defaultBlockState(), Breaker.QUIET);
+        ship.litter().add(state);
+    }
+
     private void restore(BlockPos to, CompoundTag data) {
-        BlockEntity entity = level.getBlockEntity(to);
-        if (entity == null) return;
-        data.putInt("x", to.getX());
-        data.putInt("y", to.getY());
-        data.putInt("z", to.getZ());
-        entity.loadWithComponents(data, level.registryAccess());
-        entity.setChanged();
+        Breaker.restore(level, to, data);
     }
 
     // ---------------------------------------------------------------- terreno

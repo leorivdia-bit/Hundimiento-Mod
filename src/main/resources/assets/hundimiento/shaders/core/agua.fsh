@@ -43,6 +43,13 @@ vec2 slope(vec2 p, float t, float rough) {
     return s * mix(0.035, 0.16, rough);
 }
 
+// Hebra de espuma: ruido corrido a lo largo de la corriente.
+float streak(vec2 p, vec2 way) {
+    float sum = 0.0;
+    for (int k = -3; k <= 3; k++) sum += noise((p + way * float(k) * 0.17) * 6.5);
+    return clamp((sum / 7.0 - 0.5) * 2.1 + 0.5, 0.0, 1.0);
+}
+
 // Agua que cae por un hueco entre dos salas, o la pared de mar que asoma por una via: baja con hebras de espuma.
 vec4 curtain(vec3 face, float rough) {
     vec2 p = vec2(uv.x, uv.y + Seconds * 2.4);
@@ -97,13 +104,13 @@ void main() {
     vec2 cell = floor(one * 16.0) / 16.0;
     float pattern = noise(cell * 4.2 + vec2(beat * 0.22, -beat * 0.16)) * 0.55 + noise(cell * 11.0 - vec2(beat * 0.35, beat * 0.2)) * 0.45;
     if (rapid > 0.12) {
-        // Donde corre deprisa la espuma se estira en hebras a lo largo de la corriente.
-        vec2 cell2 = floor(two * 16.0) / 16.0, way = flow / rapid, side = vec2(-way.y, way.x);
+        // Donde corre deprisa la espuma se estira en hebras a lo largo de la corriente: la media del ruido siguiendo su direccion.
+        vec2 cell2 = floor(two * 16.0) / 16.0, way = flow / rapid;
         float still = mix(pattern, noise(cell2 * 4.2) * 0.55 + noise(cell2 * 11.0) * 0.45, blend);
-        float strands = mix(noise(vec2(dot(cell, way) * 0.9, dot(cell, side) * 5.5)), noise(vec2(dot(cell2, way) * 0.9, dot(cell2, side) * 5.5)), blend);
-        pattern = mix(still, strands, smoothstep(0.4, 2.5, rapid) * 0.75);
+        float strands = mix(streak(cell, way), streak(cell2, way), blend);
+        pattern = mix(still, strands, smoothstep(0.4, 2.5, rapid) * 0.8);
     }
-    float cover = pattern + rough * 0.95;
+    float cover = pattern + rough * 0.78;
     float foam = step(0.94, cover) * 0.34 + step(1.06, cover) * 0.38;
     color = mix(color, light * vec3(0.88, 0.94, 1.0), foam);
 

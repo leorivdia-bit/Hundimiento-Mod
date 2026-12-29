@@ -4,7 +4,9 @@ import com.leorivdia.hundimiento.net.DrawnPayload;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
+import com.leorivdia.hundimiento.mixin.ReachAroundSubLevelRenderDispatcherMixin;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
+import dev.ryanhcode.sable.sublevel.render.dispatcher.SubLevelRenderDispatcher;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
@@ -37,7 +39,8 @@ public final class Drawn {
     }
 
     static void onFrame(RenderFrameEvent.Post event) {
-        SectionRenderDispatcher sections = Minecraft.getInstance().levelRenderer.getSectionRenderDispatcher();
+        // Con Sodium los barcos van por una cola de Sable; sin el, por la del juego.
+        SectionRenderDispatcher sections = SubLevelRenderDispatcher.get() instanceof ReachAroundSubLevelRenderDispatcherMixin own ? own.hundimiento$sections() : Minecraft.getInstance().levelRenderer.getSectionRenderDispatcher();
         if (sections != known) {
             known = sections;
             idle = 0;
@@ -56,7 +59,7 @@ public final class Drawn {
         if (++frames < 3 || calm < 120_000_000) return;
         for (Iterator<DrawnPayload> it = ASKED.iterator(); it.hasNext(); ) {
             DrawnPayload asked = it.next();
-            if (calm < 700_000_000 && !(visible(asked.host()) && visible(asked.guest()))) continue;
+            if (calm < 2_500_000_000L && !(visible(asked.host()) && visible(asked.guest()))) continue;
             it.remove();
             if (Minecraft.getInstance().getConnection() != null) PacketDistributor.sendToServer(asked);
         }

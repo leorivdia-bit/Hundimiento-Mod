@@ -90,7 +90,7 @@ final class Fittings {
         }
         if (Config.PUERTAS_CEDEN.get()) {
             barriers(level, ship);
-            if (ship.isPiece() && !ship.sunk()) bulkheads(level, ship);
+            if (!ship.sunk() && !ship.isTower()) bulkheads(level, ship, ship.isPiece());
         }
     }
 
@@ -196,15 +196,16 @@ final class Fittings {
 
     /**
      * Al partirse el casco los mamparos quedan torcidos y sin apoyo: con el agua empujando por un lado se abren por las costuras uno
-     * tras otro, y la mitad que aun flotaba termina yendose al fondo.
+     * tras otro, y la mitad que aun flotaba termina yendose al fondo. En un casco entero aguantan mucho mas, pero tambien tienen un limite: con
+     * demasiada agua a un lado y nada al otro se comban y acaban cediendo, como se cree que le paso a uno de los del Titanic.
      */
-    private void bulkheads(ServerLevel level, Ship ship) {
+    private void bulkheads(ServerLevel level, Ship ship, boolean broken) {
         var g = ship.grid();
         if (g == null) return;
         var random = level.random;
         Pose3dc pose = ship.body.logicalPose();
         int opened = 0, layer = g.nx * g.nz;
-        for (int k = 0; k < 900 && opened < 5; k++) {
+        for (int k = 0; k < 900 && opened < (broken ? 5 : 2); k++) {
             int i = random.nextInt(g.mask.length);
             if (g.solid[i] == 0 || g.mask[i] != 0) continue;
             BlockPos pos = new BlockPos(g.ox + i % layer % g.nx, g.oy + i / layer, g.oz + i % layer / g.nx);
@@ -213,12 +214,12 @@ final class Fittings {
                 if (a == b || a == 0 || b == 0) continue;
                 pose.transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
                 double push = Math.abs(ship.headAt(pos.relative(d), tmp.x, tmp.y, tmp.z) - ship.headAt(pos.relative(d.getOpposite()), tmp.x, tmp.y, tmp.z));
-                if (push < 2 || random.nextDouble() > push / 12) continue;
+                if (push < 2 || !broken && push < 0.8 * Toughness.pressure(level.getBlockState(pos)) * Config.RESISTENCIA.get() || random.nextDouble() > push / 12) continue;
                 opened++;
-                ship.setWound(pos, 0.95f);
-                ship.leak(pos, 0.45f);
+                ship.setWound(pos, broken ? 0.95f : 0.7f);
+                ship.leak(pos, broken ? 0.45f : 0.15f);
                 if (random.nextInt(3) == 0) {
-                    boolean metal = Toughness.isMetal(level.getBlockState(pos));
+                    boolean metal = Toughness.isPlating(level.getBlockState(pos));
                     level.playSound(null, tmp.x, tmp.y, tmp.z, metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.1f, 0.5f);
                 }
                 break;

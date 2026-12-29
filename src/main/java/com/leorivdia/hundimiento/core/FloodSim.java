@@ -219,6 +219,12 @@ public final class FloodSim {
         h0 = originHeight;
     }
 
+    /** Toma la postura de otra simulacion del mismo barco, aunque su rejilla empiece en otro sitio. */
+    public void follow(FloodSim o) {
+        setPose(o.ux, o.uy, o.uz, o.h0 + o.ux * (layout.ox - o.layout.ox) + o.uy * (layout.oy - o.layout.oy) + o.uz * (layout.oz - o.layout.oz));
+        solveLevels();
+    }
+
     // ---------------------------------------------------------------- niveles
 
     private double brickHeight(int b) {

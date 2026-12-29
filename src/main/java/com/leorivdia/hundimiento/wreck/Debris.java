@@ -219,7 +219,7 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
             for (int k = 0; k < 6 && !level.getBlockState(at).canBeReplaced(); k++) at.move(0, 1, 0);
             for (int k = 0; k < 24 && level.getBlockState(at).canBeReplaced() && level.getBlockState(at.below()).canBeReplaced()
                     && at.getY() > level.getMinBuildHeight(); k++) at.move(0, -1, 0);
-            if (!place(level, at.immutable(), p)) drop(level, p);
+            if (!place(level, at.immutable(), p) && !Rubble.put(level, blockPosition(), p, random)) drop(level, p);
         }
         BlockState first = sorted.getFirst().state;
         level.playSound(null, getX(), getY(), getZ(), first.getSoundType().getPlaceSound(), SoundSource.BLOCKS, 0.35f, 0.6f);
