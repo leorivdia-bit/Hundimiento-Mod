@@ -35,7 +35,7 @@ import static net.minecraft.commands.Commands.literal;
 /** /hundimiento: estado del barco mas cercano, cuadro de averias, achicar, reparar y provocar danos para probarlo. */
 final class Commands {
     private static final String KEY = "hundimiento.orden.";
-    private static final String[] ALL = {"panel", "pronostico", "salas", "huecos", "averia", "partir", "reparar", "achicar", "velocidad"};
+    private static final String[] ALL = {"panel", "pronostico", "salas", "huecos", "averia", "partir", "reparar", "achicar", "reflotar", "velocidad"};
 
     private Commands() {
     }
@@ -52,6 +52,7 @@ final class Commands {
         root.then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split));
         root.then(literal("reparar").requires(s -> s.hasPermission(2)).executes(Commands::repair));
         root.then(literal("achicar").requires(s -> s.hasPermission(2)).executes(Commands::drain));
+        root.then(literal("reflotar").requires(s -> s.hasPermission(2)).executes(Commands::raise));
         root.then(literal("velocidad").requires(s -> s.hasPermission(2))
                 .then(argument("veces", DoubleArgumentType.doubleArg(0, 100)).executes(Commands::speed)));
         event.getDispatcher().register(root);
@@ -199,7 +200,7 @@ final class Commands {
             }
         }
         int flags = (ship.isBurning() ? PanelPayload.FIRE : 0) | (ship.powerState() != Power.LIT ? PanelPayload.NO_POWER : 0) | (ship.isLocked() ? PanelPayload.LOCKED : 0) | (ship.isHinged() || ship.backbone().breaking() ? PanelPayload.BENDING : 0)
-                | (ship.falling() > 0.3 || ship.sunk() ? PanelPayload.SUNK : 0);
+                | (ship.falling() > 0.3 || ship.sunk() ? PanelPayload.SUNK : 0) | (ship.isRaised() ? PanelPayload.RAISED : 0);
         PacketDistributor.sendToPlayer(player, new PanelPayload(ship.body.getUniqueId(), (float) in, (float) ship.backbone().ratio(), outcome, (float) seconds, (float) ship.speed(), (float) ship.falling(), (byte) flags));
     }
 
@@ -275,6 +276,21 @@ final class Commands {
         if (ship == null) return 0;
         ship.drain();
         say(c, text("achicar.hecho"));
+        return 1;
+    }
+
+    private static int raise(CommandContext<CommandSourceStack> c) {
+        Ship ship = nearest(c);
+        if (ship == null) return 0;
+        if (ship.isLocked()) {
+            c.getSource().sendFailure(text("bloqueado"));
+            return 0;
+        }
+        if (!ship.isRaised() && ship.exposed() > 0.5 && ship.sim().totalWater() < 0.1 * ship.sim().layout.totalRoomCells()) {
+            c.getSource().sendFailure(text("reflotar.nada"));
+            return 0;
+        }
+        say(c, text(ship.raise() ? "reflotar.si" : "reflotar.no"));
         return 1;
     }
 

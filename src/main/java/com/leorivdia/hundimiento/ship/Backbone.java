@@ -201,6 +201,23 @@ public final class Backbone {
         Breaker.dropLoose(ship, emptied, new Vector3d(), random);
     }
 
+    /** Altura de la cubierta principal en la seccion por la que se parte: la fila mas alta que cruza casi toda la manga. */
+    private int deck(Crack cut) {
+        ServerLevel level = ship.level();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        int[] width = new int[high - low + 1];
+        int most = 0;
+        for (int y = low; y <= high; y++) {
+            for (int c = cut.c0; c < cut.c0 + cut.nc; c++) {
+                int a = cut.at(y, c);
+                if (!level.getBlockState(at.set(cut.alongX ? a : c, y, cut.alongX ? c : a)).isAir()) width[y - low]++;
+            }
+            most = Math.max(most, width[y - low]);
+        }
+        for (int y = high; y > low; y--) if (width[y - low] >= 0.8 * most) return y;
+        return high;
+    }
+
     /** Separa el lado mas pequeno en otro cuerpo. Cada mitad conserva su agua, sus danos y el hueco por el que se partio. */
     private void split() {
         var l = ship.sim().layout;
@@ -236,7 +253,7 @@ public final class Backbone {
         SolidBricks s = l.solids;
         ship.brokeAt(cut.alongX, cut.slice);
         // La bisagra queda en lo ultimo que aguanta: el fondo si la grieta bajo desde cubierta, y al reves.
-        Hinge.Plan hinge = new Hinge.Plan(cut.alongX, fromTop, cut.slice + 0.5, fromTop ? low + 0.5 : high + 0.5,
+        Hinge.Plan hinge = new Hinge.Plan(cut.alongX, fromTop, cut.slice + 0.5, low + 0.5, deck(cut) + 0.5,
                 (cut.alongX ? l.oz + (s.minZ + s.maxZ + 1) / 2.0 : l.ox + (s.minX + s.maxX + 1) / 2.0), cut.alongX ? s.maxX - s.minX + 1 : s.maxZ - s.minZ + 1, moveFar);
         ship.separate(moved, new Ship.Side() {
             @Override

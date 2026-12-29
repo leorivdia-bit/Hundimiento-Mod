@@ -21,6 +21,7 @@ public final class Plugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
+        if (mixin.contains(".prueba.")) return System.getProperty("hundimiento.prueba") != null;
         return (!mixin.contains(".sodium.") || sodium) && (!mixin.contains(".create.") || create) && (!mixin.contains(".simulated.") || simulated && create);
     }
 

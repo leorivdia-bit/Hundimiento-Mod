@@ -36,8 +36,8 @@ final class PruebaNovedades {
     private static final int TOP = 40;
     private static int tick;
     private static Hull runner, lab, wreck, bell;
-    private static double before, heel;
-    private static int dark;
+    private static double before, heel, drop, bottom;
+    private static int dark, wounds;
     private static Vector3d bow;
     private static boolean counted, pocketed;
 
@@ -86,6 +86,18 @@ final class PruebaNovedades {
                 log("tras girar " + num(Math.toDegrees(Math.atan2(bow.x, bow.z))) + " grados: va a " + num(Math.hypot(v.x, v.z)) + " m/s, derrapa " + num(slip) + " grados y se tumba " + num(heel));
                 check(slip < 8 && Math.hypot(v.x, v.z) > 1.5, "al girar va por donde apunta la proa");
                 check(heel > 0.3 && heel < 25, "se tumba un poco al girar: " + num(heel) + " grados");
+            }
+            // Y al acabar, se deja caer al mar desde doce metros.
+            if (tick == 330) {
+                Vector3d p = new Vector3d(runner.body().logicalPose().position());
+                wounds = Prueba.ship(level, runner).woundCount();
+                handle.addLinearAndAngularVelocity(new Vector3d(v).negate(), new Vector3d(w).negate());
+                physics.getPipeline().teleport(runner.body(), p.add(0, 12, 0), runner.body().logicalPose().orientation());
+            }
+            if (tick > 330 && tick < 420) drop = Math.max(drop, -v.y);
+            if (tick == 480) {
+                int now = Prueba.ship(level, runner).woundCount();
+                check(now > wounds + 5, "caer al mar a " + num(drop) + " m/s abre costuras: de " + wounds + " a " + now + " bloques agrietados");
             }
             Ship l = Prueba.ship(level, lab);
             BlockPos furnace = lab.inPlot(2, 1, 22), door = lab.inPlot(4, 1, 13);
@@ -161,9 +173,17 @@ final class PruebaNovedades {
             check(b.bursts() > 0, "una bodega de madera seca revienta por la presion a " + num(before) + " m de profundidad");
             log("pecio a " + num(TOP - wreck.body().logicalPose().position().y()) + " m, reventadas " + w.bursts());
             check(pocketed, "en algunos camarotes queda aire atrapado");
-            check(wreck.body().logicalPose().position().y() < FLOOR + 14, "y el pecio llega al fondo");
-            wreck.body().markRemoved();
+            bottom = wreck.body().logicalPose().position().y();
+            check(bottom < FLOOR + 14, "y el pecio llega al fondo");
             bell.body().markRemoved();
+            check(w.raise(), "se le atan los globos para reflotarlo");
+            server.tickRateManager().requestGameToSprint(1500);
+        }
+        if (tick > 1500 && tick % 200 == 0) log("reflotando, " + (tick - 1500) / 20 + " s: " + w.wreckState());
+        if (tick == 2700) {
+            double high = wreck.body().logicalPose().position().y();
+            check(high > bottom + 20 && w.exposed() > 0.2, "el pecio sube " + num(high - bottom) + " m y asoma: " + Math.round(100 * w.exposed()) + "% fuera del agua");
+            wreck.body().markRemoved();
             // La piscina de las pruebas siguientes es menos honda.
             BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
             for (int x = 59; x <= 111; x++) for (int z = -171; z <= -59; z++) for (int y = FLOOR; y <= TOP; y++) level.setBlock(p.set(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);

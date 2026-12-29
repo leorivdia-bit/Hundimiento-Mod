@@ -135,7 +135,9 @@ public final class Panel {
     private static void verdict(GuiGraphics g, Font font, int x, int y, boolean wreck, double fill) {
         int color = 0xFF7FD39A;
         Component text;
-        if (wreck) {
+        if ((last.flags() & PanelPayload.RAISED) != 0) {
+            text = Component.translatable("hundimiento.panel.reflotando");
+        } else if (wreck) {
             text = Component.translatable("hundimiento.panel.perdido");
             color = 0xFFE07A6E;
         } else if (last.outcome() == 2) {

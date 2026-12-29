@@ -4,7 +4,11 @@ import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.wreck.Debris;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -15,20 +19,26 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.io.IOException;
 
 @Mod(value = Hundimiento.MOD_ID, dist = Dist.CLIENT)
 public final class HundimientoClient {
+    /** Abre y cierra el cuadro de averias. */
+    private static final KeyMapping PANEL = new KeyMapping("key.hundimiento.panel", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.KEY_H, "key.categories.hundimiento");
+
     public HundimientoClient(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, Config.CLIENT);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         ShipWater.client = ClientShips.WATER;
         modBus.addListener(HundimientoClient::registerShaders);
+        modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PANEL));
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("panel"), Panel::render));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
         NeoForge.EVENT_BUS.addListener(WaterRenderer::onRenderStage);
@@ -38,6 +48,8 @@ public final class HundimientoClient {
             ClientShips.tick();
             Effects.tick();
             Flotsam.tick();
+            LocalPlayer player = Minecraft.getInstance().player;
+            while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");
         });
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientShips.clear());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> Drawn.clear());

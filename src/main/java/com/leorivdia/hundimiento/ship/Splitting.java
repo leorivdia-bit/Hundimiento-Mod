@@ -201,6 +201,8 @@ public final class Splitting {
             Hinge joint = Hinge.join(host, other, hinge, anchor, center);
             if (joint == null) Parting.begin(host, other);
             else host.hinge(other, joint);
+            host.rend();
+            other.rend();
         }
         return true;
     }

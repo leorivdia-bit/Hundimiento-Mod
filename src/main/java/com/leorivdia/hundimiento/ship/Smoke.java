@@ -38,6 +38,14 @@ final class Smoke {
         return !fires.isEmpty();
     }
 
+    /** Si hay llamas pegadas a un bloque o casi. */
+    boolean near(BlockPos pos) {
+        for (int dx = -2; dx <= 2; dx++) for (int dy = -1; dy <= 2; dy++) for (int dz = -2; dz <= 2; dz++) {
+            if (fires.contains(BlockPos.asLong(pos.getX() + dx, pos.getY() + dy, pos.getZ() + dz))) return true;
+        }
+        return false;
+    }
+
     float at(int room) {
         return room > 0 && room < thick.length ? thick[room] : 0;
     }

@@ -161,7 +161,7 @@ public final class Power {
             emptied.addAll(Breaker.tear(ship, at.immutable(), 1, out, level.random));
         }
         Breaker.dropLoose(ship, emptied, new Vector3d(), level.random);
-        Blasts.inside(level, ship, p, Math.min(5, 1.7 + 0.35 * Math.cbrt(b.volume())));
+        Blasts.inside(level, ship, p, Math.min(5, 1.7 + 0.35 * Math.cbrt(b.volume())), false);
     }
 
     private void toggle(ServerLevel level, Ship ship, BlockPos pos, byte kind, boolean off) {

@@ -7,7 +7,7 @@ public final class Config {
 
     public static final ModConfigSpec.DoubleValue VIDA, VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION;
     public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, LASTRE,
-            NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS, RESTOS;
+            NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS, POLVORA, RESTOS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
     public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, ESTELA, PARTICULAS;
@@ -64,6 +64,8 @@ public final class Config {
                 .define("humoDeIncendios", true);
         CALDERAS = b.comment("Una caldera de Create en marcha puede reventar si el agua fria llega a sus quemadores.")
                 .define("calderasRevientan", true);
+        POLVORA = b.comment("Un barril o un cofre con polvora, TNT o cohetes estalla si lo rodean las llamas o si algo revienta a su lado.")
+                .define("polvoraExplota", true);
         RESTOS = b.comment("Donde se hunde un barco quedan un rato tablas flotando y, si llevaba maquinas, una mancha de aceite. Solo se ven: no dan tirones.")
                 .define("restosEnLaSuperficie", true);
         VIDA = b.comment("Rapidez con la que los pecios se cubren de algas y corales. 0 = no crece nada.")

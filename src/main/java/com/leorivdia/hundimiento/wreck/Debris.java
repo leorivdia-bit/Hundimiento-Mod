@@ -37,6 +37,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
@@ -193,7 +194,10 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
     }
 
     private void dropToBottom(ServerLevel level, RandomSource random) {
-        BlockPos.MutableBlockPos at = BlockPos.containing(getX() + random.nextInt(9) - 4, getY(), getZ() + random.nextInt(9) - 4).mutable();
+        // Cuanto mas hondo esta el fondo, mas se dispersan al bajar: por eso alrededor de un pecio queda un campo de restos.
+        double fall = getY() - level.getHeight(Heightmap.Types.OCEAN_FLOOR, blockPosition().getX(), blockPosition().getZ());
+        int spread = 4 + (int) Math.max(0, Math.min(14, 0.25 * fall));
+        BlockPos.MutableBlockPos at = BlockPos.containing(getX() + random.nextInt(2 * spread + 1) - spread, getY(), getZ() + random.nextInt(2 * spread + 1) - spread).mutable();
         if (!level.isLoaded(at)) at.set(getX(), getY(), getZ());
         settle(level, at.immutable());
     }

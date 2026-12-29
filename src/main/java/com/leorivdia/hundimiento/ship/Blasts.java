@@ -26,15 +26,15 @@ public final class Blasts {
 
     private static boolean inside;
 
-    /** Algo revienta dentro del casco, como una caldera: rompe lo de alrededor, pero no levanta el barco entero. */
-    static void inside(ServerLevel level, Ship ship, Vector3d at, double power) {
+    /** Algo revienta dentro del casco, como una caldera: rompe lo de alrededor. Solo si es muy fuerte, como un panol de polvora, dobla el barco entero. */
+    static void inside(ServerLevel level, Ship ship, Vector3d at, double power, boolean whip) {
         inside = true;
         try {
             level.explode(null, at.x, at.y, at.z, (float) power, net.minecraft.world.level.Level.ExplosionInteraction.NONE);
         } finally {
             inside = false;
         }
-        if (ship.sim() != null && !ship.isLocked()) strike(level, ship, new Vec3(at.x, at.y, at.z), power, false);
+        if (ship.sim() != null && !ship.isLocked()) strike(level, ship, new Vec3(at.x, at.y, at.z), power, whip);
     }
 
     public static void onExplosion(ExplosionEvent.Detonate event) {
@@ -89,6 +89,7 @@ public final class Blasts {
             Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(dx, dy, dz).div(Math.max(0.5, d))).mul(3 + 1.5 * power * random.nextDouble());
             emptied.addAll(Breaker.tear(ship, cell, 1 + random.nextInt(3), out, random));
         }
+        ship.magazine().shock(level, ship, local, power);
         if (hit == 0) return;
         ship.hurt();
         Breaker.dropLoose(ship, emptied, new Vector3d(0, 3, 0), random);

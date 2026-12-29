@@ -25,19 +25,21 @@ import java.util.EnumSet;
  * segundos la chapa se desgarra. Asi levanto la proa del Titanic su popa antes de soltarse.
  */
 final class Hinge {
-    /** Donde queda la bisagra, en la parcela del barco: rebanada, altura y centro, y si la mitad nueva es la del lado positivo. */
-    record Plan(boolean alongX, boolean fromTop, double along, double height, double across, double length, boolean moveFar) {
+    /** Por donde se parte, en la parcela del barco: rebanada, altura de la quilla y de la cubierta, centro, y si la mitad nueva es la del lado positivo. */
+    record Plan(boolean alongX, boolean fromTop, double along, double keel, double deck, double across, double length, boolean moveFar) {
     }
 
     private static final double WIDEST = Math.toRadians(32), YIELDS = Math.toRadians(10);
 
     private final Ship one, two;
     private final Plan plan;
-    private final Vector3d at;
-    private final GenericConstraintHandle joint;
     private final double life, moment, strength;
+    private Vector3d at;
+    private GenericConstraintHandle joint;
+    /** Si lo que aguanta es la cubierta y no el fondo. */
+    private boolean top;
     private double torn;
-    private int nextGroan;
+    private int nextGroan, settled;
 
     private Hinge(Ship one, Ship two, Plan plan, Vector3d at, GenericConstraintHandle joint) {
         this.one = one;
@@ -45,20 +47,34 @@ final class Hinge {
         this.plan = plan;
         this.at = at;
         this.joint = joint;
+        top = !plan.fromTop;
         double gravity = DimensionPhysicsData.getGravity(one.level()).length();
         // Cuenta el barco con parte del agua que lleva dentro: un casco enorme y ligero tambien tiene mucha chapa en el fondo.
         double a = heft(one, gravity), b = heft(two, gravity);
-        life = Math.max(9, Math.min(40, 7 + plan.length / 12));
-        // Lo que aguanta doblada la chapa que queda: una quinta parte de lo que dobla a un barco entero sobre una ola.
-        moment = 0.02 * (a + b) * plan.length;
+        life = Math.max(14, Math.min(45, 10 + plan.length / 10));
+        // Lo que aguanta doblada la chapa que queda: una quinceava parte de lo que dobla a un barco entero sobre una ola.
+        moment = 0.006 * (a + b) * plan.length;
         strength = 0.6 * Math.min(a, b);
     }
 
     /** Une las dos mitades recien separadas. Devuelve null si no se puede y hay que soltarlas del todo. */
     static @Nullable Hinge join(Ship one, Ship two, Plan plan, BlockPos anchor, BlockPos center) {
         if (!Config.SE_DOBLA.get() || !one.alive() || !two.alive() || one.isLocked() || plan.length < 20) return null;
-        Vector3d a = plan.alongX ? new Vector3d(plan.along, plan.height, plan.across) : new Vector3d(plan.across, plan.height, plan.along);
+        Vector3d a = point(plan, !plan.fromTop);
         Vector3d b = new Vector3d(a).sub(anchor.getX(), anchor.getY(), anchor.getZ()).add(center.getX(), center.getY(), center.getZ());
+        GenericConstraintHandle joint = connect(one, two, plan, a, b);
+        if (joint == null) return null;
+        Hinge hinge = new Hinge(one, two, plan, a, joint);
+        hinge.stiffen();
+        return hinge;
+    }
+
+    private static Vector3d point(Plan plan, boolean top) {
+        double y = top ? plan.deck : plan.keel;
+        return plan.alongX ? new Vector3d(plan.along, y, plan.across) : new Vector3d(plan.across, y, plan.along);
+    }
+
+    private static @Nullable GenericConstraintHandle connect(Ship one, Ship two, Plan plan, Vector3d a, Vector3d b) {
         // El eje de la bisagra cruza el barco de banda a banda.
         Quaterniond frame = plan.alongX ? new Quaterniond().rotateY(-Math.PI / 2) : new Quaterniond();
         try {
@@ -67,18 +83,33 @@ final class Hinge {
                             ConstraintJointAxis.ANGULAR_Y, ConstraintJointAxis.ANGULAR_Z)));
             if (joint == null) return null;
             joint.setContactsEnabled(false);
-            // Solo se abre hacia el lado de la grieta: hacia el otro, los bordes rotos apoyan uno contra otro.
-            boolean positive = plan.alongX ? !plan.moveFar : plan.moveFar;
-            if (!plan.fromTop) positive = !positive;
-            double shut = Math.toRadians(1.5), open = WIDEST + Math.toRadians(4);
-            joint.setLimit(ConstraintJointAxis.ANGULAR_X, positive ? -shut : -open, positive ? open : shut);
-            Hinge hinge = new Hinge(one, two, plan, a, joint);
-            hinge.stiffen();
-            return hinge;
+            double open = WIDEST + Math.toRadians(4);
+            joint.setLimit(ConstraintJointAxis.ANGULAR_X, -open, open);
+            return joint;
         } catch (RuntimeException e) {
             Hundimiento.LOG.warn("Las mitades de {} se sueltan sin bisagra: {}", one.body.getUniqueId(), e.toString());
             return null;
         }
+    }
+
+    /**
+     * Un barco partido se cierra como una navaja en cuanto se le inunda el centro: los extremos suben, los bordes de la cubierta apoyan uno contra
+     * otro y lo que se abre es el fondo. Si en cambio el centro queda arriba, se abre la cubierta y aguanta la quilla. La bisagra pasa al
+     * borde que toca segun hacia donde se doble.
+     */
+    private void turnOver(double bend) {
+        if (settled > 0) settled--;
+        boolean wanted = bend < 0;
+        if (settled > 0 || wanted == top || Math.abs(bend) < Math.toRadians(0.7)) return;
+        settled = 60;
+        Vector3d a = point(plan, wanted), b = two.body.logicalPose().transformPositionInverse(one.body.logicalPose().transformPosition(new Vector3d(a)));
+        GenericConstraintHandle next = connect(one, two, plan, a, b);
+        if (next == null) return;
+        release();
+        joint = next;
+        at = a;
+        top = wanted;
+        stiffen();
     }
 
     /** Une dos cuerpos sin sujetarlos en nada: solo sirve para que no choquen entre ellos. Puede devolver null. */
@@ -100,11 +131,11 @@ final class Hinge {
         joint.setMotor(ConstraintJointAxis.ANGULAR_X, 0, 0, 30, true, moment * Math.max(0.15, 1 - 0.7 * torn));
     }
 
-    /** Lo que se ha doblado, en radianes. */
-    double angle() {
+    /** Lo que se ha doblado, en radianes: positivo si el centro queda arriba y se abre la cubierta; negativo si se hunde y suben los extremos. */
+    private double bend() {
         Quaterniond turn = new Quaterniond(one.body.logicalPose().orientation()).conjugate().mul(two.body.logicalPose().orientation());
-        double s = turn.w < 0 ? -1 : 1;
-        return Math.abs(2 * Math.atan2(s * (plan.alongX ? turn.z : turn.x), s * turn.w));
+        double s = turn.w < 0 ? -1 : 1, angle = 2 * Math.atan2(s * (plan.alongX ? turn.z : turn.x), s * turn.w);
+        return (plan.alongX ? !plan.moveFar : plan.moveFar) ? angle : -angle;
     }
 
     void tick() {
@@ -113,12 +144,13 @@ final class Hinge {
             one.unhinge(two, this);
             return;
         }
-        double angle = angle(), gravity = DimensionPhysicsData.getGravity(one.level()).length();
+        double bend = bend(), angle = Math.abs(bend), gravity = DimensionPhysicsData.getGravity(one.level()).length();
+        turnOver(bend);
         // La mitad que se hunde cuelga de la que flota.
         double pull = 0.5 * Math.abs(hanging(one, gravity) - hanging(two, gravity)) / strength;
         torn += 0.05 * (1 / life + 0.35 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
         if (torn >= 1 || angle >= WIDEST || one.landings() + two.landings() > 0 || one.isLocked()) {
-            Hundimiento.LOG.info("Las mitades de {} se desgarran dobladas {} grados", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)));
+            Hundimiento.LOG.info("Las mitades de {} se desgarran dobladas {} grados, con {}", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)), bend < 0 ? "los extremos arriba" : "el centro arriba");
             rip(2.2f);
             release();
             one.unhinge(two, this);

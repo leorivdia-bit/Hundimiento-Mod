@@ -33,8 +33,9 @@ import static com.leorivdia.hundimiento.prueba.Prueba.ship;
 final class PruebaMaquinas {
     private static final int[][] BOILERS = {{2, 9}, {8, 9}, {2, 15}, {8, 15}};
     private static final Map<Damage.Kind, Hull> STRUCK = new EnumMap<>(Damage.Kind.class);
-    private static Hull engines;
+    private static Hull engines, keg;
     private static double smoke;
+    private static boolean blown;
 
     private PruebaMaquinas() {
     }
@@ -48,6 +49,8 @@ final class PruebaMaquinas {
                 STRUCK.put(kind, build(level, fire ? new BlockPos(46, y, -86) : new BlockPos(x, y, -55), 9, 7, fire ? 20 : 35, (i, j, k) -> box(i, j, k, 9, 7, fire ? 20 : 35, planks)));
                 x += 14;
             }
+            // Barcaza con un barril de polvora junto al fuego.
+            keg = build(level, new BlockPos(30, y, -90), 9, 7, 24, (i, j, k) -> box(i, j, k, 9, 7, 24, planks));
             engines = build(level, new BlockPos(46, y, -112), 11, 9, 21, (i, j, k) -> box(i, j, k, 11, 9, 21, planks));
         }
         if (tick == 60) {
@@ -65,6 +68,14 @@ final class PruebaMaquinas {
                 place(level, b[0] + (left ? 1 : -1), 3, b[1], "create:steam_whistle", null, "wall", "true", "facing", left ? "west" : "east");
             }
         }
+        if (tick == 90) {
+            BlockPos at = keg.inPlot(4, 1, 12);
+            level.setBlock(at, Blocks.BARREL.defaultBlockState(), Block.UPDATE_ALL);
+            if (level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity barrel) {
+                barrel.setItem(3, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GUNPOWDER, 40));
+            }
+            for (int x = 3; x < 6; x += 2) for (int z = 11; z < 14; z += 2) level.setBlock(keg.inPlot(x, 1, z), Blocks.FIRE.defaultBlockState(), Block.UPDATE_ALL);
+        }
         if (tick == 100) {
             for (var e : STRUCK.entrySet()) {
                 Vector3d p = e.getValue().world(e.getKey() == Damage.Kind.FUEGO ? 4.5 : -6, 2, 8);
@@ -73,6 +84,13 @@ final class PruebaMaquinas {
             check(Math.abs(speed(level, 2, 4)) > 1 && Math.abs(speed(level, 8, 4)) > 1, "en seco andan los motores: " + speed(level, 2, 4) + " y " + speed(level, 8, 4));
             check(heat(level) == BOILERS.length, "y calientan las calderas: " + heat(level));
             for (int x = 4; x < 7; x++) for (int z = 2; z < 19; z += 2) level.setBlock(engines.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), 3);
+        }
+        if (tick > 100 && !blown) {
+            Ship s = com.leorivdia.hundimiento.ship.ShipManager.get(level, keg.body());
+            if (s != null && s.blown() > 0) {
+                blown = true;
+                log("la polvora estalla a los " + num((tick - 90) / 20.0) + " s de rodearla el fuego: " + s.woundCount() + " bloques agrietados");
+            }
         }
         if (tick > 100 && tick < 690 && tick % 10 == 0) {
             Ship s = ship(level, STRUCK.get(Damage.Kind.FUEGO));
@@ -91,7 +109,11 @@ final class PruebaMaquinas {
             for (int[] b : BOILERS) for (int y = 2; y < 4; y++) if (level.getBlockEntity(engines.inPlot(b[0], y, b[1])) instanceof FluidTankBlockEntity) tanks++;
             check(heat(level) == 0, "y las calderas se enfrian: " + heat(level));
             check(tanks < 2 * BOILERS.length, "alguna caldera caliente revienta con el agua fria: quedan " + tanks + " de " + 2 * BOILERS.length + " depositos");
+            check(blown, "el fuego hace estallar un barril de polvora");
+            Ship half = com.leorivdia.hundimiento.ship.ShipManager.get(level, keg.body());
+            check(half == null || half.sim() == null || half.sim().totalWater() > 20, "y la barcaza hace agua: " + (half == null || half.sim() == null ? "deshecha" : num(half.sim().totalWater()) + " m3"));
             for (Hull h : STRUCK.values()) h.body().markRemoved();
+            keg.body().markRemoved();
             engines.body().markRemoved();
         }
     }

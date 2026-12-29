@@ -273,9 +273,10 @@ final class PruebaChoques {
                     }
                 }
                 if (broke && (tick - deepest) % 200 == 0) for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) log((tick - (int) deepest) / 20 + " s: " + count(w.body) + " bloques, " + w.wreckState());
-                if (broke && tick == deepest + 2600 || tick == 6000) {
+                if (broke && tick == deepest + 4200 || tick == 7600) {
                     check(broke, "el barco se parte en dos");
-                    check(hinged > 0 && hinged < 900 && bent > 1, "se dobla antes de separarse: " + num(hinged / 20.0) + " s y " + num(bent) + " grados");
+                    for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) check(w.sunk() && w.landings() > 0, "cada mitad acaba en el fondo: " + w.wreckState());
+                    check(hinged > 0 && hinged < 900 && bent > 4, "se dobla antes de separarse: " + num(hinged / 20.0) + " s y " + num(bent) + " grados");
                     int now = tally(level, Blocks.ACACIA_PLANKS);
                     check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now + where);
                     for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));

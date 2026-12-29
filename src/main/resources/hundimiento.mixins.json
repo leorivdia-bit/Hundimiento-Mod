@@ -9,6 +9,7 @@
     "BaseCoralPlantTypeBlockMixin",
     "ActiveSableCompanionMixin",
     "ChunkHolderMixin",
+    "ChunkMapMixin",
     "EntityMixin",
     "LevelChunkMixin",
     "PlotChunkHolderMixin",
@@ -24,6 +25,7 @@
     "create.BoilerHeatersMixin",
     "create.CreativeMotorBlockEntityMixin",
     "create.OpenEndedPipeMixin",
+    "prueba.ServerChunkCacheMixin",
     "simulated.PortableEngineBlockEntityMixin"
   ],
   "client": [

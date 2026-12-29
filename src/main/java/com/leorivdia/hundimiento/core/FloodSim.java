@@ -53,6 +53,8 @@ public final class FloodSim {
     public double dischargeCoefficient = 0.6;
     /** Segundos que tarda en escapar el aire atrapado por rendijas; 0 para salas hermeticas. */
     public double airLeakTime = 150;
+    /** Segundos que tarda el mar en colarse en cada sala por las costuras abiertas de un casco roto; 0 si el casco aguanta. */
+    public double seepTime;
 
     // Resultado de computeForces: fuerza vertical neta y su momento respecto al origen de la rejilla.
     public double lift, momentX, momentY, momentZ;
@@ -270,6 +272,27 @@ public final class FloodSim {
     public void step(double dt) {
         int parts = Math.max(1, (int) Math.ceil(dt / longestStep - 1e-6));
         for (int i = 0; i < parts; i++) subStep(dt / parts);
+        if (seepTime > 0) seep(dt);
+    }
+
+    /**
+     * Un casco partido hace agua por todas partes: remaches saltados, mamparos torcidos, tuberias rotas. Cada sala se acerca poco a poco
+     * al nivel del mar aunque ningun hueco le llegue, y el aire que ocupaba ese sitio se escapa.
+     */
+    private void seep(double dt) {
+        double part = 1 - Math.exp(-dt / seepTime);
+        for (int r = 1; r < n; r++) {
+            double under = 0;
+            for (int b = layout.brickStart[r]; b < layout.brickStart[r + 1]; b++) {
+                if (brickSea[b] <= DRY / 2) continue;
+                double w = brickHalf(b);
+                under += layout.bn[b] * clamp((brickSea[b] - brickHeight(b) + w) / (2 * w));
+            }
+            double pressure = vented[r] ? ATM : Math.max(ATM, gauge[r] + ATM), more = Math.min((under - water[r]) * part, airVolume(r) - reserve[r] / pressure);
+            if (more <= 0) continue;
+            water[r] += more;
+            air[r] = Math.max(0, air[r] - more * pressure);
+        }
     }
 
     private void subStep(double dt) {

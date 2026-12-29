@@ -29,18 +29,28 @@ final class PruebaVista {
     private static volatile Prueba.Hull ship, liner, torch;
     private static volatile boolean pushing;
     private static volatile int broke, stage;
-    private static int since, mark;
+    private static int since, mark, held;
+    private static volatile boolean blown;
 
     private PruebaVista() {
     }
 
-    static boolean tick(Minecraft mc, int tick) {
-        if (pushing || tick > 330 && tick < 380) server(level -> {
+    static boolean tick(Minecraft mc, int clock) {
+        // Se espera a que el fuego llegue a la polvora.
+        if (clock - held == 407 && !blown && held < 700) {
+            if (held++ % 5 == 0) server(level -> {
+                Ship s = ShipManager.get(level, torch.body());
+                blown = s == null || s.blown() > 0;
+            });
+            return false;
+        }
+        int tick = clock - held;
+        if (pushing || tick > 330 && tick < 440) server(level -> {
             var handle = SubLevelPhysicsSystem.require(level).getPhysicsHandle(ship.body());
             Vector3d v = handle.getLinearVelocity(new Vector3d());
             handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, (pushing ? 6.5 : 0) - v.z), handle.getAngularVelocity(new Vector3d()).negate());
         });
-        if (tick > 290 && tick < 326) server(level -> aim(level, ship.world(34, 24, -34), ship.world(6, 0, 4)));
+        if (tick > 290 && tick < 324) server(level -> aim(level, ship.world(34, 24, -34), ship.world(6, 0, 4)));
         switch (tick) {
             case 20 -> server(level -> {
                 level.setDayTime(3000);
@@ -63,26 +73,38 @@ final class PruebaVista {
                 pushing = false;
                 server(level -> aim(level, torch.world(26, 9, -8), torch.world(5, 7, 12)));
             }
-            case 378 -> shot(mc, "n01-humo-fuera");
-            case 380 -> server(level -> {
-                torch.body().markRemoved();
+            case 378 -> {
+                shot(mc, "n01-humo-fuera");
+                server(level -> aim(level, torch.world(5.5, 0.4, 21), torch.world(5.5, 2.6, 8)));
+            }
+            case 404 -> {
+                shot(mc, "n01-humo-dentro");
+                server(level -> {
+                    powder(level);
+                    aim(level, torch.world(30, 13, -10), torch.world(5, 4, 12));
+                });
+            }
+            case 410 -> shot(mc, "n01-polvora");
+            case 440 -> shot(mc, "n01-polvora-despues");
+            case 442 -> server(level -> {
+                for (ServerSubLevel old : java.util.List.copyOf(dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level).getAllSubLevels())) if (old != ship.body() && !old.isRemoved()) old.markRemoved();
                 level.setDayTime(18000);
                 aim(level, ship.world(6.5, 3.4, 25), ship.world(6.5, 2.6, 40));
             });
-            case 440 -> {
+            case 500 -> {
                 mc.options.hideGui = false;
                 shot(mc, "n02-de-noche-con-luz");
                 server(level -> {
                     for (int z = 3; z < 9; z++) for (int x = 4; x < 9; x++) level.setBlock(ship.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 });
             }
-            case 820 -> {
+            case 880 -> {
                 server(level -> {
                     Hundimiento.LOG.info("[prueba] energia: {}", ShipManager.get(level, ship.body()).powerState());
                     aim(level, ship.world(6.5, 3.4, 25), ship.world(6.5, 2.6, 40));
                 });
             }
-            case 850 -> {
+            case 910 -> {
                 shot(mc, "n03-a-oscuras");
                 server(level -> {
                     level.setDayTime(3000);
@@ -94,7 +116,7 @@ final class PruebaVista {
             default -> {
             }
         }
-        if (tick <= 860) return false;
+        if (tick <= 920) return false;
         // Desde aqui manda lo que le pase al barco.
         int step = tick - mark;
         if (stage == 0) {
@@ -103,7 +125,7 @@ final class PruebaVista {
                 Ship s = ShipManager.get(level, ship.body());
                 if (stage == 0 && s != null && s.sim() != null && s.exposed() < 0.02) stage = 1;
             });
-            if (tick > 2600) stage = 1;
+            if (tick > 2700) stage = 1;
             return false;
         }
         if (stage == 1) {
@@ -136,7 +158,7 @@ final class PruebaVista {
                     stage = 3;
                 }
             });
-            if (tick > 5200) stage = 3;
+            if (tick > 5300) stage = 3;
             return false;
         }
         if (stage == 3) {
@@ -194,7 +216,27 @@ final class PruebaVista {
                 }
             });
         }
-        return since > 330;
+        // Se sale con la luz y el terreno a medio calcular: asi es como se quedaba colgado guardando el mundo.
+        if (since == 331) server(level -> {
+            Prueba.deep(level, 100, 0, 150, 140, -10, false);
+            Prueba.deep(level, 0, 0, 60, 200, TOP, false);
+            aim(level, new Vector3d(1500, 60, 1500), new Vector3d(1520, 40, 1500));
+        });
+        return since > 345;
+    }
+
+    /** Un barril de polvora junto a las llamas. */
+    private static void powder(net.minecraft.server.level.ServerLevel level) {
+        for (int z = 1; z < 23; z++) for (int x = 1; x < 10; x++) {
+            if (!(level.getBlockState(torch.inPlot(x, 1, z)).getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock)) continue;
+            BlockPos at = torch.inPlot(x > 5 ? x - 1 : x + 1, 1, z);
+            level.setBlock(at, Blocks.BARREL.defaultBlockState(), Block.UPDATE_ALL);
+            if (level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity barrel) {
+                barrel.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GUNPOWDER, 64));
+            }
+            return;
+        }
+        Hundimiento.LOG.info("[prueba] no queda fuego en la barcaza");
     }
 
     private static void command(Minecraft mc, String line) {

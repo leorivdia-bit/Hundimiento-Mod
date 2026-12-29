@@ -135,13 +135,18 @@ final class Wake {
         double px = 0, pz = 0;
         float pw = 0, pa = 0, page = 0;
         Mark before = null;
-        int light = 0;
+        int light = 0, whole = 0;
+        // Con el barco ya parado, la punta mas reciente tambien se deshace en lugar de quedar cortada.
+        boolean ended = !marks.isEmpty() && clock - marks.getLast().time > EVERY * 3;
         for (int k = 0; k < marks.size(); k++) {
             Mark m = marks.get(k);
             float age = clock + partial - m.time, t = Math.min(1, age / LIFE), seconds = age / 20, push = Math.min(1, (m.speed - 0.8f) / 4);
             double off = side * (beam * 0.12 + KELVIN * m.speed * seconds);
             double x = m.x + m.sx * off, z = m.z + m.sz * off;
             float w = side == 0 ? beam * 0.34f * (1 + 0.07f * seconds) : 0.35f + 0.05f * beam + 0.10f * seconds, a = push * (side == 0 ? 1 : 0.92f) * (1 - t);
+            whole = before != null && m.time - before.time <= EVERY * 3 ? whole + 1 : 0;
+            a *= Math.min(1, whole / 6f);
+            if (ended) a *= Math.min(1, (marks.size() - 1 - k) / 6f);
             if (before != null && m.time - before.time <= EVERY * 3 && a + pa > 0.02f) {
                 at.set((x + px) / 2, sea - 0.4, (z + pz) / 2);
                 if (k % 4 == 1 || light == 0) light = LevelRenderer.getLightColor(mc.level, at.above());
