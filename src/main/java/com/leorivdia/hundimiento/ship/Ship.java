@@ -676,15 +676,15 @@ public final class Ship {
             if (now % 5 == 0) bend.sync();
         }
         // Si el golpe lo esta partiendo, primero acaba de partirse.
-        if (mire != null && splitting == null && !backbone.breaking() && (mire.tick(landing == null && hung == 0 && (bend == null || !bend.busy()) && (sunk || !anySea) && !settling(now)) || rattled > 300)) {
+        if (mire != null && splitting == null && !backbone.breaking() && (mire.tick(landing == null && hung == 0 && (bend == null || !bend.busy()) && (sunk || !anySea) && !settling(now)) || rattled > 300 || swallowed(now))) {
             mudLevel = mire.level();
             crest = mire.crest();
-            if (rattled > 300) {
+            if (rattled > 300 || swallowed(now)) {
                 mire.stop();
                 if (Double.isNaN(mudLevel)) mudLevel = body.boundingBox().minY() + 1;
                 if (Double.isNaN(crest)) crest = mudLevel + 3;
                 rattled = 0;
-                Hundimiento.LOG.info("El trozo {} temblaba atrapado en el fondo: se queda donde esta", body.getUniqueId());
+                Hundimiento.LOG.info("El trozo {} estaba atrapado en el fondo: se queda donde esta, a {} de alto", body.getUniqueId(), Math.round(body.boundingBox().maxY()));
             }
             mire = null;
             mired = bedded = true;
@@ -746,6 +746,11 @@ public final class Ship {
             if (vents[k] == null || level.random.nextInt(45) == 0) vents[k] = body.logicalPose().transformPositionInverse(somewhere(level.random));
             Vector3d p = body.logicalPose().transformPosition(new Vector3d(vents[k]));
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_COLUMN_UP, p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.03);
+        }
+        if (now % 20 == 11 && (piece || tower) && body.boundingBox().maxY() < level.getMinBuildHeight() - 8) {
+            // Se ha salido del mundo por debajo.
+            body.markRemoved();
+            return true;
         }
         // Un trozo pequeno ya parado pasa a ser parte del fondo.
         if (scrap() && !tower && landing == null && still > 50 && (sunk || !anySea)) {
@@ -1528,6 +1533,19 @@ public final class Ship {
         handle.getAngularVelocity(preSpin);
         if (recentlyHurt() || inMud() || pre.lengthSquared() > 1e6) calm(handle);
         tracked = true;
+    }
+
+    /** Un palo o una chapa fina se cuela por la arena como un clavo: en cuanto lo tapa del todo, ahi se queda, o acabaria cayendo por debajo del mundo. */
+    private boolean swallowed(long now) {
+        if (now % 5 != 0 || mire == null || !mire.touched()) return false;
+        BoundingBox3dc b = body.boundingBox();
+        int x = (int) Math.floor((b.minX() + b.maxX()) / 2), z = (int) Math.floor((b.minZ() + b.maxZ()) / 2);
+        return level.isLoaded(new BlockPos(x, 0, z)) && b.maxY() < level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, x, z) - 3;
+    }
+
+    /** Si cuando cayo se decidio que acabaria de costado o boca abajo. */
+    boolean meantToCapsize() {
+        return Math.abs(lean) > 0.9 || Math.abs(roll()) > 1.7;
     }
 
     /** Pasos que lleva temblando en el mismo sitio, atrapado entre otro casco y el fondo, y donde. */
