@@ -100,6 +100,11 @@ public final class ClientShips {
         ship.woundsFresh = true;
     }
 
+    public static void receive(com.leorivdia.hundimiento.net.BendPayload p) {
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        Bends.receive(p);
+    }
+
     public static void receive(StatePayload p) {
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
     }
@@ -149,6 +154,7 @@ public final class ClientShips {
         SHIPS.values().forEach(ClientShip::close);
         SHIPS.clear();
         Lights.clear();
+        Bends.clear();
         Panel.clear();
         SeaMask.disable();
     }

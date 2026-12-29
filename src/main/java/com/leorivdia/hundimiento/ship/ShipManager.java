@@ -136,6 +136,8 @@ public final class ShipManager {
         }
         Impacts.process(level);
         SeaGap.tick(level);
+        SeaFloor.tick(level);
+        SoftGround.refresh(level, container.getAllSubLevels(), map);
         boolean gone = false;
         for (Ship ship : map.values()) {
             ship.forgetLoss();
@@ -174,6 +176,7 @@ public final class ShipManager {
         for (ServerLevel level : event.getServer().getAllLevels()) {
             // Los escombros que un pecio tenia a medio repartir se quedan en el fondo, no se pierden al salir.
             for (Ship ship : List.copyOf(ships(level))) ship.tidy();
+            SeaFloor.finish(level);
             ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
             if (container != null) flush(container);
         }
@@ -188,6 +191,8 @@ public final class ShipManager {
         Power.clear();
         Stale.clear();
         SeaGap.clear();
+        SeaFloor.clear();
+        SoftGround.clear();
     }
 
     public static void onBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
@@ -211,7 +216,11 @@ public final class ShipManager {
 
     /** Si hay casco en ese punto del mundo o pegado a el. */
     static boolean touches(ServerLevel level, double x, double y, double z) {
-        for (Ship ship : ships(level)) if (ship.occupies(x, y, z)) return true;
+        return touches(level, x, y, z, null);
+    }
+
+    static boolean touches(ServerLevel level, double x, double y, double z, @Nullable Ship except) {
+        for (Ship ship : ships(level)) if (ship != except && ship.occupies(x, y, z)) return true;
         return false;
     }
 

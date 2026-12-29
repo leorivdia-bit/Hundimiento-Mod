@@ -1,0 +1,451 @@
+package com.leorivdia.hundimiento.ship;
+
+import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.core.Furrow;
+import com.leorivdia.hundimiento.core.Grip;
+import com.leorivdia.hundimiento.core.Soil;
+import com.leorivdia.hundimiento.core.HullGrid;
+import com.leorivdia.hundimiento.core.HullLayout;
+import com.leorivdia.hundimiento.wreck.Silt;
+import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Matrix3dc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+
+/**
+ * Un casco que llega a un fondo blando. No choca con un suelo duro: entra en el barro, que se opone cada vez mas, y se va parando mientras la arena
+ * que habia en su sitio sale por los lados y por delante. Cuanto entra sale de la resistencia real de cada fondo, del peso del casco y de la velocidad
+ * con la que llega: ver Soil. Si llega de punta, la punta se clava y el resto acaba de caer. Despues, ya quieto, el fondo sigue cediendo muy despacio
+ * bajo su peso durante unos minutos, que hacen de los anos que tarda un pecio de verdad en quedar enterrado.
+ */
+final class Mire {
+    private static final int MOST = 1400;
+    /** Parte de la arena apartada que sale a los lados; el resto se aprieta debajo. */
+    private static final double KEEP = 0.7;
+    /** Lo que crece la resistencia por cada m/s: el barro agarra algo mas cuanto mas deprisa se le aparta. */
+    private static final double DRAG = 0.1;
+    /** Ticks que sigue asentandose despues de pararse, como mucho. */
+    private static final int YEARS = 9600;
+    /**
+     * El motor de fisicas reparte el peso en cuatro partes a lo largo de cada paso, y los impulsos los da enteros al principio. Si se le quitara todo el
+     * peso de golpe, el cuerpo subiria un pelo en cada paso, diez centimetros por segundo: basta con esta parte para que de media no se mueva.
+     */
+    static final double EVEN = 0.625;
+
+    private final Ship ship;
+    private final ServerLevel level;
+    private final SeaFloor floor;
+    private final Silt.Print print = new Silt.Print();
+    private final Grip grip = new Grip();
+    /** Puntos en los que se apoya: posicion en la parcela, altura del fondo sobre cada uno y los bloques de casco que representa. */
+    private double[] px = new double[256], py = new double[256], pz = new double[256], bed = new double[256], rock = new double[256];
+    private int points;
+    private double each = 1;
+
+    /** Peso bajo el agua que toca a cada columna, en kPa, alto del casco tal como descansa y cuantas veces mas de lo que pesa hay que frenar, por el agua que lleva dentro. */
+    private double load, height = 1, heft = 1, give = 1;
+    private byte[] soil = new byte[256];
+    private static final Soil[] SOILS = Soil.values();
+    /** Tick en el que se paro, o -1, y lo que lleva enterrado de media, sin contar los bordes. */
+    private int stoppedAt = -1;
+    private double sunk;
+    private int area = 1;
+    private int age, calm, hitAt = -1;
+    private boolean slender, alongX;
+    private double deepest, moved;
+
+    /** Altura del fondo que tenia encima cuando se cerro el mundo a mitad de hundirse, o NaN. */
+    private final double known;
+    private double average = Double.NaN;
+
+    Mire(Ship ship, double known) {
+        this.ship = ship;
+        this.known = known;
+        if (!Double.isNaN(known)) hitAt = 0;
+        this.level = ship.level();
+        this.floor = SeaFloor.of(level);
+        floor.enter(this);
+        measure();
+    }
+
+    /** El fondo se mide segun lo que se le viene encima: un barco tendido se hunde una parte de su altura, sea grande o pequeno. */
+    private void measure() {
+        HullGrid g = ship.grid();
+        Vector3d up = ship.body.logicalPose().orientation().transformInverse(new Vector3d(0, 1, 0));
+        double ax = Math.abs(up.x), ay = Math.abs(up.y), az = Math.abs(up.z);
+        // La cara sobre la que va a descansar; nunca un extremo, si es un barco alargado.
+        slender = Math.max(g.nx, g.nz) > 1.5 * Math.min(g.nx, g.nz);
+        alongX = g.nx >= g.nz;
+        if (slender) {
+            if (alongX) ax = 0;
+            else az = 0;
+        }
+        int axis = ay >= ax && ay >= az ? 1 : ax >= az ? 0 : 2;
+        int[] size = {g.nx, g.ny, g.nz}, stride = {1, g.nx * g.nz, g.nx};
+        int u = (axis + 1) % 3, v = (axis + 2) % 3;
+        area = 0;
+        double tall = 0;
+        for (int b = 0; b < size[v]; b++) for (int a = 0; a < size[u]; a++) {
+            int first = -1, last = -1;
+            for (int t = 0; t < size[axis]; t++) {
+                if (g.solid[a * stride[u] + b * stride[v] + t * stride[axis]] == 0) continue;
+                if (first < 0) first = t;
+                last = t;
+            }
+            if (first < 0) continue;
+            area++;
+            tall += last - first + 1;
+        }
+        area = Math.max(1, area);
+        height = Math.max(1, Math.min(tall / area * 1.15, size[axis] - 2));
+        give = Math.max(0.2, Math.min(1.8, Config.DEFORMACION.get()));
+        double mass = ship.body.getMassTracker().getMass();
+        load = Soil.load(height, mass / (area * height));
+        heft = Math.max(1, area * height * Soil.MOVING / Math.max(1, mass));
+        Hundimiento.LOG.info("El casco {} llega a un fondo blando: {} de alto, {} kPa, hay que frenar {} veces su peso", ship.body.getUniqueId(), Math.round(height), Math.round(load), Math.round(10 * heft) / 10.0);
+    }
+
+    /** Que clase de fondo es un bloque. */
+    static Soil soilOf(BlockState state) {
+        if (state.getBlock() instanceof com.leorivdia.hundimiento.wreck.Sediment) state = state.getValue(com.leorivdia.hundimiento.wreck.Sediment.KIND).block.defaultBlockState();
+        if (state.is(net.minecraft.world.level.block.Blocks.MUD) || state.is(net.minecraft.world.level.block.Blocks.MUDDY_MANGROVE_ROOTS) || state.is(net.minecraft.world.level.block.Blocks.SOUL_SAND) || state.is(net.minecraft.world.level.block.Blocks.SOUL_SOIL)) return Soil.BARRO;
+        if (state.is(net.minecraft.world.level.block.Blocks.CLAY)) return Soil.ARCILLA;
+        if (state.is(net.minecraft.world.level.block.Blocks.GRAVEL) || state.is(net.minecraft.world.level.block.Blocks.SUSPICIOUS_GRAVEL)) return Soil.GRAVA;
+        return state.is(net.minecraft.tags.BlockTags.SAND) ? Soil.ARENA : Soil.TIERRA;
+    }
+
+    /** Al final no hay barro que valga: la arena que hubiera apartado vuelve a su sitio. */
+    void stop() {
+        floor.silt.lift(print);
+        leave();
+    }
+
+    /** El barco desaparece o se cierra el mundo: el fondo se queda como esta. */
+    void leave() {
+        floor.leave(this);
+    }
+
+    /** Si ya se ha clavado en algo. */
+    boolean touched() {
+        return hitAt >= 0;
+    }
+
+    double level() {
+        return Double.isNaN(average) ? ship.body.boundingBox().minY() : average;
+    }
+
+    int sinceHit() {
+        return hitAt < 0 ? 0 : age - hitAt;
+    }
+
+    double depth() {
+        return deepest;
+    }
+
+    /** Devuelve true cuando el pecio se ha quedado en su sitio para siempre. */
+    boolean tick(boolean ready) {
+        age++;
+        double speed = pace();
+        if (age % (speed > 0.5 ? 1 : stoppedAt < 0 || speed > 0.05 ? 2 : 40) == 0 || points == 0) press();
+        if (points > 0 && hitAt < 0) {
+            hitAt = age;
+            ship.sink();
+        }
+        if (hitAt < 0) return false;
+        calm = speed < 0.05 ? calm + 1 : 0;
+        // Apoyado en cuatro puntos todavia le queda por asentarse, aunque ahora mismo parezca quieto.
+        boolean settled = points * each > 0.3 * area || calm > 600;
+        if (stoppedAt < 0) {
+            if (calm < 50 || !settled || age - hitAt < 100) return false;
+            stoppedAt = age;
+            Hundimiento.LOG.info("El pecio {} se para con {} bloques bajo la arena de media y {} por donde mas, sobre {}", ship.body.getUniqueId(), Math.round(10 * sunk) / 10.0, Math.round(10 * deepest) / 10.0, points == 0 ? "nada" : SOILS[soil[points / 2]]);
+        }
+        // Le sigue pesando el casco: baja unos milimetros por segundo, sin que se note, hasta quedar tan enterrado como los pecios de verdad.
+        double goal = points == 0 ? 0 : SOILS[soil[points / 2]].share * height * give;
+        if (calm < 50 || !ready || sunk < goal && age - stoppedAt < YEARS && !resting(goal)) return false;
+        Hundimiento.LOG.info("El pecio {} queda enterrado {} bloques por donde mas, sobre {} columnas, con {} de fondo apartados", ship.body.getUniqueId(), Math.round(10 * deepest) / 10.0, print.size(), Math.round(moved));
+        floor.leave(this);
+        return true;
+    }
+
+    /** Si ya esta parado en el fondo, aunque todavia se vaya enterrando poco a poco. */
+    boolean stopped() {
+        return stoppedAt >= 0;
+    }
+
+    /** Apoyado en la roca que hay debajo no baja mas. */
+    private boolean resting(double goal) {
+        if (age - stoppedAt < 200) return false;
+        int hard = 0;
+        for (int i = 0; i < points; i++) if (bed[i] - rock[i] < goal + 1 && firmly[i]) hard++;
+        return hard > 6 && hard * each > 0.03 * area;
+    }
+
+    private boolean[] firmly = new boolean[256];
+    private final Vector3d was = new Vector3d(Double.NaN), wasFar = new Vector3d(), here = new Vector3d();
+
+    /** Lo que se ha movido de verdad desde el tick anterior, en m/s, mirando su centro y un extremo. */
+    private double pace() {
+        HullGrid g = ship.grid();
+        Pose3dc pose = ship.body.logicalPose();
+        pose.transformPosition(here.set(g.ox + g.nx / 2.0, g.oy + g.ny / 2.0, g.oz + g.nz / 2.0));
+        double d = was.isFinite() ? here.distance(was) : 1;
+        was.set(here);
+        pose.transformPosition(here.set(g.ox + g.nx, g.oy + g.ny / 2.0, g.oz + g.nz));
+        d = Math.max(d, here.distance(wasFar));
+        wasFar.set(here);
+        return 20 * d;
+    }
+
+    private float[] low = new float[0], high = new float[0];
+    private final Vector3d a = new Vector3d(), b = new Vector3d();
+
+    /** Mira que columnas del fondo ocupa el casco ahora mismo, y aparta la arena que haya en ellas. */
+    private void press() {
+        HullGrid g = ship.grid();
+        HullLayout l = ship.sim().layout;
+        BoundingBox3dc box = ship.body.boundingBox();
+        Pose3dc pose = ship.body.logicalPose();
+        points = 0;
+        int x0 = (int) Math.floor(box.minX()) - 2, z0 = (int) Math.floor(box.minZ()) - 2, w = (int) Math.ceil(box.maxX()) + 2 - x0, d = (int) Math.ceil(box.maxZ()) + 2 - z0;
+        if (w <= 0 || d <= 0 || (long) w * d > 1_000_000) return;
+        // Con el casco todavia lejos basta con mirar de vez en cuando.
+        floor.from(ship, box.minY() + 14);
+        double limit = box.minY() + 14;
+        if (print.size() == 0) {
+            double top = -1e9;
+            for (int k = 0; k < 9; k++) {
+                double h = floor.silt.top((int) (box.minX() + (0.1 + 0.4 * (k % 3)) * (box.maxX() - box.minX())), (int) (box.minZ() + (0.1 + 0.4 * (k / 3)) * (box.maxZ() - box.minZ())));
+                if (!Double.isNaN(h)) top = Math.max(top, h);
+            }
+            if (box.minY() > top + 8) return;
+        }
+        if (low.length < w * d) {
+            low = new float[w * d];
+            high = new float[w * d];
+        }
+        java.util.Arrays.fill(low, 0, w * d, Float.NaN);
+        java.util.Arrays.fill(high, 0, w * d, Float.NaN);
+        // Cada columna del mundo es una recta en ejes del casco.
+        pose.transformPositionInverse(a.set(0.5 + x0, 0, 0.5 + z0));
+        pose.orientation().transformInverse(b.set(0, 1, 0));
+        Vector3d ex = pose.orientation().transformInverse(new Vector3d(1, 0, 0)), ez = pose.orientation().transformInverse(new Vector3d(0, 0, 1));
+        int found = 0, stride = 1;
+        for (int k = 0; k < w * d; k++) {
+            int i = k % w, j = k / w;
+            double sx = a.x + ex.x * i + ez.x * j - g.ox, sy = a.y + ex.y * i + ez.y * j - g.oy, sz = a.z + ex.z * i + ez.z * j - g.oz;
+            double y0 = box.minY() - 0.5, y1 = limit;
+            for (int e = 0; e < 3; e++) {
+                double s = e == 0 ? sx : e == 1 ? sy : sz, t = e == 0 ? b.x : e == 1 ? b.y : b.z, end = (e == 0 ? g.nx : e == 1 ? g.ny : g.nz) - 1;
+                if (Math.abs(t) < 1e-9) {
+                    if (s < 1 || s > end) y1 = -1e9;
+                    continue;
+                }
+                double p = (1 - s) / t, q = (end - s) / t;
+                y0 = Math.max(y0, Math.min(p, q));
+                y1 = Math.min(y1, Math.max(p, q));
+            }
+            if (y1 <= y0) continue;
+            double top = floor.silt.top(x0 + i, z0 + j);
+            if (Double.isNaN(top) || y0 > top + 3) continue;
+            double from = Double.NaN, to = Double.NaN, end = Math.min(y1, top + 0.8);
+            for (double y = y0 + 0.05; y <= end; y += 0.25) {
+                if (!inside(g, l, sx + b.x * y, sy + b.y * y, sz + b.z * y)) continue;
+                if (Double.isNaN(from)) from = y - 0.12;
+                to = y;
+            }
+            if (y0 < top + 3) clear(x0 + i, z0 + j, top, Double.isNaN(from) ? top + 3 : from + 1.5);
+            if (Double.isNaN(from)) continue;
+            low[k] = (float) from;
+            if (to < top - 0.45) high[k] = (float) (to + 0.12);
+            found++;
+        }
+        if (found == 0) {
+            if (print.size() > 0) floor.silt.lift(print);
+            return;
+        }
+        Vector3d way = ship.motion();
+        double pace = Math.hypot(way.x, way.z), lead = pace < 0.2 ? 0 : Math.min(1.2, 0.4 * pace) / pace;
+        moved += floor.silt.press(print, x0, z0, w, d, low, high, way.x * lead, way.z * lead, KEEP);
+        stride = Math.max(1, (found + MOST - 1) / MOST);
+        each = stride;
+        double sum = 0, into = 0;
+        for (int k = 0, n = 0; k < w * d; k++) {
+            if (Float.isNaN(low[k]) || n++ % stride != 0) continue;
+            int i = k % w, j = k / w;
+            double first = floor.silt.first(x0 + i, z0 + j);
+            if (known > first) first = known;
+            if (low[k] > first) continue;
+            sum += first;
+            if (points == px.length) {
+                px = java.util.Arrays.copyOf(px, 2 * points);
+                py = java.util.Arrays.copyOf(py, 2 * points);
+                pz = java.util.Arrays.copyOf(pz, 2 * points);
+                bed = java.util.Arrays.copyOf(bed, 2 * points);
+                rock = java.util.Arrays.copyOf(rock, 2 * points);
+                soil = java.util.Arrays.copyOf(soil, 2 * points);
+                firmly = java.util.Arrays.copyOf(firmly, 2 * points);
+            }
+            px[points] = a.x + ex.x * i + ez.x * j + b.x * low[k];
+            py[points] = a.y + ex.y * i + ez.y * j + b.y * low[k];
+            pz[points] = a.z + ex.z * i + ez.z * j + b.z * low[k];
+            rock[points] = floor.silt.firm(x0 + i, z0 + j);
+            firmly[points] = low[k] < rock[points] + 0.15;
+            soil[points] = (byte) soilOf(floor.kind(x0 + i, z0 + j)).ordinal();
+            into += first - low[k];
+            bed[points++] = first;
+            deepest = Math.max(deepest, first - low[k]);
+        }
+        average = points == 0 ? Double.NaN : sum / points;
+        sunk = points == 0 ? 0 : into / points;
+        if (pace > 0.3 || way.y < -0.3) dust(x0, z0, w, d);
+    }
+
+    private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+
+    /** Los restos sueltos que pilla debajo no lo sostienen: los aparta. */
+    private void clear(int x, int z, double top, double until) {
+        for (int y = (int) Math.floor(top + 0.01); y < until; y++) {
+            if (!Rubble.isLoose(level, at.set(x, y, z))) continue;
+            BlockState state = level.getBlockState(at);
+            Rubble.pick(level, at);
+            if (state.isAir() || !state.getFluidState().isEmpty()) continue;
+            ship.litter().add(state);
+            boolean wet = !level.getFluidState(at.above()).isEmpty() || !level.getFluidState(at.north()).isEmpty();
+            level.setBlock(at, (wet ? net.minecraft.world.level.block.Blocks.WATER : net.minecraft.world.level.block.Blocks.AIR).defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
+        }
+    }
+
+    /** Si un punto de la rejilla es casco o esta en una de sus salas. */
+    static boolean inside(HullGrid g, HullLayout l, double x, double y, double z) {
+        int cx = (int) Math.floor(x), cy = (int) Math.floor(y), cz = (int) Math.floor(z);
+        if (cx < 1 || cy < 1 || cz < 1 || cx >= g.nx - 1 || cy >= g.ny - 1 || cz >= g.nz - 1) return false;
+        return g.solid[g.index(cx, cy, cz)] != 0 || l.roomAtBlock(cx + g.ox, cy + g.oy, cz + g.oz) != 0;
+    }
+
+    /** El barro que se levanta alrededor mientras entra. */
+    private void dust(int x0, int z0, int w, int d) {
+        int budget = 3;
+        for (int tries = 0; tries < 30 && budget > 0; tries++) {
+            int k = level.random.nextInt(w * d);
+            if (Float.isNaN(low[k])) continue;
+            int x = x0 + k % w + level.random.nextInt(9) - 4, z = z0 + k / w + level.random.nextInt(9) - 4;
+            double top = floor.silt.top(x, z);
+            if (Double.isNaN(top)) continue;
+            BlockState kind = floor.kind(x, z);
+            Seabed.cloud(level, new BlockPos(x, (int) Math.floor(top) - 1, z), kind, 1.5 + ship.motion().length());
+            budget--;
+        }
+    }
+
+    private boolean held;
+    private final double[] speed = new double[6], push = new double[6], inertia = new double[9];
+
+    /** Suma al impulso de este paso lo que agarra el barro. Todo en ejes del casco; pull es lo que le da el peso en este paso. wreck si ya es un pecio: entonces pesa y tiene la inercia de un barco de verdad de su tamano, inundado. */
+    void hold(boolean wreck, double mass, Matrix3dc inertiaTensor, Vector3dc com, Vector3dc up, Vector3dc linear, Vector3dc angular, double pull, Vector3d impulse, Vector3d torque, double dt) {
+        grip.clear();
+        Pose3dc pose = ship.body.logicalPose();
+        double height = pose.position().y() - up.dot(pose.rotationPoint());
+        // Un casco de pie, clavado por una punta, no se queda asi: el barro cede hacia los lados y acaba tumbandose.
+        double upright = slender ? Math.max(0, Math.min(1, (Math.abs(alongX ? up.x() : up.z()) - 0.35) / 0.3)) : 0, firm = each * (1 - 0.5 * upright) / give, k = wreck ? heft : 1;
+        // Ya quieto, la corriente y su propio peso van ablandando el fondo: en unos minutos queda como los pecios que llevan decadas ahi.
+        if (stoppedAt >= 0) firm *= Math.max(0.12, 1 / (1 + (age - stoppedAt) / 600.0));
+        for (int i = 0; i < points; i++) {
+            double under = bed[i] - height - px[i] * up.x() - py[i] * up.y() - pz[i] * up.z();
+            if (under <= 0) continue;
+            double stop = under - bed[i] + rock[i];
+            // Debajo de la arena hay roca, y de ahi no pasa: el casco se queda apoyado encima.
+            grip.add(px[i] - com.x(), py[i] - com.y(), pz[i] - com.z(), firm * SOILS[soil[i]].strength(under) + (stop > -0.1 ? each * 60 * load * Math.min(1, 2 * (stop + 0.1)) : 0));
+        }
+        if (grip.count == 0) {
+            held = false;
+            return;
+        }
+        // La velocidad que se lee al acabar un paso lleva dentro lo que ha caido en su ultimo tramo.
+        double lag = held ? (1 - EVEN) * pull / mass : 0;
+        held = true;
+        speed[0] = linear.x() + lag * up.x();
+        speed[1] = linear.y() + lag * up.y();
+        speed[2] = linear.z() + lag * up.z();
+        speed[3] = angular.x();
+        speed[4] = angular.y();
+        speed[5] = angular.z();
+        double down = wreck ? load * area * dt : pull;
+        push[0] = (wreck ? 0 : impulse.x) - down * up.x();
+        push[1] = (wreck ? 0 : impulse.y) - down * up.y();
+        push[2] = (wreck ? 0 : impulse.z) - down * up.z();
+        push[3] = k * torque.x;
+        push[4] = k * torque.y;
+        push[5] = k * torque.z;
+        inertia[0] = inertiaTensor.m00();
+        inertia[1] = inertiaTensor.m10();
+        inertia[2] = inertiaTensor.m20();
+        inertia[3] = inertiaTensor.m01();
+        inertia[4] = inertiaTensor.m11();
+        inertia[5] = inertiaTensor.m21();
+        inertia[6] = inertiaTensor.m02();
+        inertia[7] = inertiaTensor.m12();
+        inertia[8] = inertiaTensor.m22();
+        if (k != 1) for (int i = 0; i < 9; i++) inertia[i] *= k;
+        if (!grip.solve(k * mass, inertia, up.x(), up.y(), up.z(), speed, push, DRAG, Soil.FLOW * each, 0.6 - 0.48 * upright, dt)) return;
+        if (k != 1) for (int i = 0; i < 9; i++) inertia[i] /= k;
+        double[] v = grip.moved;
+        impulse.set(mass * (v[0] - linear.x()) + EVEN * pull * up.x(), mass * (v[1] - linear.y()) + EVEN * pull * up.y(), mass * (v[2] - linear.z()) + EVEN * pull * up.z());
+        double wx = v[3] - speed[3], wy = v[4] - speed[4], wz = v[5] - speed[5];
+        torque.set(inertia[0] * wx + inertia[1] * wy + inertia[2] * wz, inertia[3] * wx + inertia[4] * wy + inertia[5] * wz, inertia[6] * wx + inertia[7] * wy + inertia[8] * wz);
+    }
+
+    /** Que hay debajo, para el registro. */
+    static String report(Ship ship) {
+        BoundingBox3dc box = ship.body.boundingBox();
+        ServerLevel level = ship.level();
+        SeaFloor floor = SeaFloor.of(level);
+        floor.from(ship, box.minY() + 14);
+        StringBuilder out = new StringBuilder("quilla a " + Math.round(10 * box.minY()) / 10.0 + ", fondo");
+        for (int k = 0; k < 9; k++) {
+            int x = (int) (box.minX() + (0.1 + 0.4 * (k % 3)) * (box.maxX() - box.minX())), z = (int) (box.minZ() + (0.1 + 0.4 * (k / 3)) * (box.maxZ() - box.minZ()));
+            out.append(' ').append(Math.round(10 * floor.silt.top(x, z)) / 10.0).append('/').append(Math.round(10 * floor.silt.first(x, z)) / 10.0).append('/')
+                    .append(level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, x, z));
+        }
+        return out.toString();
+    }
+
+    /** Parte de la planta de un pecio enterrado que tiene fondo justo debajo: si alguien se lo quita, vuelve a caer. */
+    static double support(Ship ship) {
+        HullGrid g = ship.grid();
+        if (g == null || ship.sim() == null) return Double.NaN;
+        BoundingBox3dc box = ship.body.boundingBox();
+        Pose3dc pose = ship.body.logicalPose();
+        ServerLevel level = ship.level();
+        Vector3d p = new Vector3d();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        int held = 0, seen = 0;
+        for (int k = 0; k < 900 && seen < 150; k++) {
+            double x = Math.floor(box.minX() + level.random.nextDouble() * (box.maxX() - box.minX())) + 0.5, z = Math.floor(box.minZ() + level.random.nextDouble() * (box.maxZ() - box.minZ())) + 0.5;
+            if (!level.isLoaded(at.set((int) Math.floor(x), 0, (int) Math.floor(z)))) return Double.NaN;
+            for (double y = box.minY() - 0.3; y < box.minY() + 12; y += 0.4) {
+                pose.transformPositionInverse(p.set(x, y, z));
+                if (!inside(g, ship.sim().layout, p.x - g.ox, p.y - g.oy, p.z - g.oz)) continue;
+                seen++;
+                for (int m = 0; m < 2; m++) {
+                    BlockState state = level.getBlockState(at.set((int) Math.floor(x), (int) Math.floor(y - 0.3) - m, (int) Math.floor(z)));
+                    if (state.getCollisionShape(level, at).isEmpty()) continue;
+                    held++;
+                    break;
+                }
+                break;
+            }
+        }
+        return seen < 20 ? Double.NaN : (double) held / seen;
+    }
+
+    /** Columnas del fondo que ocupa. */
+    int footprint() {
+        return print.size();
+    }
+}
