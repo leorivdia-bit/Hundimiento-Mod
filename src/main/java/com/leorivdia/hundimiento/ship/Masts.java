@@ -79,7 +79,8 @@ final class Masts {
     }
 
     void tick(long now) {
-        if (Config.DEFORMACION.get() <= 0) return;
+        // Lo que ha llegado en pie al fondo, en pie se queda: tambien al volver a entrar en el mundo.
+        if (Config.DEFORMACION.get() <= 0 || ship.isBuried()) return;
         if (standing == null) {
             look();
             return;
