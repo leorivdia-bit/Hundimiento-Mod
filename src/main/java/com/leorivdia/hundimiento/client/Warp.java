@@ -2,6 +2,7 @@ package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.core.Curve;
 import com.leorivdia.hundimiento.core.Strain;
+import com.leorivdia.hundimiento.core.Tint;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -31,7 +32,7 @@ public final class Warp {
     /** Prepara un bloque. Devuelve false si se dibuja donde siempre. */
     public boolean start(BlockGetter level, BlockState state, BlockPos pos) {
         bent = loose = false;
-        aged = look.start(state, pos);
+        aged = look.start(level, state, pos);
         return shape(level, pos) || aged;
     }
 
@@ -155,40 +156,107 @@ public final class Warp {
             float[] n = normal(after);
             if (n != null && stride >= 8) for (int i = 0; i < 4; i++) data[i * stride + 7] = (byte) (n[0] * 127) & 255 | ((byte) (n[1] * 127) & 255) << 8 | ((byte) (n[2] * 127) & 255) << 16;
         }
-        if (aged) for (int i = 0; i < 4; i++) data[i * stride + 3] = fade(data[i * stride + 3]);
+        veiled = null;
+        drained = null;
+        if (aged) {
+            look.face(quad.getDirection(), quad.getSprite());
+            for (int i = 0; i < 4; i++) {
+                tints[i] = look.tint(before[3 * i], before[3 * i + 1], before[3 * i + 2]);
+                if (look.washed()) data[i * stride + 3] = times(data[i * stride + 3], look.wash(tints[i]));
+            }
+            if (look.veil != null) {
+                BakedQuad over = cover(quad, data, look.veil, look.full ? 0 : 0.003f, false);
+                if (look.run != null) drained = cover(quad, data, look.run, 0.005f, true);
+                // Con la patina completa el dibujo de debajo ya no se ve: una cara menos.
+                if (look.full) return over;
+                veiled = over;
+            }
+        }
         return new BakedQuad(data, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
     }
 
-    /** La pintura se apaga: el color va en rojo, verde, azul y opacidad, de menos a mas. */
-    private int fade(int color) {
-        int f = look.fade(), r = f >> 16 & 255, g = f >> 8 & 255, b = f & 255;
-        return color & 0xFF000000 | (color & 255) * r / 255 | (color >> 8 & 255) * g / 255 << 8 | (color >> 16 & 255) * b / 255 << 16;
+    /** Los colores van en rojo, verde, azul y opacidad, de menos a mas; by, en cambio, con el rojo arriba. */
+    private static int times(int color, int by) {
+        return color & 0xFF000000 | (color & 255) * (by >> 16 & 255) / 255 | (color >> 8 & 255) * (by >> 8 & 255) / 255 << 8 | (color >> 16 & 255) * (by & 255) / 255 << 16;
     }
 
-    /** Donde se dibujan las manchas de esa cara, o null si no lleva. */
-    public VertexConsumer stainsFor(BakedQuad quad) {
-        return !aged || stains == null || look.sprite(quad.getDirection()) == null ? null : stains.get();
+    private static int flip(int rgb) {
+        return 0xFF000000 | (rgb & 255) << 16 | rgb & 0xFF00 | rgb >> 16 & 255;
     }
 
-    /** Una segunda piel, un pelo por delante de la cara que acaba de pasar por bend, con su mancha de oxido, limo o lodo. */
-    public BakedQuad stain(BakedQuad quad) {
-        TextureAtlasSprite to = look.sprite(quad.getDirection()), from = quad.getSprite();
+    private final int[] tints = new int[4];
+    /** Lo que va encima de la ultima cara que ha pasado por bend: la patina que todavia no la tapa entera y el chorreton. */
+    private BakedQuad veiled, drained;
+
+    public BakedQuad veiled() {
+        return veiled;
+    }
+
+    public BakedQuad drained() {
+        return drained;
+    }
+
+    /** Donde se dibuja lo que va encima. */
+    public VertexConsumer over() {
+        return stains == null ? null : stains.get();
+    }
+
+    /** La misma cara con otro dibujo y su tinte en cada esquina, un pelo por delante. */
+    private BakedQuad cover(BakedQuad quad, int[] shape, TextureAtlasSprite to, float lift, boolean rust) {
+        int[] data = shape.clone();
+        int stride = data.length / 4;
         float[] n = normal(after);
-        int[] data = quad.getVertices().clone();
-        int stride = data.length / 4, c = look.tint(quad.getDirection()), color = 0xFF000000 | (c & 255) << 16 | c & 0xFF00 | c >> 16 & 255;
         for (int i = 0; i < 4; i++) {
             int at = i * stride;
-            for (int k = 0; k < 3 && n != null; k++) data[at + k] = Float.floatToRawIntBits(after[3 * i + k] + 0.003f * n[k]);
-            data[at + 3] = color;
-            data[at + 4] = Float.floatToRawIntBits(remap(Float.intBitsToFloat(data[at + 4]), from.getU0(), from.getU1(), to.getU0(), to.getU1()));
-            data[at + 5] = Float.floatToRawIntBits(remap(Float.intBitsToFloat(data[at + 5]), from.getV0(), from.getV1(), to.getV0(), to.getV1()));
+            float x = before[3 * i], y = before[3 * i + 1], z = before[3 * i + 2];
+            for (int k = 0; k < 3 && n != null && lift > 0; k++) data[at + k] = Float.floatToRawIntBits(after[3 * i + k] + lift * n[k]);
+            data[at + 3] = flip(rust ? Tint.rust(tints[i], 0.62) : tints[i]);
+            data[at + 4] = Float.floatToRawIntBits(to.getU((float) look.veilU(x, y, z)));
+            data[at + 5] = Float.floatToRawIntBits(to.getV((float) look.veilV(x, y, z)));
         }
         return new BakedQuad(data, -1, quad.getDirection(), to, quad.isShade(), quad.hasAmbientOcclusion());
     }
 
-    /** De la textura de un bloque a la de la mancha, en el mismo punto. */
-    private static float remap(float t, float a0, float a1, float b0, float b1) {
-        float k = a1 == a0 ? 0 : Math.max(0, Math.min(1, (t - a0) / (a1 - a0)));
-        return b0 + (b1 - b0) * k;
+    /** Los carambanos de oxido que cuelgan del bloque, cuando pasa su cara de abajo; null si no le tocan. Dos planos cruzados, vistos por los dos lados. */
+    public BakedQuad[] drips(BakedQuad quad) {
+        if (!aged || quad.getDirection() != look.up().getOpposite()) return null;
+        TextureAtlasSprite sprite = look.drip();
+        if (sprite == null) return null;
+        Direction down = quad.getDirection();
+        float length = look.dripLength();
+        int color = flip(look.dripTint());
+        BakedQuad[] out = new BakedQuad[4];
+        for (int plane = 0; plane < 2; plane++) {
+            // Las dos puntas de arriba, sobre la cara de abajo del bloque.
+            Direction.Axis wide = plane == 0 ? down.getAxis() == Direction.Axis.X ? Direction.Axis.Y : Direction.Axis.X : down.getAxis() == Direction.Axis.Z ? Direction.Axis.Y : Direction.Axis.Z;
+            float[][] p = new float[4][];
+            for (int e = 0; e < 2; e++) {
+                float x = place(Direction.Axis.X, wide, down, e), y = place(Direction.Axis.Y, wide, down, e), z = place(Direction.Axis.Z, wide, down, e);
+                float[] m = at(x, y, z);
+                p[e] = new float[]{x + m[0], y + m[1], z + m[2]};
+                p[3 - e] = new float[]{p[e][0] + length * down.getStepX(), p[e][1] + length * down.getStepY(), p[e][2] + length * down.getStepZ()};
+            }
+            for (int face = 0; face < 2; face++) {
+                int[] data = new int[32];
+                float[] flat = new float[12];
+                for (int i = 0; i < 4; i++) {
+                    int from = face == 0 ? i : 3 - i;
+                    System.arraycopy(p[from], 0, flat, 3 * i, 3);
+                    for (int k = 0; k < 3; k++) data[8 * i + k] = Float.floatToRawIntBits(p[from][k]);
+                    data[8 * i + 3] = color;
+                    data[8 * i + 4] = Float.floatToRawIntBits(sprite.getU(from == 0 || from == 3 ? 0 : 1));
+                    data[8 * i + 5] = Float.floatToRawIntBits(sprite.getV(from < 2 ? 0 : 1));
+                }
+                float[] n = normal(flat);
+                for (int i = 0; i < 4 && n != null; i++) data[8 * i + 7] = (byte) (n[0] * 127) & 255 | ((byte) (n[1] * 127) & 255) << 8 | ((byte) (n[2] * 127) & 255) << 16;
+                out[2 * plane + face] = new BakedQuad(data, -1, down, sprite, false, false);
+            }
+        }
+        return out;
+    }
+
+    private static float place(Direction.Axis axis, Direction.Axis wide, Direction down, int end) {
+        if (axis == down.getAxis()) return down.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+        return axis == wide ? end : 0.5f;
     }
 }

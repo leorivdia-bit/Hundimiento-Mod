@@ -167,10 +167,10 @@ jobs:
           path: capturas/mod
       - run: |
           cd capturas
-          git init -q -b pruebas
+          git init -q -b pruebas8
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           find . -name '*.log' -size +5M -delete
           git add -A
           git commit -q -m "Capturas de ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pruebas
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pruebas8

@@ -251,7 +251,7 @@ public final class Strain {
     // ---------------------------------------------------------------- abolladuras, arrugas, bordes y grietas
 
     /** Las formas que puede tomar una chapa. */
-    public static final int DISH = 0, WRINKLE = 1, CURL = 2, CRACK = 3;
+    public static final int DISH = 0, WRINKLE = 1, CURL = 2, CRACK = 3, SAG = 4;
 
     /**
      * Una deformacion de una zona. c es su centro, n hacia donde empuja y t su lado largo; a y b son medio largo y medio ancho, h hasta
@@ -309,28 +309,37 @@ public final class Strain {
             double thick = Math.exp(-(w / h) * (w / h));
             switch (kind) {
                 case DISH -> {
-                    double r = u * u / (a * a) + v * v / (b * b);
-                    if (r >= 2.25) return;
-                    // La chapa se hunde entre cuaderna y cuaderna: en cada costilla aguanta algo mas.
-                    double f = bump(r / 2.25) * thick * (0.8 - 0.2 * Math.cos(2 * Math.PI * u / 3)) * (0.85 + 0.3 * noise(x, y, z, 4));
-                    push(p, depth * f, -0.12 * depth * f * Math.signum(u) * Math.min(1, Math.abs(u) / a), -0.12 * depth * f * Math.signum(v) * Math.min(1, Math.abs(v) / b));
+                    // Un pano hundido: fondo casi plano y rampas rectas, con arista donde empieza y donde acaba. Entre costilla y costilla cede algo mas.
+                    double r = Math.pow(Math.pow(Math.abs(u) / (1.5 * a), 3) + Math.pow(Math.abs(v) / (1.5 * b), 3), 1 / 3.0);
+                    if (r >= 1) return;
+                    double f = Math.min(1, 1.9 * (1 - r)) * thick * (0.7 + 0.3 * cell(u + off(true), 4) * cell(v + off(false), 5));
+                    push(p, depth * f, 0, 0);
                 }
                 case WRINKLE -> {
-                    double r = u * u / (a * a) + v * v / (b * b);
-                    if (r >= 2.25) return;
-                    double wave = 4.2 + 1.2 * unit(0), skew = 0.35 * (unit(1) - 0.5) * v + 1.6 * noise(x, y, z, 7);
-                    double s = Math.sin(2 * Math.PI * ((u + skew) / wave + unit(2)));
-                    // Un pliegue de verdad tiene la cresta aguda y el valle ancho.
-                    s = s > 0 ? Math.pow(s, 1.6) : 0.55 * s;
-                    push(p, depth * s * bump(r / 2.25) * thick, 0, 0);
+                    // Pliegues con arista, como un carton aplastado: cada uno nace, crece y muere en su sitio, en caras planas.
+                    double wave = 4 + (int) (3 * unit(0)), q = (u + (1.4 * unit(1) - 0.7) * v + off(true)) / wave;
+                    double side = Math.max(0, 1 - Math.abs(u) / (1.5 * a));
+                    int i = (int) Math.floor(q);
+                    double at = q - i, ridge = 1 - Math.abs(2 * at - 1), mid = b * (hash(i, seed, 31) - 0.5), half = b * (0.7 + 0.8 * hash(i, seed, 32));
+                    double tent = Math.max(0, 1 - Math.abs(v - mid) / half), sign = hash(i, seed, 33) < 0.62 ? 1 : -0.7;
+                    push(p, depth * 1.25 * sign * ridge * tent * Math.min(1, 2 * side) * thick * (0.55 + 0.45 * hash(i, seed, 34)), 0, 0);
+                }
+                case SAG -> {
+                    // Una cubierta que cede entre dos mamparos: dos planos que bajan hasta una arista.
+                    double k0 = Math.abs(u) / a, k1 = Math.abs(v) / b;
+                    if (k0 >= 1 || k1 >= 1) return;
+                    push(p, depth * (1 - k0) * Math.min(1, 2.2 * (1 - k1)) * thick, 0, 0);
                 }
                 case CURL -> {
                     double r = Math.sqrt(u * u / (a * a) + v * v / (b * b));
-                    if (r > 2.6 || r < 1e-3) return;
-                    double angle = Math.atan2(v / b, u / a), edge = Math.exp(-2.2 * Math.max(0, r - 0.9));
-                    // Petalos: unos trozos del borde se doblan mucho y otros se quedan.
-                    double petal = 0.35 + 1.1 * wave(angle, 3 + (int) (3 * unit(0)));
-                    double f = depth * edge * petal * thick, out = 0.45 * Math.abs(f);
+                    if (r > 2.2 || r < 1e-3) return;
+                    // Solo la chapa: las cubiertas de detras no se doblan con ella.
+                    double deep = (p.bx + 0.5 - cx) * nx + (p.by + 0.5 - cy) * ny + (p.bz + 0.5 - cz) * nz;
+                    if (Math.abs(deep) > 1.2) return;
+                    double angle = Math.atan2(v / b, u / a), edge = Math.max(0, 1 - Math.max(0, r - 0.95) / 0.9);
+                    // Lenguas de chapa en pico: unas se doblan mucho y entre ellas la chapa se queda.
+                    double petal = 0.15 + 1.35 * tongue(angle, 4 + (int) (4 * unit(0)));
+                    double f = depth * edge * petal, out = 0.35 * Math.abs(f);
                     push(p, f, out * Math.cos(angle), out * Math.sin(angle));
                 }
                 case CRACK -> crack(p, u, v, thick);
@@ -377,13 +386,23 @@ public final class Strain {
             return hash(seed, k, 11);
         }
 
-        private double wave(double angle, int petals) {
+        /** Lenguas alrededor de un hueco: cada una sube recta hasta su punta y baja recta. */
+        private double tongue(double angle, int petals) {
             double q = (angle / (2 * Math.PI) + 0.5) * petals;
             int i = (int) Math.floor(q);
-            double f = q - i;
-            double a = hash(i % petals, seed, 21), b = hash((i + 1) % petals, seed, 21);
-            f = f * f * (3 - 2 * f);
-            return a + (b - a) * f;
+            return (1 - Math.abs(2 * (q - i) - 1)) * hash(i % petals, seed, 21);
+        }
+
+        /** Lo que hay que sumar para que las costillas caigan justo entre bloque y bloque. */
+        private double off(boolean length) {
+            double at = length ? cx * tx + cy * ty + cz * tz : cx * sx + cy * sy + cz * sz;
+            return at - Math.floor(at) + (int) (5 * unit(length ? 4 : 5));
+        }
+
+        /** De 0 en las costillas a 1 en medio del pano. */
+        private static double cell(double x, int every) {
+            double q = x / every, f = 2 * (q - Math.floor(q)) - 1;
+            return 1 - f * f;
         }
 
         private double noise(double x, double y, double z, double size) {

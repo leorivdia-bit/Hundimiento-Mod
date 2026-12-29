@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.core.Tint;
 import com.leorivdia.hundimiento.net.PatinaPayload;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
@@ -12,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.WeatheringCopper;
@@ -24,19 +26,21 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * El color de los pecios. Cada material envejece como en el fondo del mar: la pintura se apaga y le salen manchas de oxido, que crecen pixel a pixel
- * hasta cubrirla; el rojo de la obra viva, que lleva veneno contra los bichos, aguanta mucho mas; la madera se oscurece y se llena de limo; el cobre se
- * pone verde, el oro no cambia, y en todo lo que mira hacia arriba se va posando el lodo. Cada bloque empieza a su hora, para que no se note el cambio.
+ * El color de los pecios. El casco entero se va apagando hacia el pardo del fondo del mar, con chorretones que bajan de los bordes, lodo en lo que mira
+ * hacia arriba y carambanos de oxido colgando. De que color y a que ritmo lo dice Tint; aqui se elige que dibujo lleva cada cara y con que tinte en
+ * cada esquina. Cada trozo se vuelve a dibujar a su hora, para que no se note el cambio.
  */
 public final class Patina {
     /** Pasos que da un trozo desde que se hunde hasta el final. */
-    private static final int STEPS = 96, STAGES = 16;
+    private static final int STEPS = 96, STAGES = 8;
 
     private static final class Wreck {
         final long plot;
         float age, pace;
         long since;
         final Direction up;
+        /** De 0 a 1: en agua poco honda crecen algas y todo tira a verde. */
+        volatile float shallow;
         int[] drawn = new int[0];
 
         Wreck(long plot, float age, float pace, Direction up, long since) {
@@ -52,21 +56,13 @@ public final class Patina {
         }
     }
 
-    /** Como envejece un material: que manchas le salen, de que color, a que ritmo y como queda el color de debajo. */
-    private record Coat(boolean rust, int tint, float rate, float most, int fade) {
-    }
-
-    private static final Coat NONE = new Coat(false, 0, 0, 0, 0xFFFFFF), PAINT = new Coat(true, 0xFFFFFF, 1, 0.86f, 0xB4AAA0), RED = new Coat(true, 0xF0E0D8, 0.55f, 0.5f, 0xB09C94),
-            WHITE = new Coat(true, 0xFFF4E8, 0.7f, 0.5f, 0xBEB6A4), WOOD = new Coat(false, 0x6A6348, 0.9f, 0.9f, 0x7C7260), COPPER = new Coat(false, 0x7FCBAA, 1.1f, 1, 0xA8B8A8),
-            GLASS = new Coat(false, 0x8E9482, 0.5f, 0.5f, 0xFFFFFF), CLOTH = new Coat(false, 0x77705C, 1, 0.8f, 0x807868), SILT = new Coat(false, 0xB9AC88, 1.2f, 0.85f, 0xFFFFFF);
-
     private static final Map<UUID, Wreck> WRECKS = new HashMap<>();
     private static final Map<UUID, PatinaPayload> WAITING = new HashMap<>();
-    private static final Map<Block, Coat> COATS = new ConcurrentHashMap<>();
+    private static final Map<Block, Integer> COATS = new ConcurrentHashMap<>();
     private static volatile Wreck[] all = {};
     private static volatile long time;
-    private static TextureAtlasSprite[][] rust, slime;
-    private static Object atlas;
+    private static final int NONE = -1;
+    private static volatile Art art;
     private static int cursor;
 
     private Patina() {
@@ -110,6 +106,7 @@ public final class Patina {
             BoundingBox3ic box = body.getPlot().getBoundingBox();
             int x0 = box.minX() >> 4, y0 = box.minY() >> 4, z0 = box.minZ() >> 4, nx = (box.maxX() >> 4) - x0 + 1, ny = (box.maxY() >> 4) - y0 + 1, nz = (box.maxZ() >> 4) - z0 + 1, n = nx * ny * nz;
             if (w.drawn.length != n) w.drawn = new int[n];
+            w.shallow = (float) Math.max(0, Math.min(1, (45 - (mc.level.getSeaLevel() - body.logicalPose().position().y())) / 30));
             float age = w.now(time);
             for (int k = 0; k < Math.min(n, 40) && budget > 0; k++) {
                 int i = Math.floorMod(cursor++, n), step = age <= 0 ? 0 : (int) (age * STEPS + (hash(i, n, 7) & 255) / 256f);
@@ -129,119 +126,215 @@ public final class Patina {
 
     // ---------------------------------------------------------------- como se ve un bloque
 
+    /** Todos los dibujos: patina de costado y de techo, chorretones y carambanos. */
+    private record Art(TextureAtlas atlas, TextureAtlasSprite probe, TextureAtlasSprite[][] side, TextureAtlasSprite[][] top, TextureAtlasSprite[][] runs, TextureAtlasSprite[] drips) {
+    }
+
+    private static Art art() {
+        TextureAtlas blocks = Minecraft.getInstance().getModelManager().getAtlas(TextureAtlas.LOCATION_BLOCKS);
+        TextureAtlasSprite probe = blocks.getSprite(Hundimiento.id("block/patina/casco0_0"));
+        Art now = art;
+        if (now != null && now.atlas == blocks && now.probe == probe) return now;
+        TextureAtlasSprite[] drips = new TextureAtlasSprite[4];
+        for (int v = 0; v < 4; v++) drips[v] = blocks.getSprite(Hundimiento.id("block/patina/carambano" + v));
+        OWN.clear();
+        return art = new Art(blocks, probe, load(blocks, "casco", 16, STAGES), load(blocks, "lodo", 16, STAGES), load(blocks, "chorro", 4, 4), drips);
+    }
+
+    private static TextureAtlasSprite[][] load(TextureAtlas blocks, String name, int variants, int stages) {
+        TextureAtlasSprite[][] out = new TextureAtlasSprite[variants][stages];
+        for (int v = 0; v < variants; v++) for (int k = 0; k < stages; k++) out[v][k] = blocks.getSprite(Hundimiento.id("block/patina/" + name + v + "_" + k));
+        return out;
+    }
+
+    /** El color medio de cada dibujo del juego; con el bit 24 si tiene huecos por los que se ve a traves. */
+    private static final Map<TextureAtlasSprite, Integer> OWN = new ConcurrentHashMap<>();
+
+    private static int own(TextureAtlasSprite sprite) {
+        return OWN.computeIfAbsent(sprite, s -> {
+            long r = 0, g = 0, b = 0, n = 0;
+            int w = s.contents().width(), h = s.contents().height();
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int c = s.getPixelRGBA(0, x, y);
+                if ((c >>> 24) < 128) continue;
+                r += c & 255;
+                g += c >> 8 & 255;
+                b += c >> 16 & 255;
+                n++;
+            }
+            if (n == 0) return 1 << 24 | 0x808080;
+            return (n < (long) w * h ? 1 << 24 : 0) | (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (b / n);
+        });
+    }
+
     /** El aspecto de un bloque de un pecio. Uno por hilo. */
     static final class Look {
-        private float age;
-        private Coat coat;
+        private float age, shallow;
+        private int coat;
         private Direction up;
-        private int x, y, z;
-        private float late;
+        private BlockGetter level;
+        private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(), at = new BlockPos.MutableBlockPos();
+        private Art art;
+        private double ripe;
+        /** Los dibujos que lleva la cara que se ha preparado con face, o null; y si la patina ya la tapa entera. */
+        TextureAtlasSprite veil, run;
+        boolean full;
+        private int own;
+        private boolean top, wash;
+        /** Donde empieza el cuadro del dibujo que le toca a esta cara. */
+        private double u0, v0;
+        private Direction side;
 
         /** Devuelve false si ese bloque no cambia de aspecto. */
-        boolean start(BlockState state, BlockPos pos) {
+        boolean start(BlockGetter level, BlockState state, BlockPos where) {
             Wreck[] list = all;
             if (list.length == 0) return false;
-            long key = key(pos.getX(), pos.getZ());
+            long key = key(where.getX(), where.getZ());
             for (Wreck w : list) {
                 if (w.plot != key) continue;
                 age = w.now(time);
                 if (age <= 0) return false;
-                coat = COATS.computeIfAbsent(state.getBlock(), b -> classify(b, state, pos));
+                coat = COATS.computeIfAbsent(state.getBlock(), b -> classify(b, state));
                 if (coat == NONE) return false;
                 up = w.up;
-                x = pos.getX();
-                y = pos.getY();
-                z = pos.getZ();
-                // Unas zonas empiezan antes que otras, sin saltos entre bloques vecinos.
-                late = 0.36f * blot(pos, 7, 5) + 0.3f * blot(pos.offset(91, 37, 53), 3.3f, 4.1f);
-                return true;
+                shallow = w.shallow;
+                this.level = level;
+                pos.set(where);
+                art = art();
+                ripe = Tint.ripe(coat, age, along(0.5, 0.5, 0.5), high(0.5, 0.5, 0.5), across(0.5, 0.5, 0.5));
+                return ripe > 0 || Tint.ripe(coat, Math.min(1, age + 0.04), along(0, 0, 0), high(0, 0, 0), across(0, 0, 0)) > 0;
             }
             return false;
         }
 
-        /** Por lo que se multiplica el color de debajo: la pintura se apaga. */
-        int fade() {
-            float t = Math.max(0, Math.min(1, age * 1.3f - late));
-            int out = 0;
-            for (int s = 0; s < 24; s += 8) out |= Math.round(255 + ((coat.fade >> s & 255) - 255) * t) << s;
-            return out;
-        }
-
-        /** Las manchas que le tocan a esa cara, o null si todavia ninguna. */
-        TextureAtlasSprite sprite(Direction face) {
-            Coat c = face == up && coat != GLASS ? SILT : coat;
-            float cover = Math.min(c.most, (age * 1.6f - late) * c.rate);
-            int stage = (int) (cover * STAGES) - 1;
-            if (stage < 0 || !sprites()) return null;
-            TextureAtlasSprite[][] set = c.rust ? rust : slime;
-            return set[tile(face)][Math.min(STAGES - 1, stage)];
-        }
-
-        /** Que trozo del dibujo le toca: abarca cuatro por cuatro bloques, para que las manchas pasen de uno a otro. */
-        private int tile(Direction face) {
-            int u = switch (face) {
-                case NORTH -> -x;
-                case SOUTH, UP, DOWN -> x;
-                case WEST -> z;
-                case EAST -> -z;
-            }, v = switch (face) {
-                case UP -> z;
-                case DOWN -> -z;
-                default -> -y;
+        // El barco puede haber quedado tumbado: las cuentas van con la vertical de verdad.
+        private double high(double x, double y, double z) {
+            double h = switch (up.getAxis()) {
+                case X -> pos.getX() + x;
+                case Y -> pos.getY() + y;
+                case Z -> pos.getZ() + z;
             };
-            return (v & 3) * 4 + (u & 3);
+            return up.getAxisDirection() == Direction.AxisDirection.POSITIVE ? h : -h;
         }
 
-        int tint(Direction face) {
-            return face == up && coat != GLASS ? SILT.tint : coat.tint;
+        private double along(double x, double y, double z) {
+            return up.getAxis() == Direction.Axis.X ? pos.getY() + y : pos.getX() + x;
         }
-    }
 
-    private static boolean sprites() {
-        TextureAtlas blocks = Minecraft.getInstance().getModelManager().getAtlas(TextureAtlas.LOCATION_BLOCKS);
-        if (atlas == blocks && rust != null && rust[0][0] == blocks.getSprite(Hundimiento.id("block/patina/oxido0_00"))) return true;
-        synchronized (Patina.class) {
-            TextureAtlasSprite[][] r = load(blocks, "oxido", 16), s = load(blocks, "limo", 16);
-            slime = s;
-            rust = r;
-            atlas = blocks;
+        private double across(double x, double y, double z) {
+            return up.getAxis() == Direction.Axis.Z ? pos.getY() + y : pos.getZ() + z;
         }
-        return true;
-    }
 
-    private static TextureAtlasSprite[][] load(TextureAtlas blocks, String name, int variants) {
-        TextureAtlasSprite[][] out = new TextureAtlasSprite[variants][STAGES];
-        for (int v = 0; v < variants; v++) for (int k = 0; k < STAGES; k++) out[v][k] = blocks.getSprite(Hundimiento.id("block/patina/" + name + v + String.format("_%02d", k)));
-        return out;
+        private double u(double x, double y, double z) {
+            // El eje de una cara vertical que no es ni su frente ni la altura.
+            boolean first = side.getAxis() == up.getAxis() || side.getAxis() != (up.getAxis() == Direction.Axis.X ? Direction.Axis.Y : Direction.Axis.X);
+            return first ? along(x, y, z) : across(x, y, z);
+        }
+
+        private double v(double x, double y, double z) {
+            return side.getAxis() == up.getAxis() ? across(x, y, z) : -high(x, y, z);
+        }
+
+        /** Prepara una cara: que dibujos lleva encima. */
+        void face(Direction side, TextureAtlasSprite sprite) {
+            this.side = side;
+            veil = run = null;
+            full = false;
+            int c = own(sprite);
+            own = c & 0xFFFFFF;
+            top = side == up && coat != Tint.GLASS;
+            // Lo que tiene huecos, y lo que ya es claro y con dibujo propio, no se tapa: se tine.
+            wash = c >>> 24 != 0 || Tint.cover(coat, 1) == 0 && !top;
+            if (wash) return;
+            double cover = top ? Math.min(1, 2.2 * ripe) : Tint.cover(coat, ripe);
+            int stage = (int) Math.ceil(cover * STAGES) - 1;
+            if (stage < 0) return;
+            u0 = Math.floor(u(0.5, 0.5, 0.5));
+            v0 = Math.floor(v(0.5, 0.5, 0.5));
+            boolean flat = side.getAxis() == up.getAxis();
+            veil = (flat ? art.top : art.side)[((int) (long) v0 & 3) * 4 + ((int) (long) u0 & 3)][Math.min(STAGES - 1, stage)];
+            full = stage >= STAGES - 1;
+            if (!flat && ripe > 0.35) run = drain();
+        }
+
+        /** El chorreton que baja por esta cara desde una ventana, un hueco, una borda o una cornisa que haya hasta cuatro bloques mas arriba. */
+        private TextureAtlasSprite drain() {
+            for (int n = 1; n <= 4; n++) {
+                boolean end = open(at.setWithOffset(pos, up.getStepX() * n, up.getStepY() * n, up.getStepZ() * n));
+                if (!end && open(at.move(side))) continue;
+                int h = hash(at.setWithOffset(pos, up.getStepX() * n, up.getStepY() * n, up.getStepZ() * n).getX(), at.getY(), at.getZ() * 7 + side.ordinal()) >>> 5;
+                return (h & 3) == 0 ? null : art.runs[h >> 2 & 3][n - 1];
+            }
+            return null;
+        }
+
+        private boolean open(BlockPos at) {
+            return !level.getBlockState(at).isSolidRender(level, at);
+        }
+
+        double veilU(double x, double y, double z) {
+            return Math.max(0, Math.min(1, u(x, y, z) - u0));
+        }
+
+        double veilV(double x, double y, double z) {
+            return Math.max(0, Math.min(1, v(x, y, z) - v0));
+        }
+
+        /** El tinte de la patina en un punto de la cara preparada. */
+        int tint(double x, double y, double z) {
+            double a = along(x, y, z), h = high(x, y, z), c = across(x, y, z);
+            return Tint.color(coat, own, top, Tint.ripe(coat, age, a, h, c), shallow, a, h, c);
+        }
+
+        /** Por lo que se multiplica el dibujo del propio bloque en ese punto, o blanco si no se toca. */
+        int wash(int tint) {
+            return wash ? Tint.wash(own, tint) : 0xFFFFFF;
+        }
+
+        boolean washed() {
+            return wash;
+        }
+
+        /** Los carambanos que cuelgan de este bloque, o null. */
+        TextureAtlasSprite drip() {
+            if (ripe < 0.45 || coat == Tint.GLASS || coat == Tint.CLOTH || (hash(pos.getX(), pos.getY(), pos.getZ()) >>> 7 & 7) > 4) return null;
+            Direction down = up.getOpposite();
+            if (!open(at.setWithOffset(pos, down)) || open(at.set(pos))) return null;
+            boolean edge = false;
+            for (Direction d : Direction.values()) if (d.getAxis() != up.getAxis() && !edge) edge = open(at.setWithOffset(pos, d));
+            return edge ? art.drips[hash(pos.getX(), pos.getY(), pos.getZ()) >>> 11 & 3] : null;
+        }
+
+        float dripLength() {
+            return (float) (0.35 + 0.8 * (ripe - 0.45) / 0.55 * (0.3 + (hash(pos.getX(), pos.getY(), pos.getZ()) >>> 14 & 255) / 255.0));
+        }
+
+        int dripTint() {
+            double a = along(0.5, 0.5, 0.5), h = high(0.5, 0.5, 0.5), c = across(0.5, 0.5, 0.5);
+            return Tint.rust(Tint.color(Tint.PAINT, 0x504030, false, 1, shallow, a, h, c), 0.6);
+        }
+
+        Direction up() {
+            return up;
+        }
     }
 
     /** De que haria las veces ese bloque en un barco de verdad: la lana y el hormigon de un casco son chapa pintada. */
-    private static Coat classify(Block block, BlockState state, BlockPos pos) {
+    private static int classify(Block block, BlockState state) {
         if (state.isAir() || !state.getFluidState().isEmpty() && state.liquid()) return NONE;
         SoundType sound = state.getSoundType();
         String name = BuiltInRegistries.BLOCK.getKey(block).getPath();
         if (Toughness.isSoil(state) || name.contains("coral") || name.contains("kelp") || name.contains("seagrass") || name.contains("sediment") || sound == SoundType.GRASS || sound == SoundType.WET_GRASS) return NONE;
         if (name.contains("gold") || name.contains("brass") || name.contains("rose_quartz")) return NONE;
-        if (block instanceof WeatheringCopper || name.contains("copper") || sound == SoundType.COPPER) return COPPER;
-        if (sound == SoundType.GLASS) return GLASS;
-        if (name.contains("carpet") || state.is(BlockTags.BEDS) || state.is(BlockTags.BANNERS)) return CLOTH;
-        if (state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS) || sound == SoundType.WOOD || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD || sound == SoundType.NETHER_WOOD) return WOOD;
+        if (block instanceof WeatheringCopper || name.contains("copper") || sound == SoundType.COPPER) return Tint.COPPER;
+        if (sound == SoundType.GLASS) return Tint.GLASS;
+        if (name.contains("carpet") || state.is(BlockTags.BEDS) || state.is(BlockTags.BANNERS)) return Tint.CLOTH;
+        if (state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS) || sound == SoundType.WOOD || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD || sound == SoundType.NETHER_WOOD) return Tint.WOOD;
         MapColor color = block.defaultMapColor();
         int c = color.col, r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
-        if (r > 1.6 * g && r > 1.6 * b) return RED;
-        if (Math.min(r, Math.min(g, b)) > 150) return WHITE;
-        return PAINT;
-    }
-
-    private static float blot(BlockPos p, float wide, float tall) {
-        float x = p.getX() / wide, y = p.getY() / tall, z = p.getZ() / wide;
-        int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
-        float fx = x - ix, fy = y - iy, fz = z - iz, out = 0;
-        for (int c = 0; c < 8; c++) {
-            int i = c & 1, j = c >> 1 & 1, k = c >> 2;
-            out += (hash(ix + i, iy + j, iz + k) >>> 8 & 255) / 255f * (i == 0 ? 1 - fx : fx) * (j == 0 ? 1 - fy : fy) * (k == 0 ? 1 - fz : fz);
-        }
-        return out;
+        if (r > 1.6 * g && r > 1.6 * b) return Tint.RED;
+        if (Math.min(r, Math.min(g, b)) > 150) return Tint.WHITE;
+        return Tint.PAINT;
     }
 
     private static int hash(int x, int y, int z) {

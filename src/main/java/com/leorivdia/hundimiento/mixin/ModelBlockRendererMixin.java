@@ -29,7 +29,14 @@ public abstract class ModelBlockRendererMixin {
         b2 = Math.min(1, b2 * k);
         b3 = Math.min(1, b3 * k);
         original.call(level, state, pos, out, pose, bent, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
-        VertexConsumer stains = warp.stainsFor(quad);
-        if (stains != null) original.call(level, state, pos, stains, pose, warp.stain(quad), b0, b1, b2, b3, l0, l1, l2, l3, overlay);
+        if (!warp.aged()) return;
+        BakedQuad veil = warp.veiled(), run = warp.drained();
+        BakedQuad[] drips = warp.drips(quad);
+        if (veil == null && run == null && drips == null) return;
+        VertexConsumer over = warp.over();
+        if (over == null) return;
+        if (veil != null) original.call(level, state, pos, over, pose, veil, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
+        if (run != null) original.call(level, state, pos, over, pose, run, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
+        if (drips != null) for (BakedQuad q : drips) original.call(level, state, pos, over, pose, q, 0.8f, 0.8f, 0.8f, 0.8f, l0, l1, l2, l3, overlay);
     }
 }
