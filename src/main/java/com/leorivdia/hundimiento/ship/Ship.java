@@ -2090,7 +2090,7 @@ public final class Ship {
         if (Math.abs(roll) > 0.9) lean = side * Math.min(Math.PI, Math.max(Math.abs(roll), 1.3 + 0.5 * random.nextDouble()));
         // Alguna mitad se da la vuelta entera por el camino, como la popa del Edmund Fitzgerald.
         else if (broken && random.nextFloat() < 0.04f) lean = side * (2.7 + 0.44 * random.nextDouble());
-        else if (random.nextFloat() < 0.1f) lean = side * (1.3 + 0.5 * random.nextDouble());
+        else if (random.nextFloat() < 0.05f) lean = side * (1.3 + 0.5 * random.nextDouble());
         else lean = 0.4 * roll + 0.15 * (2 * random.nextDouble() - 1);
         Hundimiento.LOG.info("El casco {} cae con una escora de {} grados hacia {}", body.getUniqueId(), Math.round(Math.toDegrees(roll)), Math.round(Math.toDegrees(lean)));
     }
