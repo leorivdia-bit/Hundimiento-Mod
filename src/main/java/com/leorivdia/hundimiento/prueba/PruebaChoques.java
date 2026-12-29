@@ -85,6 +85,8 @@ final class PruebaChoques {
         }
         switch (phase) {
             case 0 -> {
+                // Mitades y trozos que hayan quedado flotando de las pruebas anteriores.
+                for (ServerSubLevel old : List.copyOf(SubLevelContainer.getContainer(level).getAllSubLevels())) if (!old.isRemoved()) old.markRemoved();
                 pool(level, 0, -160, 40, -10);
                 for (int x = 0; x <= 40; x++) for (int z = -60; z <= -56; z++) for (int y = FLOOR; y <= WATER_TOP + 8; y++) set(level, x, y, z, Blocks.STONE);
                 int y = WATER_TOP - 2;

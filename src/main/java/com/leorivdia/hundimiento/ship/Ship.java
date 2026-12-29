@@ -272,6 +272,8 @@ public final class Ship {
         // Lo que pesa en la quilla y lo que compensa un costado sigue en su sitio en cada mitad; lo repartido a lo largo ya no vale.
         wanted = wanted == null ? new double[3] : wanted.clone();
         wanted[alongX ? 0 : 2] = 0;
+        // Con el centro inundado, un casco ligero y alto volcaria antes de doblarse; en uno de verdad las maquinas y el combustible van abajo del todo.
+        wanted[1] = Math.min(wanted[1], -0.15 * hullBeam);
     }
 
     /**
@@ -1111,7 +1113,8 @@ public final class Ship {
         }
         double pull = raised == null || !solids ? 0 : raised.pull(weight, lift, exposed(), linear.dot(up), dt);
         lift += pull;
-        boolean falling = solids && sim.wetSolids > 0.97 * simVolume && lift < weight;
+        // Medio barco, con la rotura abierta de par en par, no se queda asomando la punta: se lanza al fondo un poco antes.
+        boolean falling = solids && sim.wetSolids > (broken ? 0.88 : 0.97) * simVolume && lift < weight;
         fall = Math.max(0, Math.min(0.97, fall + (falling ? dt / 2 : -dt)));
         sunk = solids && sim.wetSolids > (sunk ? 0.85 : 0.95) * simVolume && lift < weight * (sunk ? 1.02 : 1);
         impulse.set(up).mul(lift * dt);

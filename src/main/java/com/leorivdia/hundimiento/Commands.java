@@ -201,7 +201,9 @@ final class Commands {
         }
         int flags = (ship.isBurning() ? PanelPayload.FIRE : 0) | (ship.powerState() != Power.LIT ? PanelPayload.NO_POWER : 0) | (ship.isLocked() ? PanelPayload.LOCKED : 0) | (ship.isHinged() || ship.backbone().breaking() ? PanelPayload.BENDING : 0)
                 | (ship.falling() > 0.3 || ship.sunk() ? PanelPayload.SUNK : 0) | (ship.isRaised() ? PanelPayload.RAISED : 0);
-        PacketDistributor.sendToPlayer(player, new PanelPayload(ship.body.getUniqueId(), (float) in, (float) ship.backbone().ratio(), outcome, (float) seconds, (float) ship.speed(), (float) ship.falling(), (byte) flags));
+        // Mientras cuelga de lo ultimo que aguanta, el casco esta al limite aunque la viga ya no se calcule.
+        double strain = (flags & PanelPayload.BENDING) != 0 ? Math.max(1, ship.backbone().ratio()) : ship.backbone().ratio();
+        PacketDistributor.sendToPlayer(player, new PanelPayload(ship.body.getUniqueId(), (float) in, (float) strain, outcome, (float) seconds, (float) ship.speed(), (float) ship.falling(), (byte) flags));
     }
 
     // ---------------------------------------------------------------- pronostico y danos
