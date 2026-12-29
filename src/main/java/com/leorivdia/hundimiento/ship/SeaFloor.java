@@ -81,7 +81,7 @@ final class SeaFloor {
         out[0] = y + (top.getBlock() instanceof Sediment ? top.getValue(Sediment.LAYERS) / 8.0 : 1);
         int k = y;
         if (top.getBlock() instanceof Sediment) k--;
-        while (k > y - DEEP && k > least && soft(level.getBlockState(at.set(x, k, z)))) k--;
+        while (k > y - DEEP && k > least && (soft(level.getBlockState(at.set(x, k, z))) || Rubble.isLoose(level, at))) k--;
         out[1] = Math.min(out[0], k + 1);
         kinds.put(Furrow.key(x, z), broken(soft(top) ? top : Blocks.SAND.defaultBlockState()));
         return true;
@@ -91,7 +91,7 @@ final class SeaFloor {
         return state.isAir() || state.canBeReplaced() || state.getCollisionShape(level, at).isEmpty();
     }
 
-    private static boolean soft(BlockState state) {
+    static boolean soft(BlockState state) {
         return Toughness.isSoil(state) && !state.hasBlockEntity();
     }
 

@@ -6,6 +6,8 @@ import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -83,6 +85,25 @@ public final class Rubble {
         }
         BlockPos place = at.immutable();
         if (!Debris.place(level, place, piece)) return false;
+        scatter(level, place);
+        return true;
+    }
+
+    /**
+     * La chapa que un casco ha aplastado contra el fondo acaba metida en la arena, debajo y alrededor de el, y no amontonada encima. Se cambia
+     * por un bloque de fondo de esa columna que no se vea. Devuelve false si ahi no hay fondo blando donde meterla.
+     */
+    static boolean bury(ServerLevel level, int x, int z, BlockState state, RandomSource random) {
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(x, 0, z);
+        if (!level.isLoaded(at)) return false;
+        int y = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z) - 1, least = level.getMinBuildHeight();
+        for (int k = 0; k < 12 && y > least && !SeaFloor.soft(level.getBlockState(at.set(x, y, z))); k++) y--;
+        int depth = 1 + random.nextInt(5);
+        for (int k = 0; k <= depth; k++) if (y - k <= least || !SeaFloor.soft(level.getBlockState(at.set(x, y - k, z)))) return false;
+        BlockPos place = at.immutable();
+        // Que no asome por el costado de un monton.
+        for (Direction d : Direction.values()) if (!level.isLoaded(place.relative(d)) || !level.getBlockState(place.relative(d)).isSolidRender(level, place.relative(d))) return false;
+        level.setBlock(place, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         scatter(level, place);
         return true;
     }

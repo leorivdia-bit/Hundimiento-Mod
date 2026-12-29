@@ -14,6 +14,10 @@ public final class Grip {
     /** Al tumbarse, la parte de delante se levanta: ahi solo pesa la arena que ha caido encima, que aguanta mucho menos que la de debajo. */
     private static final double TILT = 0.25;
 
+    /** Eje largo del casco, 0 x o 2 z, o -1 si no lo tiene; y cuantas veces mas le cuesta tumbarse de lado que cabecear, metido hasta los costados en el barro. */
+    public int axle = -1;
+    public double stiff = 1;
+
     private final double[][] a = new double[6][7];
     /** Velocidad y giro con los que se queda el cuerpo. */
     public final double[] moved = new double[6];
@@ -63,7 +67,11 @@ public final class Grip {
                 double speed = Math.sqrt(vx * vx + vy * vy + vz * vz), rise = vx * ux + vy * uy + vz * uz;
                 double c = dt * (hold[i] * (1 + drag * speed) + flow * speed * speed) / Math.max(CREEP, speed), side = across * c;
                 // Lo que esta bien clavado no sale solo: el barro tira de el como una ventosa y encima lleva la arena que ha caido.
-                double extra = (rise > 0 ? lift * c : c) - side;
+                // Lo de TILT vale para que un casco largo baje el extremo que tiene en alto, no para que vuelque.
+                double lever = axle == 0 ? py * uz - pz * uy : axle == 2 ? px * uy - py * ux : 0, roll = axle < 0 ? 0 : moved[3 + axle] * lever;
+                double free = lift == LIFT ? LIFT : TILT + (LIFT - TILT) * Math.abs(roll) / (Math.abs(roll) + Math.abs(rise - roll) + 1e-6);
+                double extra = (rise > 0 ? free * c : c) - side;
+                if (axle >= 0) a[3 + axle][3 + axle] += (stiff - 1) * c * lever * lever;
                 s += side;
                 sx += side * px;
                 sy += side * py;

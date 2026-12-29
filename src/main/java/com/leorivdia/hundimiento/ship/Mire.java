@@ -524,6 +524,9 @@ final class Mire {
         inertia[8] = inertiaTensor.m22();
         if (k != 1) for (int i = 0; i < 9; i++) inertia[i] *= k;
         // Resbalando no cuenta lo que podria aguantar la arena, sino lo que pesa el casco sobre ella: es rozamiento.
+        // Un casco casi derecho, metido en el barro hasta media altura, no vuelca: los costados lo sujetan.
+        grip.axle = slender ? alongX ? 0 : 2 : -1;
+        grip.stiff = 1 + 4 * Math.max(0, Math.min(1, (up.y() - 0.55) / 0.3));
         double across = sliding ? Math.max(0.02, Math.min(0.2, 0.28 * down / dt / Math.max(1, capacity))) : 0.6 - 0.48 * upright;
         if (!grip.solve(k * mass, inertia, up.x(), up.y(), up.z(), speed, push, DRAG, Soil.FLOW * each, across, dt)) return;
         if (k != 1) for (int i = 0; i < 9; i++) inertia[i] /= k;
