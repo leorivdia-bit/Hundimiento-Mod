@@ -21,6 +21,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
@@ -41,14 +42,15 @@ public final class HundimientoClient {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PANEL));
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("panel"), Panel::render));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
-        NeoForge.EVENT_BUS.addListener(WaterRenderer::onRenderStage);
-        NeoForge.EVENT_BUS.addListener(Flotsam::onRenderStage);
-        NeoForge.EVENT_BUS.addListener(Wake::onRenderStage);
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> WaterRenderer.onRenderStage(event)));
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Flotsam.onRenderStage(event)));
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Wake.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
-            ClientShips.tick();
-            Effects.tick();
-            Flotsam.tick();
-            Tremble.tick();
+            guard(ClientShips::tick);
+            guard(Effects::tick);
+            guard(Flotsam::tick);
+            guard(Tremble::tick);
+            guard(Bends::tick);
             LocalPlayer player = Minecraft.getInstance().player;
             while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");
         });
@@ -59,6 +61,17 @@ public final class HundimientoClient {
         NeoForge.EVENT_BUS.addListener(Haze::onFogColor);
         NeoForge.EVENT_BUS.addListener(Tremble::onCamera);
         if ("cliente".equals(System.getProperty("hundimiento.prueba"))) PruebaCliente.start();
+    }
+
+    private static int failures;
+
+    /** Un error al dibujar el agua no puede cerrarle el juego a nadie: se apunta en el registro y se sigue sin ella en ese fotograma. */
+    private static void guard(Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            if (++failures <= 10) Hundimiento.LOG.error("Error interno al dibujar", e);
+        }
     }
 
     private static void registerShaders(RegisterShadersEvent event) {

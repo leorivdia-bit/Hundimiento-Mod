@@ -3,9 +3,9 @@ package com.leorivdia.hundimiento.core;
 import java.util.Arrays;
 
 /**
- * Como se deforma un casco al posarse en el fondo. No arranca bloques: los recoloca, columna a columna, igual que se arruga una
- * chapa. El fondo se mete hacia dentro comiendose el hueco de las bodegas, los costados se abren hacia fuera y las cubiertas se
- * desploman unas sobre otras, sobre todo junto al extremo por el que se partio el barco.
+ * Como se deforma un casco al posarse en el fondo. No arranca bloques al azar: aplasta pisos. En cada zona desaparece la misma fila, la de
+ * debajo del techo de una bodega o de una cubierta, y todo lo que tiene encima baja de una pieza; asi las franjas, las ventanas y las barandillas
+ * siguen siendo lineas, que se ondulan como una chapa. Lo que se aplasta queda dentro, al pie de su pared.
  */
 public final class Crumple {
     /** Eje del barco mas vertical (0 x, 1 y, 2 z) y si su sentido positivo mira hacia arriba. */
@@ -97,7 +97,7 @@ public final class Crumple {
         float[] field = new float[bottom.length];
         for (int c = 0; c < field.length; c++) {
             if (first[c] < 0 || gap[c] >= depth) continue;
-            double d = (depth - Math.max(gap[c], -0.5f)) * share[c] * (0.65 + 0.7 * noise(c % nu, c / nu, 7, 1));
+            double d = (depth - Math.max(gap[c], -0.5f)) * share[c] * (0.65 + 0.7 * noise(c % nu, c / nu, Math.max(7, 0.07 * Math.max(nu, nv)), 1));
             field[c] = (float) Math.min(d / (1 + 1.5 * done[c]), Math.max(0, 0.35 * height - done[c]));
         }
         settle(field, bottom);
@@ -109,14 +109,30 @@ public final class Crumple {
      */
     public void slump(float[] near, double violence, float[] done) {
         float[] field = new float[top.length];
+        // En un barco grande los hundimientos son anchos: una cubierta entera que cede, no un sembrado de baches.
+        double wide = Math.max(9, 0.11 * Math.max(nu, nv));
+        int tall = roof();
         for (int c = 0; c < field.length; c++) {
             if (first[c] < 0) continue;
             int u = c % nu, v = c / nu;
-            double open = near[c] * near[c] * 0.38 * height * Math.min(1, 0.45 + violence * 0.3) * (0.7 + 0.6 * noise(u, v, 9, 2));
-            double patch = Math.max(0, noise(u, v, 11, 3) - 0.52) * 7 * Math.min(1.4, violence * 0.45);
+            double open = near[c] * near[c] * 0.38 * height * Math.min(1, 0.45 + violence * 0.3) * (0.7 + 0.6 * noise(u, v, wide, 2));
+            // Lo que se vence es lo ligero, las cubiertas de arriba; donde solo hay casco aguanta mucho mas.
+            double patch = Math.max(0, noise(u, v, 1.3 * wide, 3) - 0.5) * 7 * Math.min(1.4, violence * 0.45) * (last[c] < 0.72 * tall ? 0.35 : 1);
             field[c] = (float) Math.min((open + patch) / (1 + 1.5 * done[c]), Math.max(0, 0.42 * height - done[c]));
         }
         settle(field, top);
+    }
+
+    /** Altura a la que llega el grueso del barco, sin contar mastiles ni chimeneas. */
+    private int roof() {
+        int[] reach = new int[na + 1];
+        int all = 0, sum = 0;
+        for (int c = 0; c < last.length; c++) if (last[c] >= 0) {
+            reach[last[c]]++;
+            all++;
+        }
+        for (int t = na - 1; t > 0; t--) if ((sum += reach[t]) > 0.2 * all) return t;
+        return na;
     }
 
     /** Suaviza para que dos columnas vecinas no se separen mas de un bloque: las chapas se doblan sin soltarse. */
@@ -147,6 +163,8 @@ public final class Crumple {
             if (top[c] > 0) order[n++] = far + 60 << 32 | (long) c << 1 | 1;
         }
         Arrays.sort(order, 0, n);
+        plan();
+        lid = last.clone();
         double mu = 0, mv = 0, count = 0;
         for (int c = 0; c < first.length; c++) if (first[c] >= 0) {
             mu += c % nu;
@@ -164,52 +182,154 @@ public final class Crumple {
         }
     }
 
-    private void squeeze(int c, boolean fromTop, int amount, double mu, double mv) {
-        int dir = fromTop ? -1 : 1, t0 = fromTop ? na - 1 : 0;
-        while (t0 >= 0 && t0 < na && cell[index(c, t0)] == 0) t0 += dir;
-        if (t0 < 0 || t0 >= na) return;
-        int reach = Math.min(amount * 4 + 5, Math.max(3, height * 2 / 3)), empties = 0, n = 0, t = t0;
-        int[] solids = new int[reach + 1];
-        for (; empties < amount && n + empties < reach; t += dir) {
-            if (t < 0 || t >= na) break;
-            byte b = cell[index(c, t)];
-            if (b == 2) break;
-            if (b == 0) empties++;
-            else solids[n++] = t;
+    /** Lado de los cuadros en los que se mira que filas tienen hueco. */
+    private static final int TILE = 8;
+    /** Para cada cuadro, las filas que se van aplastando, de la primera a la ultima: por abajo y por arriba. */
+    private int[][] floors, decks;
+    private int tu, tv;
+
+    /** Elige que filas ceden. Son las mismas en todo el barco, salvo donde en ese sitio no hay hueco sino una cubierta. */
+    private void plan() {
+        tu = (nu + TILE - 1) / TILE;
+        tv = (nv + TILE - 1) / TILE;
+        int[][] inside = new int[tu * tv][na], empty = new int[tu * tv][na];
+        int[] allInside = new int[na], allEmpty = new int[na];
+        for (int c = 0; c < first.length; c++) {
+            if (first[c] < 0) continue;
+            int tile = c % nu / TILE + c / nu / TILE * tu;
+            for (int t = first[c]; t <= last[c]; t++) {
+                inside[tile][t]++;
+                allInside[t]++;
+                if (cell[index(c, t)] != 0) continue;
+                empty[tile][t]++;
+                allEmpty[t]++;
+            }
         }
-        // Se quitan los huecos: los bloques se apilan hacia dentro, en el mismo orden.
-        int to = t - dir;
-        for (int k = n - 1; k >= 0; k--, to -= dir) if (solids[k] != to) move(index(c, solids[k]), index(c, to));
-        int left = amount - empties;
-        if (left <= 0 || n < 2) return;
-        // Una pared maciza no tiene hueco que comerse: su borde se dobla y queda pegado por fuera.
-        int edge = t0 + dir * empties, u = c % nu, v = c / nu;
-        int bend = fromTop ? (left + 1) / 2 : left;
-        for (int k = 0; k < Math.min(bend, 4); k++) {
-            int from = edge + dir * k, land = edge + dir * (bend + k);
-            if (from < 1 || from >= na - 1 || land < 1 || land >= na - 1 || cell[index(c, from)] != 1 || cell[index(c, land)] == 0) return;
-            int side = side(u, v, u - mu, v - mv, land);
-            if (side < 0) return;
-            move(index(c, from), index(side, land));
+        int most = 1;
+        for (int n : allInside) most = Math.max(most, n);
+        boolean[] hollow = new boolean[na];
+        for (int t = 0; t < na; t++) hollow[t] = allInside[t] >= 0.3 * most && allEmpty[t] >= 0.4 * allInside[t];
+        int[] up = sequence(hollow, false), down = sequence(hollow, true);
+        floors = new int[tu * tv][];
+        decks = new int[tu * tv][];
+        for (int b = 0; b < tv; b++) for (int a = 0; a < tu; a++) {
+            boolean[] here = new boolean[na];
+            for (int t = 0; t < na; t++) {
+                if (!hollow[t]) continue;
+                int in = 0, free = 0;
+                for (int q = Math.max(0, b - 2); q <= Math.min(tv - 1, b + 2); q++) for (int p = Math.max(0, a - 2); p <= Math.min(tu - 1, a + 2); p++) {
+                    in += inside[p + q * tu][t];
+                    free += empty[p + q * tu][t];
+                }
+                here[t] = in > 0 && free >= 0.25 * in;
+            }
+            floors[a + b * tu] = first(up, here);
+            decks[a + b * tu] = first(down, here);
         }
     }
 
-    /** Columna vecina con sitio libre a esa altura, mejor cuanto mas hacia fuera del barco. */
-    private int side(int u, int v, double du, double dv, int t) {
-        int[][] ways = Math.abs(du) / nu > Math.abs(dv) / nv
-                ? new int[][]{{du >= 0 ? 1 : -1, 0}, {0, dv >= 0 ? 1 : -1}, {0, dv >= 0 ? -1 : 1}, {du >= 0 ? -1 : 1, 0}}
-                : new int[][]{{0, dv >= 0 ? 1 : -1}, {du >= 0 ? 1 : -1, 0}, {du >= 0 ? -1 : 1, 0}, {0, dv >= 0 ? -1 : 1}};
-        for (int[] w : ways) {
-            int a = u + w[0], b = v + w[1];
-            if (a < 1 || b < 1 || a >= nu - 1 || b >= nv - 1) continue;
+    /** Primero las filas que en ese sitio estan huecas; las demas, solo si hay que aplastarlo todo. */
+    private static int[] first(int[] all, boolean[] here) {
+        int[] out = new int[all.length];
+        int n = 0;
+        for (int pass = 0; pass < 2; pass++) for (int t : all) if (here[t] == (pass == 0)) out[n++] = t;
+        return out;
+    }
+
+    /** En que orden ceden las filas huecas: los pisos de ese extremo primero, y en cada uno la fila de debajo del techo, que es pared lisa. */
+    private int[] sequence(boolean[] hollow, boolean fromTop) {
+        int[] base = new int[na], size = new int[na], out = new int[na];
+        int gaps = 0, count = 0;
+        for (int t = 0; t < na; t++) {
+            if (!hollow[t]) continue;
+            if (t == 0 || !hollow[t - 1]) {
+                base[gaps] = t;
+                size[gaps++] = 0;
+            }
+            size[gaps - 1]++;
+            count++;
+        }
+        int[] taken = new int[gaps];
+        for (int k = 0; k < count; k++) {
+            int best = -1;
+            double cost = Double.MAX_VALUE;
+            for (int i = 0; i < gaps; i++) {
+                if (taken[i] == size[i]) continue;
+                double far = fromTop ? gaps - 1 - i : i, c = (taken[i] + 1.0) / Math.min(8, size[i]) * (1 + 0.5 * far);
+                if (c >= cost) continue;
+                cost = c;
+                best = i;
+            }
+            out[k] = base[best] + size[best] - 1 - taken[best]++;
+        }
+        return Arrays.copyOf(out, count);
+    }
+
+    private final java.util.BitSet creases = new java.util.BitSet();
+
+    /** Si ese sitio, donde ha acabado un bloque, esta justo en un pliegue. */
+    public boolean crease(int index) {
+        return creases.get(index);
+    }
+
+    private void squeeze(int c, boolean fromTop, int amount, double mu, double mv) {
+        int u = c % nu, v = c / nu;
+        int[] rows = (fromTop ? decks : floors)[u / TILE + v / TILE * tu];
+        amount = Math.min(amount, rows.length);
+        boolean[] gone = new boolean[na];
+        int low = na, high = -1;
+        for (int k = 0; k < amount; k++) {
+            int t = rows[k];
+            // Una fila solo cuenta en esta columna si tiene algo que bajar encima, o que subir debajo.
+            if (fromTop ? t >= last[c] : t <= first[c]) continue;
+            gone[t] = true;
+            low = Math.min(low, t);
+            high = Math.max(high, t);
+        }
+        if (high < 0) return;
+        for (int t = fromTop ? low : 0; t < (fromTop ? na : high + 1); t++) if (cell[index(c, t)] == 2) return;
+        for (int t = low; t <= high; t++) if (gone[t] && cell[index(c, t)] != 0) move(index(c, t), shelter(u, v, t, mu, mv, gone));
+        int shift = 0;
+        if (fromTop) for (int t = low; t < na; t++) {
+            if (gone[t]) shift++;
+            else if (cell[index(c, t)] != 0) {
+                move(index(c, t), index(c, t - shift));
+                if (gone[t - 1]) creases.set(index(c, t - shift));
+            }
+        }
+        else for (int t = high; t >= 0; t--) {
+            if (gone[t]) shift++;
+            else if (cell[index(c, t)] != 0) {
+                move(index(c, t), index(c, t + shift));
+                if (gone[t + 1]) creases.set(index(c, t + shift));
+            }
+        }
+        while (lid[c] >= 0 && cell[index(c, lid[c])] == 0) lid[c]--;
+    }
+
+    /** Hasta donde llega ahora mismo cada columna, segun se va aplastando: por encima no hay techo que tape nada. */
+    private int[] lid;
+
+    /** Donde va a parar un trozo de pared aplastado: al suelo mas cercano hacia dentro del barco, bajo techo. -1 si no cabe en ningun sitio. */
+    private int shelter(int u, int v, int t, double mu, double mv, boolean[] gone) {
+        boolean wide = Math.abs(u - mu) / nu > Math.abs(v - mv) / nv;
+        int du = u > mu ? -1 : 1, dv = v > mv ? -1 : 1;
+        for (int way = 0; way < 2; way++) for (int s = way; s <= 30; s++) {
+            int a = u + (wide == (way == 0) ? du * s : 0), b = v + (wide == (way == 0) ? 0 : dv * s);
+            if (a < 0 || b < 0 || a >= nu || b >= nv) break;
             int c = a + b * nu;
-            if (cell[index(c, t)] == 0) return c;
+            if (first[c] < 0) continue;
+            for (int q = Math.min(t, lid[c] - 1); q > first[c]; q--) {
+                if (cell[index(c, q)] != 0 || cell[index(c, q - 1)] == 0) continue;
+                if (s == 0 && gone[q]) continue;
+                return index(c, q);
+            }
         }
         return -1;
     }
 
     private void move(int from, int to) {
-        cell[to] = cell[from];
+        if (to >= 0) cell[to] = cell[from];
         cell[from] = 0;
         if (moveCount + 2 > moves.length) moves = Arrays.copyOf(moves, moves.length * 2);
         moves[moveCount++] = from;
@@ -220,7 +340,7 @@ public final class Crumple {
         return groups;
     }
 
-    /** Los traslados del grupo k van de from(k) a until(k), de dos en dos: origen y destino. */
+    /** Los traslados del grupo k van de from(k) a until(k), de dos en dos: origen y destino, que es -1 si el bloque se cae al mar. */
     public int from(int k) {
         return k == 0 ? 0 : ends[k - 1];
     }

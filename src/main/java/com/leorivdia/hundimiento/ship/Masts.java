@@ -134,6 +134,8 @@ final class Masts {
         } catch (RuntimeException e) {
             Hundimiento.LOG.warn("No se han podido buscar las chimeneas de {}: {}", ship.body.getUniqueId(), e.toString());
         }
+        // Las que estan sobre la rotura, o a las que se ha llevado media base, se quedan sin nada que las sujete.
+        for (Tower t : found) if (ship.cutUnder(t.base, t.girth / 2.0 + 2)) t.delay = 10 + ship.level().random.nextInt(60);
         seen = null;
         search = null;
         standing = found;
@@ -206,7 +208,7 @@ final class Masts {
         way.normalize();
         Pose3dc pose = ship.body.logicalPose();
         Vector3d p = pose.transformPosition(new Vector3d(t.base)), speed = ship.motion();
-        boolean metal = Toughness.isMetal(level.getBlockState(cells.getLast()));
+        boolean metal = Toughness.isPlating(level.getBlockState(cells.getLast()));
         float loud = Math.min(3, 1 + cells.size() / 60f);
         level.playSound(null, p.x, p.y, p.z, metal ? SoundEvents.IRON_GOLEM_DEATH : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, loud, 0.5f + 0.1f * random.nextFloat());
         level.sendParticles(ship.seaAt(p) > p.y ? ParticleTypes.BUBBLE_COLUMN_UP : ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y + 1, p.z, 10 + 6 * t.girth, t.girth / 2.0, 0.5, t.girth / 2.0, 0.03);

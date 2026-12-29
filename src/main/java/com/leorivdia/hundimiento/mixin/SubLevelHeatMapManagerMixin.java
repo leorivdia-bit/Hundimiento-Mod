@@ -77,6 +77,49 @@ public abstract class SubLevelHeatMapManagerMixin {
         solidCount = hundimiento$all = subLevelSplits.size();
     }
 
+    /** Media docena de vecinos, y sus diagonales: los otros nueve son los mismos vistos desde el otro lado. */
+    @Unique
+    private static final int[][] HUNDIMIENTO$HALF = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}, {1, -1, 0}, {1, 0, 1}, {1, 0, -1}, {0, 1, 1}, {0, 1, -1}};
+
+    /**
+     * Cuando cambian muchos bloques a la vez, como al aplastarse un casco enorme contra el fondo, Sable cuenta el barco desde varios sitios y no siempre
+     * se da cuenta de que esas cuentas se han encontrado: separaba en trozos un casco que seguia entero, y los trozos, unos dentro de otros, salian
+     * despedidos. Aqui se mira de verdad que se toca con que.
+     */
+    @Unique
+    private void hundimiento$joinTouching() {
+        int parts = splitIndexMap.size();
+        if (parts < 2 || subLevelSplits.size() < 2) return;
+        int[] parent = new int[parts];
+        for (int k = 0; k < parts; k++) parent[k] = k;
+        int none = subLevelSplits.defaultReturnValue();
+        subLevelSplits.defaultReturnValue(-1);
+        var all = subLevelSplits.long2IntEntrySet().fastIterator();
+        while (all.hasNext()) {
+            var e = all.next();
+            long key = e.getLongKey();
+            int mine = hundimiento$root(parent, splitIndexMap.getInt(e.getIntValue()));
+            for (int[] d : HUNDIMIENTO$HALF) {
+                int raw = subLevelSplits.get(BlockPos.offset(key, d[0], d[1], d[2]));
+                if (raw < 0) continue;
+                int other = hundimiento$root(parent, splitIndexMap.getInt(raw));
+                if (other == mine) continue;
+                parent[Math.max(mine, other)] = Math.min(mine, other);
+                mine = Math.min(mine, other);
+            }
+        }
+        subLevelSplits.defaultReturnValue(none);
+        int[] now = new int[parts];
+        for (int k = 0; k < parts; k++) now[k] = hundimiento$root(parent, splitIndexMap.getInt(k));
+        for (int k = 0; k < parts; k++) splitIndexMap.set(k, now[k]);
+    }
+
+    @Unique
+    private static int hundimiento$root(int[] parent, int k) {
+        while (parent[k] != k) k = parent[k] = parent[parent[k]];
+        return k;
+    }
+
     @Unique
     private int hundimiento$all;
 
@@ -102,7 +145,9 @@ public abstract class SubLevelHeatMapManagerMixin {
     /** Si el cuerpo desaparece a mitad de una separacion, se deja estar en lugar de cerrar la partida. */
     @WrapMethod(method = "split")
     private void hundimiento$splitSafely(Operation<Void> original) {
+        hundimiento$joinTouching();
         hundimiento$keepTheLargest();
+        hundimiento$joinTouching();
         try {
             original.call();
         } catch (RuntimeException e) {

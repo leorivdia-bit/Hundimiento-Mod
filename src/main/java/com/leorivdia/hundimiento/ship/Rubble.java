@@ -60,6 +60,12 @@ public final class Rubble {
         for (Ship ship : ShipManager.ships(level)) if (settled(ship)) ship.shrug(at);
         if (!level.isLoaded(at)) return false;
         for (int k = 0; k < 24 && !free(level, at); k++) at.move(0, 1, 0);
+        // Si justo ahi no cabe, en algun sitio cerca cabra: un objeto suelto desaparece a los cinco minutos.
+        for (int k = 0; k < 60 && !free(level, at); k++) {
+            int far = 2 + k / 6;
+            at.set(from.getX() + random.nextInt(2 * far + 1) - far, from.getY() + random.nextInt(24), from.getZ() + random.nextInt(2 * far + 1) - far);
+            if (!level.isLoaded(at)) at.set(from);
+        }
         if (!free(level, at)) return false;
         fall(level, at);
         for (int roll = 0; roll < 6; roll++) {
@@ -103,7 +109,7 @@ public final class Rubble {
 
     /** Un barco que todavia se mueve no cuenta: lo que cayera encima se quedaria colgado en medio del agua al pasar el casco de largo. */
     private static boolean settled(Ship ship) {
-        return ship.landings() > 0 && ship.stillFor() >= 20;
+        return ship.isBuried() || ship.landings() > 0 && ship.stillFor() >= 20;
     }
 
     private static void fall(ServerLevel level, BlockPos.MutableBlockPos at) {

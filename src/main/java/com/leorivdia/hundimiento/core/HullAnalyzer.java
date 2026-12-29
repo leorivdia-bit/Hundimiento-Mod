@@ -54,6 +54,7 @@ public final class HullAnalyzer {
         int[] queue = new int[layer];
         for (int y = 0; y < ny; y++) labelLayer(y, queue);
         for (int i = portals.nextSetBit(0); i >= 0; i = portals.nextSetBit(i + 1)) comp[i] = PORTAL;
+        airOut();
 
         HashMap<Long, int[]> contacts = verticalContacts();
         mergeLayers(contacts);
@@ -144,6 +145,56 @@ public final class HullAnalyzer {
             int c = newComp();
             comp[i] = c;
             compArea[c] = flood(i, c, queue);
+        }
+    }
+
+    /**
+     * Un sitio al que ya le falta mas pared de la que le queda no es una sala con un boquete, es mar abierto: el hueco que deja una
+     * chimenea caida o un camarote reventado. Si se tomara por sala, el mar se veria cortado con la forma de lo que hubo ahi.
+     */
+    private void airOut() {
+        // Solo cuentan los boquetes a los que de verdad llega el mar.
+        BitSet sea = new BitSet();
+        int[] offsets = {-1, 1, -layer, layer, -nx, nx};
+        int[] stack = new int[64];
+        int top = 0;
+        for (int i = g.breaches.nextSetBit(0); i >= 0; i = g.breaches.nextSetBit(i + 1)) {
+            if (comp[i] != PORTAL) continue;
+            for (int d = 0; d < 6; d++) {
+                int j = i + offsets[d];
+                if (j < 0 || j >= comp.length || comp[j] != EXT || !open(i, j, d)) continue;
+                sea.set(i);
+                if (top == stack.length) stack = Arrays.copyOf(stack, top * 2);
+                stack[top++] = i;
+                break;
+            }
+        }
+        while (top > 0) {
+            int i = stack[--top];
+            for (int d = 0; d < 6; d++) {
+                int j = i + offsets[d];
+                if (j < 0 || j >= comp.length || comp[j] != PORTAL || sea.get(j) || !g.breaches.get(j) || !open(i, j, d)) continue;
+                sea.set(j);
+                if (top == stack.length) stack = Arrays.copyOf(stack, top * 2);
+                stack[top++] = j;
+            }
+        }
+        int[] wall = new int[comps], gap = new int[comps];
+        int[] flat = {0, 1, 4, 5};
+        boolean any = false;
+        for (int i = sea.nextSetBit(0); i >= 0; i = sea.nextSetBit(i + 1)) {
+            for (int d : flat) {
+                int j = i + offsets[d];
+                if (j >= 0 && j < comp.length && comp[j] > EXT && open(i, j, d)) any |= ++gap[comp[j]] > 3;
+            }
+        }
+        if (!any) return;
+        for (int i = nx; i < comp.length - nx; i++) {
+            if (comp[i] > EXT && gap[comp[i]] > 3) for (int d : flat) if (mask[i + offsets[d]] == 0) wall[comp[i]]++;
+        }
+        for (int i = 0; i < comp.length; i++) {
+            int c = comp[i];
+            if (c > EXT && gap[c] > 3 && gap[c] > 1.3 * wall[c]) comp[i] = EXT;
         }
     }
 

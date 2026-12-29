@@ -4,7 +4,6 @@ import com.leorivdia.hundimiento.wreck.Debris;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -14,7 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
-import org.joml.Vector3f;
 
 import java.util.List;
 
@@ -63,12 +61,18 @@ final class Seabed {
 
     /** Nube de sedimento que levanta el casco al tocar fondo. */
     static void cloud(ServerLevel level, BlockPos pos, BlockState state, double strength) {
-        int color = state.getMapColor(level, pos).col;
-        Vector3f tint = new Vector3f((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f);
         double x = pos.getX() + 0.5, y = pos.getY() + 1, z = pos.getZ() + 0.5;
         int n = (int) Math.min(10, 2 + strength * 1.5);
-        level.sendParticles(new DustParticleOptions(tint, 4), x, y + 0.4, z, n, 1.2, 0.5, 1.2, 0.02);
+        plume(level, x, y, z, 0, 0, state, strength, 2.2, 1 + n / 4);
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state), x, y, z, n, 0.6, 0.2, 0.6, 0.1);
         if (!level.getFluidState(pos.above()).isEmpty()) level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, x, y, z, n / 2 + 1, 0.6, 0.3, 0.6, 0.1);
+    }
+
+    /** Una bocanada de sedimento en el agua, que se ve desde lejos y tarda en posarse. size es lo ancha que llega a ser, en bloques. */
+    static void plume(ServerLevel level, double x, double y, double z, double vx, double vz, BlockState state, double strength, double size, int count) {
+        BlockPos at = BlockPos.containing(x, y, z);
+        if (level.getFluidState(at).isEmpty() && level.getFluidState(at.above()).isEmpty()) return;
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(level, null, x, y, z, 220, new com.leorivdia.hundimiento.net.SiltPayload(x, y, z, (float) vx, (float) Math.min(0.22, 0.03 + 0.022 * strength), (float) vz,
+                (float) (0.6 * size), (float) size, state.getMapColor(level, at).col, count));
     }
 }

@@ -91,7 +91,7 @@ public final class Backbone {
      * popa todavia fuera del agua. Un pecio que ya cae entero por debajo del agua, en cambio, se frena en el barro: se dobla y se agrieta, como la proa
      * del Titanic, pero llega entero.
      */
-    void strike(double[] slices, double speed, double depth, boolean pinned) {
+    void strike(double[] slices, double speed, double depth, double most, boolean pinned) {
         FloodSim sim = ship.sim();
         Girder girder = ship.girder();
         if (cut || slices == null || sim == null || girder == null || sim.stations == null || !Config.SE_PARTE.get() || slices.length != (sim.alongX ? sim.layout.nx : sim.layout.nz)) return;
@@ -101,7 +101,7 @@ public final class Backbone {
         double along = ship.upAlong(sim.alongX), mass = girder.mass(), moving = 2 * (mass + 0.95 * sim.totalWater());
         load.upright = Math.sqrt(Math.max(0, 1 - along * along));
         load.waves = 0;
-        double hit = girder.thrust(sim.alongX, slices, moving, speed, depth), rest = pinned ? unheld(mass) : 0;
+        double hit = Math.min(most, girder.thrust(sim.alongX, slices, moving, speed, depth)), rest = pinned ? unheld(mass) : 0;
         double[] up = new double[slices.length];
         for (int i = 0; i < up.length; i++) up[i] = slices[i] * (hit + rest);
         load.up = up;
@@ -294,7 +294,7 @@ public final class Backbone {
             }
             if (random.nextInt(6) == 0) {
                 Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5));
-                boolean metal = Toughness.isMetal(state);
+                boolean metal = Toughness.isPlating(state);
                 level.playSound(null, p.x, p.y, p.z, state.getSoundType().getBreakSound(), SoundSource.BLOCKS, 1.6f, 0.5f + random.nextFloat() * 0.15f);
                 if (metal && random.nextInt(3) == 0) level.playSound(null, p.x, p.y, p.z, SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.BLOCKS, 1.5f, 0.5f);
             }

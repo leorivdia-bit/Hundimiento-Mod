@@ -186,7 +186,7 @@ public final class Splitting {
             patience = 0;
             // La mitad nueva ya se ve: se borra la copia vieja, la nueva recibe su agua, sus danos y su hueco, y las dos se estudian.
             SECRET.remove(host.body.getPlot());
-            CompoundTag tag = host.halve(side, anchor, wounds);
+            CompoundTag tag = host.halve(side, anchor, wounds, felled != null);
             if (felled != null) {
                 tag.getCompound(Ship.TAG).putBoolean("torre", true);
                 tag.getCompound(Ship.TAG).putLongArray("roturas", new long[0]);

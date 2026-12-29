@@ -65,9 +65,24 @@ public final class ClientShips {
         ByteArrayOutputStream joined = new ByteArrayOutputStream();
         for (byte[] part : ship.parts) joined.writeBytes(part);
         ship.parts = null;
-        int version = p.version();
+        ship.waiting = joined.toByteArray();
+        ship.waitingVersion = p.version();
+        build(ship);
+    }
+
+    /**
+     * Prepara la ultima forma que ha llegado, de una en una. En un barco enorme que se hunde cambia varias veces por segundo: si cada una anulara a la
+     * anterior antes de estar lista no se veria nunca ninguna, y el agua se quedaria congelada con la forma vieja.
+     */
+    private static void build(ClientShip ship) {
+        if (ship.building || ship.waiting == null) return;
+        byte[] data = ship.waiting;
+        int version = ship.waitingVersion;
+        ship.waiting = null;
+        ship.building = true;
+        HullLayout before = ship.layout;
         CompletableFuture.supplyAsync(() -> {
-            HullLayout layout = HullLayout.decode(joined.toByteArray());
+            HullLayout layout = HullLayout.decode(data);
             LongOpenHashSet full = new LongOpenHashSet();
             int size = HullLayout.BRICK;
             for (int r = 1; r <= layout.roomCount; r++) {
@@ -80,13 +95,17 @@ public final class ClientShips {
             MaskMesh mask = MaskMesh.build(layout);
             RoomBoxes boxes = RoomBoxes.of(layout);
             Panel.Profile profile = layout.roomCount == 0 ? null : new Panel.Profile(layout);
+            com.leorivdia.hundimiento.core.FloodSim.Transfer carry = before == null ? null : new com.leorivdia.hundimiento.core.FloodSim.Transfer(before, layout);
             return (Runnable) () -> {
-                if (SHIPS.get(ship.id) == ship && ship.partVersion == version) ship.setLayout(version, layout, full, mask, boxes, profile);
+                if (SHIPS.get(ship.id) == ship && version > ship.version) ship.setLayout(version, layout, full, mask, boxes, profile, before == ship.layout ? carry : null);
+                else mask.close();
             };
-        }).whenComplete((task, error) -> {
+        }).whenComplete((task, error) -> Minecraft.getInstance().execute(() -> {
+            ship.building = false;
             if (error != null) Hundimiento.LOG.error("Forma de barco no valida", error);
-            else Minecraft.getInstance().execute(task);
-        });
+            else task.run();
+            build(ship);
+        }));
     }
 
     public static void receive(WaterPayload p) {
@@ -98,6 +117,11 @@ public final class ClientShips {
         ship.wounds = p.at();
         ship.woundLevels = p.how();
         ship.woundsFresh = true;
+    }
+
+    public static void receive(com.leorivdia.hundimiento.net.BendPayload p) {
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        Bends.receive(p);
     }
 
     public static void receive(StatePayload p) {
@@ -112,13 +136,21 @@ public final class ClientShips {
         Panel.receive(p);
     }
 
+    public static void receive(com.leorivdia.hundimiento.net.SiltPayload p) {
+        SiltCloud.receive(p);
+    }
+
     public static void receive(FlotsamPayload p) {
         Flotsam.receive(p);
     }
 
     public static void receive(SmokePayload p) {
         ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
-        if (p.thick().length == 0 || p.version() == ship.version || p.version() == ship.partVersion) ship.smoke = p.thick();
+        if (p.thick().length == 0 || p.version() == ship.version) ship.smoke = p.thick();
+        else if (p.version() > ship.version) {
+            ship.earlySmoke.put(p.version(), p.thick());
+            if (ship.earlySmoke.size() > 12) ship.earlySmoke.pollFirstEntry();
+        }
     }
 
     /** El barco cuya parcela contiene un bloque, si ya se conoce la forma de sus salas. */
@@ -149,6 +181,7 @@ public final class ClientShips {
         SHIPS.values().forEach(ClientShip::close);
         SHIPS.clear();
         Lights.clear();
+        Bends.clear();
         Panel.clear();
         SeaMask.disable();
     }

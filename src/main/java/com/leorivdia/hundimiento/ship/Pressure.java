@@ -44,7 +44,7 @@ final class Pressure {
     void tick(ServerLevel level, Ship ship) {
         FloodSim sim = ship.sim();
         HullLayout l = sim.layout;
-        if (!Config.IMPLOSIONES.get() || level.getGameTime() < quietUntil || l.roomCount == 0 || bursts > 4 + Math.max(l.nx, l.nz) / 25
+        if (!Config.IMPLOSIONES.get() || level.getGameTime() < quietUntil || l.roomCount == 0 || bursts > (ship.torn() == null ? 4 : 10) + Math.max(l.nx, l.nz) / (ship.torn() == null ? 25 : 8)
                 // Un barco a flote esta hecho para aguantar su propio calado, por hondo que sea.
                 || ship.exposed() > 0.03) return;
         RandomSource random = level.random;
@@ -111,7 +111,7 @@ final class Pressure {
         if (seams >= SEAMS || random.nextInt(3) != 0) return;
         seams++;
         ship.setWound(w.at, Math.max(0.35f, Math.min(0.8f, ship.woundAt(w.at) + 0.2f)));
-        boolean metal = Toughness.isMetal(w.state);
+        boolean metal = Toughness.isPlating(w.state);
         level.playSound(null, w.x, w.y, w.z, metal ? SoundEvents.IRON_DOOR_CLOSE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.2f, 0.5f);
         level.playSound(null, w.x, w.y, w.z, w.state.getSoundType().getHitSound(), SoundSource.BLOCKS, 0.9f, 0.5f);
     }
@@ -176,11 +176,21 @@ final class Pressure {
 
     private void boom(ServerLevel level, Ship ship, Wall w, float size) {
         bursts++;
-        quietUntil = level.getGameTime() + 50 + level.random.nextInt(60);
+        // Una sala que revienta sacude a las de al lado, que tampoco aguantan: en medio barco con aire dentro van cayendo en cadena.
+        if (ship.body.isRemoved()) return;
+        boolean chain = ship.torn() != null && ship.trapped() > 0.015;
+        quietUntil = level.getGameTime() + (chain ? 4 + level.random.nextInt(14) : 50 + level.random.nextInt(60));
+        // Con la sala se van las planchas del costado que la cerraban.
+        for (int k = chain ? 1 + level.random.nextInt(3) : level.random.nextInt(2); k > 0; k--) {
+            BlockPos p = w.at.offset(level.random.nextInt(7) - 3, level.random.nextInt(5) - 2, level.random.nextInt(7) - 3);
+            if (!ship.isWall(p)) continue;
+            Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(w.out.getStepX(), w.out.getStepY(), w.out.getStepZ()));
+            ship.ruin().rip(p, w.out.getAxis(), 3 + level.random.nextInt(4), 2 + level.random.nextInt(3), out.mul(3 + 2 * level.random.nextDouble()).add(0, 1.5, 0));
+        }
         ship.hurt();
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, w.x, w.y, w.z, (int) (50 * size), 0.6 * size, 0.6 * size, 0.6 * size, 0.12);
         level.playSound(null, w.x, w.y, w.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2 + size, 0.5f);
-        level.playSound(null, w.x, w.y, w.z, Toughness.isMetal(w.state) ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.6f, 0.5f);
+        level.playSound(null, w.x, w.y, w.z, Toughness.isPlating(w.state) ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.6f, 0.5f);
         ship.gush(w.x, w.y, w.z, size);
     }
 }
