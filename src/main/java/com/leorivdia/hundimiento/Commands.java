@@ -3,16 +3,12 @@ package com.leorivdia.hundimiento;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.Forecast;
 import com.leorivdia.hundimiento.net.PanelPayload;
-import com.leorivdia.hundimiento.ship.Damage;
 import com.leorivdia.hundimiento.ship.Power;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -22,40 +18,29 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3d;
-import org.joml.Vector3f;
 
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
-/** /hundimiento: estado del barco mas cercano, cuadro de averias, achicar, reparar y provocar danos para probarlo. */
+/** /hundimiento: estado del barco mas cercano, cuadro de averias, pronostico, salas y partirlo en dos. */
 final class Commands {
     private static final String KEY = "hundimiento.orden.";
-    private static final String[] ALL = {"panel", "pronostico", "salas", "huecos", "averia", "partir", "reparar", "achicar", "reflotar", "velocidad"};
+    private static final String[] ALL = {"panel", "pronostico", "salas", "partir"};
 
     private Commands() {
     }
 
     static void register(RegisterCommandsEvent event) {
-        LiteralArgumentBuilder<CommandSourceStack> root = literal("hundimiento").executes(Commands::status), damage = literal("averia").requires(s -> s.hasPermission(2));
-        root.then(literal("ayuda").executes(Commands::help));
-        root.then(literal("salas").executes(Commands::rooms));
-        root.then(literal("huecos").executes(Commands::holes));
-        root.then(literal("panel").executes(Commands::panel));
-        root.then(literal("pronostico").executes(Commands::forecast));
-        for (Damage.Kind kind : Damage.Kind.values()) damage.then(literal(kind.name().toLowerCase(Locale.ROOT)).executes(c -> damage(c, kind)));
-        root.then(damage);
-        root.then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split));
-        root.then(literal("reparar").requires(s -> s.hasPermission(2)).executes(Commands::repair));
-        root.then(literal("achicar").requires(s -> s.hasPermission(2)).executes(Commands::drain));
-        root.then(literal("reflotar").requires(s -> s.hasPermission(2)).executes(Commands::raise));
-        root.then(literal("velocidad").requires(s -> s.hasPermission(2))
-                .then(argument("veces", DoubleArgumentType.doubleArg(0, 100)).executes(Commands::speed)));
-        event.getDispatcher().register(root);
+        event.getDispatcher().register(literal("hundimiento").executes(Commands::status)
+                .then(literal("ayuda").executes(Commands::help))
+                .then(literal("panel").executes(Commands::panel))
+                .then(literal("pronostico").executes(Commands::forecast))
+                .then(literal("salas").executes(Commands::rooms))
+                .then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split)));
     }
 
     private static Ship nearest(CommandContext<CommandSourceStack> c) {
@@ -145,30 +130,6 @@ final class Commands {
         return shown;
     }
 
-    /** Ensena por donde puede entrar el mar: util cuando un barco hace agua y no se ve por que. */
-    private static int holes(CommandContext<CommandSourceStack> c) {
-        Ship ship = nearest(c);
-        if (ship == null) return 0;
-        FloodSim sim = ship.sim();
-        var l = sim.layout;
-        int total = 0;
-        title(c, "huecos");
-        for (int pass = 0; pass < 2; pass++) for (int o = 0; o < l.openingCount && l.oa[o] == 0; o++) {
-            Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]));
-            boolean under = p.y < sim.openingSea[o];
-            // Primero los peligrosos.
-            if (under != (pass == 0)) continue;
-            if (total++ < 12) say(c, text(under ? "hueco.abajo" : "hueco.arriba", num("%.0f %.0f %.0f", p.x, p.y, p.z), num(l.crack[o] ? "%.2f" : "%.0f", l.area[o])).withStyle(under ? ChatFormatting.RED : ChatFormatting.YELLOW));
-            if (c.getSource().getPlayer() != null) {
-                DustParticleOptions dust = new DustParticleOptions(under ? new Vector3f(1, 0.1f, 0.1f) : new Vector3f(1, 0.9f, 0.2f), 2.5f);
-                c.getSource().getLevel().sendParticles(c.getSource().getPlayer(), dust, true, p.x, p.y, p.z, 40, 0.3, 0.3, 0.3, 0);
-            }
-        }
-        if (total == 0) say(c, text("huecos.ninguno").withStyle(ChatFormatting.GREEN));
-        else if (total > 12) say(c, text("huecos.mas", value(total - 12)).withStyle(ChatFormatting.GRAY));
-        return total;
-    }
-
     // ---------------------------------------------------------------- cuadro de averias
 
     private static final Set<UUID> PANEL = new HashSet<>();
@@ -200,13 +161,13 @@ final class Commands {
             }
         }
         int flags = (ship.isBurning() ? PanelPayload.FIRE : 0) | (ship.powerState() != Power.LIT ? PanelPayload.NO_POWER : 0) | (ship.isLocked() ? PanelPayload.LOCKED : 0) | (ship.isHinged() || ship.backbone().breaking() ? PanelPayload.BENDING : 0)
-                | (ship.falling() > 0.3 || ship.sunk() ? PanelPayload.SUNK : 0) | (ship.isRaised() ? PanelPayload.RAISED : 0);
+                | (ship.falling() > 0.3 || ship.sunk() ? PanelPayload.SUNK : 0);
         // Mientras cuelga de lo ultimo que aguanta, el casco esta al limite aunque la viga ya no se calcule.
         double strain = (flags & PanelPayload.BENDING) != 0 ? Math.max(1, ship.backbone().ratio()) : ship.backbone().ratio();
         PacketDistributor.sendToPlayer(player, new PanelPayload(ship.body.getUniqueId(), (float) in, (float) strain, outcome, (float) seconds, (float) ship.speed(), (float) ship.falling(), (byte) flags));
     }
 
-    // ---------------------------------------------------------------- pronostico y danos
+    // ---------------------------------------------------------------- pronostico y rotura
 
     /** Como el ingeniero del Titanic: cuanto le queda a flote. */
     private static int forecast(CommandContext<CommandSourceStack> c) {
@@ -237,22 +198,6 @@ final class Commands {
         return s < 60 ? s + " s" : s < 3600 ? s / 60 + " min " + s % 60 + " s" : s / 3600 + " h " + s % 3600 / 60 + " min";
     }
 
-    private static int damage(CommandContext<CommandSourceStack> c, Damage.Kind kind) {
-        Ship ship = nearest(c);
-        if (ship == null) return 0;
-        String name = kind.name().toLowerCase(Locale.ROOT);
-        if (ship.isLocked()) {
-            c.getSource().sendFailure(text("bloqueado"));
-            return 0;
-        }
-        if (!Damage.strike(ship, kind, c.getSource().getPosition())) {
-            c.getSource().sendFailure(text("averia.no"));
-            return 0;
-        }
-        say(c, text("averia." + name).withStyle(ChatFormatting.RED));
-        return 1;
-    }
-
     private static int split(CommandContext<CommandSourceStack> c) {
         Ship ship = nearest(c);
         if (ship == null) return 0;
@@ -262,45 +207,6 @@ final class Commands {
         }
         ship.backbone().force();
         say(c, text("partir.hecho").withStyle(ChatFormatting.RED));
-        return 1;
-    }
-
-    private static int repair(CommandContext<CommandSourceStack> c) {
-        Ship ship = nearest(c);
-        if (ship == null) return 0;
-        int healed = ship.healAll();
-        say(c, text("reparar.hecho", value(healed)));
-        return healed;
-    }
-
-    private static int drain(CommandContext<CommandSourceStack> c) {
-        Ship ship = nearest(c);
-        if (ship == null) return 0;
-        ship.drain();
-        say(c, text("achicar.hecho"));
-        return 1;
-    }
-
-    private static int raise(CommandContext<CommandSourceStack> c) {
-        Ship ship = nearest(c);
-        if (ship == null) return 0;
-        if (ship.isLocked()) {
-            c.getSource().sendFailure(text("bloqueado"));
-            return 0;
-        }
-        if (!ship.isRaised() && ship.exposed() > 0.5 && ship.sim().totalWater() < 0.1 * ship.sim().layout.totalRoomCells()) {
-            c.getSource().sendFailure(text("reflotar.nada"));
-            return 0;
-        }
-        say(c, text(ship.raise() ? "reflotar.si" : "reflotar.no"));
-        return 1;
-    }
-
-    private static int speed(CommandContext<CommandSourceStack> c) {
-        double value = DoubleArgumentType.getDouble(c, "veces");
-        Config.VELOCIDAD.set(value);
-        Config.SERVER.save();
-        say(c, text("velocidad.hecho", num("%.1f", value)));
         return 1;
     }
 }

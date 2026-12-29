@@ -154,7 +154,6 @@ public final class Ship {
         landings = data.getInt("posado");
         grown = data.getInt("algas");
         mourned = data.getBoolean("llorado") || data.getBoolean("trozo");
-        if (data.getBoolean("reflotado")) raised = new Salvage();
         if (data.contains("lastre")) {
             ListTag list = data.getList("lastre", Tag.TAG_DOUBLE);
             wanted = new double[]{list.getDouble(0), list.getDouble(1), list.getDouble(2)};
@@ -330,7 +329,7 @@ public final class Ship {
     /** El casco toca fondo. Devuelve true si el golpe queda atendido y no hay que romper nada mas. */
     boolean touchdown(Vector3dc point, double energy) {
         long now = level.getGameTime();
-        if (raised != null || landing != null || now < nextLanding || grid == null || scan != null || splitting != null || Config.DEFORMACION.get() <= 0) return true;
+        if (landing != null || now < nextLanding || grid == null || scan != null || splitting != null || Config.DEFORMACION.get() <= 0) return true;
         Vector3d v = speedBefore(point, new Vector3d());
         double speed = Math.max(-v.y, 0.4 * v.length());
         nextLanding = now + 5;
@@ -394,7 +393,7 @@ public final class Ship {
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_COLUMN_UP, p.x, p.y, p.z, 4, 1.2, 0.6, 1.2, 0.05);
         }
         // Un trozo pequeno ya parado pasa a ser parte del fondo.
-        if (raised == null && scrap() && landing == null && still > 50 && (sunk || !anySea)) {
+        if (scrap() && landing == null && still > 50 && (sunk || !anySea)) {
             Rubble.bake(level, body);
             return true;
         }
@@ -867,7 +866,6 @@ public final class Ship {
         if (!gushes.isEmpty()) tickGushes(now);
         if (now % 20 == 13) magazine.tick(level, this, smoke);
         if (magazine.lit()) magazine.follow(level, this);
-        if (raised != null && raised.tick(level, this, now)) raised = null;
         if (sunk && !mourned) mourn();
         int pause = isResting() && sunk ? Overgrowth.pause() : 0;
         if (pause > 0 && Math.floorMod(now + body.getUniqueId().hashCode(), pause) == 0) grown += Overgrowth.grow(level, this, grown);
@@ -896,7 +894,7 @@ public final class Ship {
             sim.dischargeCoefficient = Config.CAUDAL.get();
             // Un casco partido tiene las costuras abiertas por todas partes: el aire atrapado se le escapa mucho antes.
             sim.airLeakTime = Config.FUGA_DE_AIRE.get() * (piece ? 0.2 : 1);
-            sim.seepTime = broken && !sunk && raised == null ? SEEP : 0;
+            sim.seepTime = broken && !sunk ? SEEP : 0;
             sim.step(Config.VELOCIDAD.get() / 20);
             if (splitting == null) updateFloodWeight();
         } else {
@@ -1069,7 +1067,7 @@ public final class Ship {
         if (!push(mass.getMass(), mass.getInertiaTensor(), mass.getCenterOfMass(), work, work2, dt)) return;
         if (!partings.isEmpty()) partings.removeIf(p -> p.push(this, mass.getMass(), dt, impulse));
         // Despierta el cuerpo solo si el empuje ha cambiado; un barco en calma puede dormirse.
-        boolean wake = raised != null || sunk && still < 150 || Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
+        boolean wake = sunk && still < 150 || Math.abs(sim.lift - lastLift) > 1e-3 * (Math.abs(lastLift) + 1);
         if (wake) lastLift = sim.lift;
         handle.applyLinearAndAngularImpulse(impulse, torque, wake);
     }
@@ -1108,12 +1106,10 @@ public final class Ship {
         // Un trozo suelto de madera se va empapando y acaba en el fondo, y medio barco tambien: ninguno se queda flotando para siempre.
         double lift = sim.lift;
         boolean scrap = scrap();
-        if (raised == null && (scrap || broken) && anySea) {
+        if ((scrap || broken) && anySea) {
             soaked = Math.min(1, soaked + dt / (scrap ? 40 : 150));
             lift = Math.min(lift, weight * (1.3 - 0.45 * soaked));
         }
-        double pull = raised == null || !solids ? 0 : raised.pull(weight, lift, exposed(), linear.dot(up), dt);
-        lift += pull;
         // Medio barco, con la rotura abierta de par en par, no se queda asomando la punta: se lanza al fondo un poco antes.
         boolean falling = solids && sim.wetSolids > (broken ? 0.88 : 0.97) * simVolume && lift < weight;
         fall = Math.max(0, Math.min(0.97, fall + (falling ? dt / 2 : -dt)));
@@ -1125,8 +1121,6 @@ public final class Ship {
         // La madera casi flota y mantendria el pecio de pie sobre su extremo mas pesado; a un casco inundado de verdad apenas le pasa.
         double hold = solids ? 1 - 0.85 * fall : 1;
         torque.set((sim.momentX - sim.lift * cx) * hold - keel * ballast[0], (sim.momentY - sim.lift * cy) * hold - keel * ballast[1] + low, (sim.momentZ - sim.lift * cz) * hold - keel * ballast[2]);
-        // Los globos van atados a la cubierta: tirando desde arriba lo enderezan.
-        if (pull > 0) torque.add(pull * ((l.solids.minX + l.solids.maxX + 1) / 2.0 - cx), pull * (l.solids.maxY + 1 - cy), pull * ((l.solids.minZ + l.solids.maxZ + 1) / 2.0 - cz));
         torque.cross(up).mul(dt);
         if (solids && fall > 0.05) planing(dt);
         if (solids) sail(mass, weight, cx, cy, cz, dt);
@@ -1165,24 +1159,6 @@ public final class Ship {
             torque.fma(-kr, tmp);
         }
         return impulse.isFinite() && torque.isFinite();
-    }
-
-    // ---------------------------------------------------------------- reflotar
-
-    /** Globos de aire que tiran del barco hacia arriba, o null. */
-    private Salvage raised;
-
-    /** Ata los globos, o los suelta si ya los tenia. Devuelve si quedan puestos. */
-    public boolean raise() {
-        raised = raised == null ? new Salvage() : null;
-        asleep = false;
-        still = 0;
-        save();
-        return raised != null;
-    }
-
-    public boolean isRaised() {
-        return raised != null;
     }
 
     // ---------------------------------------------------------------- navegar
@@ -1436,14 +1412,6 @@ public final class Ship {
         woundsChanged = true;
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i >= 0 && grid.cracks.remove(i) != null) dirty = true;
-    }
-
-    public int healAll() {
-        long[] all = wounds.keySet().toLongArray();
-        for (long key : all) heal(BlockPos.of(key));
-        broken = false;
-        soaked = 0;
-        return all.length;
     }
 
     private void syncWounds() {
@@ -2089,7 +2057,6 @@ public final class Ship {
         if (landings > 0) data.putInt("posado", landings);
         if (grown > 0) data.putInt("algas", grown);
         if (mourned) data.putBoolean("llorado", true);
-        if (raised != null) data.putBoolean("reflotado", true);
         putWounds(data, center, null);
         data.putUUID("familia", family);
         data.putBoolean("trozo", piece);

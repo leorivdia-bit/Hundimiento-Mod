@@ -36,7 +36,7 @@ final class PruebaNovedades {
     private static final int TOP = 40;
     private static int tick;
     private static Hull runner, lab, wreck, bell;
-    private static double before, heel, drop, bottom;
+    private static double before, heel, drop;
     private static int dark, wounds;
     private static Vector3d bow;
     private static boolean counted, pocketed;
@@ -173,16 +173,9 @@ final class PruebaNovedades {
             check(b.bursts() > 0, "una bodega de madera seca revienta por la presion a " + num(before) + " m de profundidad");
             log("pecio a " + num(TOP - wreck.body().logicalPose().position().y()) + " m, reventadas " + w.bursts());
             check(pocketed, "en algunos camarotes queda aire atrapado");
-            bottom = wreck.body().logicalPose().position().y();
+            double bottom = wreck.body().logicalPose().position().y();
             check(bottom < FLOOR + 14, "y el pecio llega al fondo");
             bell.body().markRemoved();
-            check(w.raise(), "se le atan los globos para reflotarlo");
-            server.tickRateManager().requestGameToSprint(2000);
-        }
-        if (tick > 1500 && tick % 200 == 0) log("reflotando, " + (tick - 1500) / 20 + " s: " + w.wreckState());
-        if (tick == 3300) {
-            double high = wreck.body().logicalPose().position().y();
-            check(high > bottom + 60 && w.exposed() > 0.3, "el pecio sube " + num(high - bottom) + " m y asoma: " + Math.round(100 * w.exposed()) + "% fuera del agua");
             wreck.body().markRemoved();
             // La piscina de las pruebas siguientes es menos honda.
             BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();

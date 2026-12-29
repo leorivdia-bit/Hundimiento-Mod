@@ -260,6 +260,11 @@ public final class Prueba {
                 level.addFreshEntity(pig);
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento");
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento salas");
+                var orders = server.getCommands().getDispatcher().getRoot().getChild("hundimiento");
+                List<String> names = orders.getChildren().stream().map(n -> n.getName() + (n.getChildren().isEmpty() ? "" : " ...")).sorted().toList();
+                check(orders.getCommand() != null && names.equals(List.of("ayuda", "panel", "partir", "pronostico", "salas")), "estan solo las ordenes acordadas: " + names);
+                for (String order : List.of("ayuda", "pronostico"))
+                    server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento " + order);
                 // Vuelve a flote si se empuja; despues, hueco bajo el agua en la proa.
                 level.setBlock(a.inPlot(4, 1, 16), Blocks.AIR.defaultBlockState(), 3);
                 level.setBlock(b.inPlot(4, 1, 30), Blocks.AIR.defaultBlockState(), 3);
