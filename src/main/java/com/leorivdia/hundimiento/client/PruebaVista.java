@@ -30,7 +30,7 @@ final class PruebaVista {
     private static volatile boolean pushing;
     private static volatile int broke, stage;
     private static int since, mark, held;
-    private static volatile boolean blown, ready;
+    private static volatile boolean blown, ready, smoky;
 
     private PruebaVista() {
     }
@@ -44,8 +44,18 @@ final class PruebaVista {
             });
             return false;
         }
+        // Y a que la bodega tenga bastante humo.
+        if (clock - held == 372 && !smoky && held < 2600) {
+            if (held++ % 5 == 0) server(level -> {
+                Ship s = ShipManager.get(level, torch.body());
+                double most = 0;
+                if (s != null && s.sim() != null) for (int r = 1; r <= s.sim().layout.roomCount; r++) most = Math.max(most, s.smokeIn(r));
+                smoky = s == null || most > 0.4;
+            });
+            return false;
+        }
         // Se espera a que el fuego llegue a la polvora.
-        if (clock - held == 407 && !blown && held < 700) {
+        if (clock - held == 407 && !blown && held < 3400) {
             if (held++ % 5 == 0) server(level -> {
                 Ship s = ShipManager.get(level, torch.body());
                 blown = s == null || s.blown() > 0;

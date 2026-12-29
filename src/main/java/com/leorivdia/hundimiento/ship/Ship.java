@@ -269,7 +269,9 @@ public final class Ship {
         // Lo que se habia calculado para el barco entero ya no vale.
         lastForecast = null;
         breaks.add(new int[]{alongX ? 1 : 0, slice});
-        wanted = new double[3];
+        // Lo que pesa en la quilla y lo que compensa un costado sigue en su sitio en cada mitad; lo repartido a lo largo ya no vale.
+        wanted = wanted == null ? new double[3] : wanted.clone();
+        wanted[alongX ? 0 : 2] = 0;
     }
 
     /**
@@ -625,6 +627,7 @@ public final class Ship {
             breaks.add(new int[]{alongX ? 1 : 0, (int) b + (alongX ? center.getX() : center.getZ())});
         }
         if (sim == null && !piece && saved().isEmpty()) born = level.getGameTime();
+        boolean first = sim == null;
         sim = next;
         packed = done.packed;
         lastAnalysisMillis = done.millis;
@@ -647,6 +650,19 @@ public final class Ship {
         updatePose(body.logicalPose());
         updateSea(level.getGameTime(), true);
         sim.solveLevels();
+        if (first && broken && landings == 0) reunite();
+    }
+
+    /** Si se salio del mundo justo mientras el barco se partia, al volver sus dos mitades siguen encajadas: que terminen de soltarse. */
+    private void reunite() {
+        if (Splitting.involves(body)) return;
+        BoundingBox3dc box = body.boundingBox();
+        for (Ship other : List.copyOf(ShipManager.ships(level))) {
+            if (other == this || other.sim == null || !other.broken || other.landings > 0 || !other.family.equals(family) || Splitting.involves(other.body)) continue;
+            BoundingBox3dc b = other.body.boundingBox();
+            if (b.minX() > box.maxX() || b.maxX() < box.minX() || b.minY() > box.maxY() || b.maxY() < box.minY() || b.minZ() > box.maxZ() || b.maxZ() < box.minZ()) continue;
+            Parting.begin(this, other);
+        }
     }
 
     // ---------------------------------------------------------------- aire atrapado
@@ -1699,6 +1715,7 @@ public final class Ship {
         data.putLongArray("roturas", packBreaks(anchor));
         data.putLongArray("huecos", holes.toLongArray());
         data.put("salas", rooms);
+        if (splitting != null && wanted != null) data.put("lastre", pack(wanted));
         dirty = true;
         CompoundTag user = new CompoundTag();
         user.put(TAG, data);
@@ -2073,11 +2090,7 @@ public final class Ship {
         data.putBoolean("trozo", piece);
         data.putBoolean("roto", broken);
         data.putLongArray("roturas", packBreaks(center));
-        if (wanted != null) {
-            ListTag list = new ListTag();
-            for (double d : wanted) list.add(net.minecraft.nbt.DoubleTag.valueOf(d));
-            data.put("lastre", list);
-        }
+        if (wanted != null) data.put("lastre", pack(wanted));
         CompoundTag user = body.getUserDataTag();
         if (user == null) {
             if (breaches.length == 0 && rooms.isEmpty() && wounds.isEmpty() && !piece) return;
@@ -2085,6 +2098,12 @@ public final class Ship {
         }
         user.put(TAG, data);
         body.setUserDataTag(user);
+    }
+
+    private static ListTag pack(double[] values) {
+        ListTag list = new ListTag();
+        for (double d : values) list.add(net.minecraft.nbt.DoubleTag.valueOf(d));
+        return list;
     }
 
     private CompoundTag saved() {

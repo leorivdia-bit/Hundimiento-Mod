@@ -145,7 +145,9 @@ public final class Panel {
             // Con poco tiempo por delante, parpadea.
             color = last.seconds() < 60 && System.currentTimeMillis() / 400 % 2 == 0 ? 0xFFFFD0C8 : 0xFFE8604F;
         } else if ((last.flags() & PanelPayload.BENDING) == 0 && (last.outcome() == 1 || fill < 0.002)) {
-            text = Component.translatable(fill < 0.002 ? "hundimiento.panel.bien" : "hundimiento.panel.aguanta");
+            boolean fire = (last.flags() & PanelPayload.FIRE) != 0;
+            text = Component.translatable(fire ? "hundimiento.orden.estado.fuego" : fill < 0.002 ? "hundimiento.panel.bien" : "hundimiento.panel.aguanta");
+            if (fire) color = 0xFFFFB35C;
         } else {
             text = Component.translatable("hundimiento.panel.calculando");
             color = 0xFFB9CBD8;
