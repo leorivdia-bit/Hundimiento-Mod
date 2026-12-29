@@ -6,6 +6,8 @@ uniform sampler2D Sampler0;
 uniform vec4 SpriteRect;
 uniform vec3 WaterTint;
 uniform float Seconds;
+/** Altura del mar respecto a la camara, y que parte se dibuja: -1 lo de debajo, 1 lo de encima, 0 todo y 2 nada. */
+uniform vec2 SeaSplit;
 uniform float FogStart;
 uniform float FogEnd;
 uniform vec4 FogColor;
@@ -44,13 +46,28 @@ vec4 splash(float radius, float strength) {
     return vec4(max(light, vec3(0.10)) * vec3(0.88, 0.94, 1.0), amount > 0.52 ? 0.92 : 0.5);
 }
 
+/** Lo mismo a lo largo de una cortina: la espuma sale de la linea de caida hacia los dos lados y se va rompiendo. */
+vec4 strip(float reach, float strength) {
+    vec2 cell = floor(uv * 16.0) / 16.0 + 0.03125;
+    float d = abs(cell.y) / reach;
+    if (d > 1.0) discard;
+    float roll = noise(vec2(cell.x * 1.3, abs(cell.y) * 2.4 - Seconds * 1.9));
+    float fine = noise(vec2(cell.x * 5.0 + 3.0, cell.y * 5.0 - Seconds * 0.8 * sign(cell.y)));
+    float amount = roll * 0.55 + fine * 0.45 + 0.35 * strength - d * 0.75;
+    if (amount < 0.30) discard;
+    return vec4(max(light, vec3(0.10)) * vec3(0.88, 0.94, 1.0), amount > 0.50 ? 0.85 : 0.42);
+}
+
 void main() {
+    if (SeaSplit.y > 1.5 || SeaSplit.y * (fromCamera.y - SeaSplit.x) < 0.0) discard;
     if (tint.a > 0.99) {
-        fragColor = linear_fog(splash(tint.g * 10.0, tint.r), fogDistance, FogStart, FogEnd, FogColor);
+        fragColor = linear_fog(tint.b > 0.5 ? strip(tint.g * 10.0, tint.r) : splash(tint.g * 10.0, tint.r), fogDistance, FogStart, FogEnd, FogColor);
         return;
     }
     // uv.x va a lo ancho y uv.y a lo largo, en metros. tint.r es la velocidad, tint.g el ancho y tint.b el tiempo de caida.
-    float speed = max(tint.r * 25.0, 0.3), size = max(tint.g * 10.0, 0.05), fallen = tint.b * 5.0;
+    float speed = max(tint.r * 25.0, 0.3), size = max(tint.g * tint.g * 32.0, 0.05), fallen = tint.b * 5.0;
+    // Al aparecer y al apagarse no se transparenta entera: se va deshaciendo en hebras.
+    float thin = 1.0 - clamp(tint.a * 1.75, 0.0, 1.0);
     float cx = floor(uv.x * 16.0) / 16.0, cy = floor(uv.y * 16.0) / 16.0;
     // El dibujo viaja con el agua: donde cae mas deprisa se estira, sin que los pixeles cambien de tamano.
     float time = max(0.0, fallen + (cy - uv.y) / speed);
@@ -63,7 +80,7 @@ void main() {
     float side = min(cx, size - cx - 0.0625);
     float wobble = (noise(vec2(cx > size * 0.5 ? 14.0 : -4.0, phase * 1.1)) - 0.5) * min(0.35, size * 0.4) * (0.4 + broken);
     float edge = smoothstep(0.0, min(0.30, size * 0.45) * (0.35 + broken), side + wobble);
-    float dense = strand * 0.70 + drops * (0.25 + 0.35 * broken) + edge * 0.50 - 0.36 - broken * 0.52;
+    float dense = strand * 0.70 + drops * (0.25 + 0.35 * broken) + edge * 0.50 - 0.36 - broken * 0.52 - thin * 0.85;
     if (dense < 0.02) discard;
 
     float foam = step(0.70 - broken * 0.20, strand) * 0.55 + step(0.84 - broken * 0.22, noise(vec2(cx * 13.0 + 4.0, phase * 2.6))) * 0.35;

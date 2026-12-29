@@ -133,7 +133,16 @@ final class Landing {
             share[k] = (float) (soft ? Math.max(0.35, Math.min(0.6, part)) : Math.max(0.7, Math.min(1, part)));
             force[k] = (float) Math.min(fh, fs);
         }
-        double most = Math.min(0.45 * c.height, (1 + 1.3 * speed) * Math.max(0.3, Math.min(2.5, strength)));
+        // Cuando todo el barco descansa en la punta de la proa, la chapa cede mucho mas que si apoya a lo largo de la quilla.
+        int touching = 0, sole = 0;
+        for (int k = 0; k < n; k++) {
+            if (c.first[k] < 0) continue;
+            sole++;
+            if (gap[k] < 1.5 + 0.7 * speed) touching++;
+        }
+        double focus = 1 - Math.min(1, touching / (0.25 * Math.max(1, sole)));
+        for (int k = 0; k < n; k++) if (share[k] > 0) share[k] = (float) Math.min(1, share[k] + 0.3 * focus);
+        double most = Math.min(0.45 * c.height, (1 + 1.3 * speed) * (1 + 0.5 * focus) * Math.max(0.3, Math.min(2.5, strength)));
         // El agua que arrastra el casco empuja casi tanto como el propio barco.
         double depth = c.penetration(gap, force, 2 * energy * strength, most);
         depth = Math.max(depth, Math.min(most, 0.7 * speed * strength));
@@ -173,8 +182,7 @@ final class Landing {
             }
             if (total <= 0) l.slices = null;
             else for (int i = 0; i < l.slices.length; i++) l.slices[i] /= total;
-            // La energia se gasta en lo que se clava, contando el agua que arrastra, y el empujon mas fuerte llega al final.
-            l.blow = 3 * energy / Math.max(0.6, depth);
+            l.pressed = depth;
         }
         Map<Long, Integer> where = new HashMap<>();
         double sx = Furrow.x(column[start]), sz = Furrow.z(column[start]);
@@ -271,14 +279,15 @@ final class Landing {
     }
 
     private double @Nullable [] slices;
-    private double blow;
+    private double pressed;
 
     double @Nullable [] slices() {
         return slices;
     }
 
-    double blow() {
-        return blow;
+    /** Lo que se ha clavado, en bloques. */
+    double pressed() {
+        return pressed;
     }
 
     double height() {

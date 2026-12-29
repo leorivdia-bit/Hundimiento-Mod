@@ -34,6 +34,9 @@ final class Hinge {
     private final Ship one, two;
     private final Plan plan;
     private final double life, moment, strength;
+    /** Si se ha roto contra el fondo: los trozos quedan unidos por la cubierta hasta que descansan los dos. */
+    private final boolean lasting;
+    private int since;
     private Vector3d at;
     private GenericConstraintHandle joint;
     /** Si lo que aguanta es la cubierta y no el fondo. */
@@ -55,6 +58,8 @@ final class Hinge {
         // Lo que aguanta doblada la chapa que queda: el doble fondo solo resiste una parte minima de lo que resiste el casco entero.
         moment = 0.0022 * (a + b) * plan.length;
         strength = Math.min(a, b);
+        lasting = one.landings() + two.landings() > 0;
+        if (lasting) torn = 0.7;
     }
 
     /** Une las dos mitades recien separadas. Devuelve null si no se puede y hay que soltarlas del todo. */
@@ -145,6 +150,19 @@ final class Hinge {
             return;
         }
         double bend = bend(), angle = Math.abs(bend), gravity = DimensionPhysicsData.getGravity(one.level()).length();
+        if (lasting) {
+            if (--nextGroan <= 0) {
+                nextGroan = 14 + one.level().random.nextInt(20);
+                if (one.stillFor() < 20 || two.stillFor() < 20) rip(1.2f);
+            }
+            if (++since > 60 && one.stillFor() >= 40 && two.stillFor() >= 40 || since > 3000) {
+                Hundimiento.LOG.info("El casco {} queda rajado y doblado {} grados, con el trozo todavia colgando", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)));
+                release();
+                one.unhinge(two, this);
+                Parting.keep(one, two);
+            }
+            return;
+        }
         turnOver(bend);
         // La mitad que se hunde cuelga de la que flota.
         double pull = 0.5 * Math.abs(hanging(one, gravity) - hanging(two, gravity)) / strength;

@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.block.Rotation;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3d;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -128,11 +129,14 @@ public final class Splitting {
     private boolean set;
     private final Vector3d a = new Vector3d(), b = new Vector3d(), c = new Vector3d(), origin = new Vector3d();
 
-    private final Hinge.Plan hinge;
+    private final Hinge.@Nullable Plan hinge;
+    /** Si lo que se separa es una chimenea o un mastil, como cae. */
+    private final Masts.@Nullable Fall felled;
 
-    Splitting(Ship host, List<BlockPos> moved, Ship.Side side, Hinge.Plan hinge) {
+    Splitting(Ship host, List<BlockPos> moved, Ship.Side side, Hinge.@Nullable Plan hinge, Masts.@Nullable Fall fall) {
         this.host = host;
         this.hinge = hinge;
+        felled = fall;
         this.level = host.level();
         this.moved = moved;
         this.side = side;
@@ -182,7 +186,12 @@ public final class Splitting {
             patience = 0;
             // La mitad nueva ya se ve: se borra la copia vieja, la nueva recibe su agua, sus danos y su hueco, y las dos se estudian.
             SECRET.remove(host.body.getPlot());
-            guest.setUserDataTag(host.halve(side, anchor, wounds));
+            CompoundTag tag = host.halve(side, anchor, wounds);
+            if (felled != null) {
+                tag.getCompound(Ship.TAG).putBoolean("torre", true);
+                tag.getCompound(Ship.TAG).putLongArray("roturas", new long[0]);
+            }
+            guest.setUserDataTag(tag);
             GUESTS.remove(guest);
             host.study();
             return false;
@@ -194,6 +203,11 @@ public final class Splitting {
         finish();
         host.hurt();
         if (other != null) other.hurt();
+        if (felled != null) {
+            ShipManager.noteSplit(host.body, guest);
+            if (other != null && !host.body.isRemoved()) felled.release(host, other);
+            return true;
+        }
         Hundimiento.LOG.info("Barco partido en dos: {} bloques trasladados en {} ms de trabajo, {} s en total", moved.size(), spent / 1_000_000,
                 (System.nanoTime() - begin) / 1_000_000_000);
         ShipManager.noteSplit(host.body, guest);
@@ -204,7 +218,7 @@ public final class Splitting {
             host.rend();
             other.rend();
             // Lo que se desprende de una mitad ya no suelta nada mas.
-            if (hinge.length() > 0) {
+            if (hinge.length() > 0 && host.landings() == 0) {
                 host.shedLater();
                 other.shedLater();
             }

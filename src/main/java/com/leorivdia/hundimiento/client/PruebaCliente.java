@@ -93,6 +93,14 @@ final class PruebaCliente {
             if (PruebaCasco.tick(mc, tick)) mc.stop();
             return;
         }
+        if (System.getProperty("hundimiento.guion", "todo").equals("britanico")) {
+            if (PruebaBritanico.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("cascadas")) {
+            if (PruebaCascadas.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (System.getProperty("hundimiento.guion", "todo").equals("helice")) {
             if (PruebaHelice.tick(mc, tick)) mc.stop();
             return;

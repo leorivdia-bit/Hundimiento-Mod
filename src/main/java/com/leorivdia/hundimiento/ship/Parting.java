@@ -21,7 +21,7 @@ final class Parting {
     private final long since;
     private final double joined;
     private @Nullable PhysicsConstraintHandle passage;
-    private boolean loose, over;
+    private boolean loose, over, quiet;
 
     private Parting(Ship one, Ship two) {
         this.one = one;
@@ -38,6 +38,18 @@ final class Parting {
         two.partings.add(p);
     }
 
+    /**
+     * Dos trozos que han quedado doblados uno contra otro en el fondo, con la chapa de la rotura encajada: no se empujan, y tampoco chocan nunca
+     * entre ellos. Si chocaran, el motor de fisicas los separaria a la fuerza y el pecio no pararia de moverse.
+     */
+    static void keep(Ship one, Ship two) {
+        if (!one.alive() || !two.alive()) return;
+        Parting p = new Parting(one, two);
+        p.quiet = true;
+        one.partings.add(p);
+        two.partings.add(p);
+    }
+
     private Vector3d between() {
         return new Vector3d(one.body.logicalPose().position()).sub(two.body.logicalPose().position());
     }
@@ -46,6 +58,11 @@ final class Parting {
     boolean push(Ship self, double mass, double dt, Vector3d impulse) {
         Ship other = self == one ? two : one;
         long age = self.level().getGameTime() - since;
+        if (quiet) {
+            if (!over && other.alive() && Math.abs(between().length() - joined) < 12) return false;
+            end();
+            return true;
+        }
         if (over || !other.alive() || other.body.getMassTracker() == null || other.sim() == null || !self.afloat() || age > DRIFT || one.isResting() && two.isResting()) {
             end();
             return true;

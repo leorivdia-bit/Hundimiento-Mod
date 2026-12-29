@@ -72,7 +72,7 @@ public final class Ship {
     /** Freno de Sable por bloque sumergido. */
     private static final double SOLID_DRAG = 1.7;
     private static final int SCAN_NANOS = 2_000_000;
-    private static final String TAG = "hundimiento";
+    static final String TAG = "hundimiento";
     private static final int MAX_JETS = 64;
 
     private record Section(LevelChunk chunk, LevelChunkSection section, int x, int y, int z) {
@@ -157,6 +157,7 @@ public final class Ship {
         bedded = data.getBoolean("acostado");
         grown = data.getInt("algas");
         mourned = data.getBoolean("llorado") || data.getBoolean("trozo");
+        tower = data.getBoolean("torre");
         if (data.contains("lastre")) {
             ListTag list = data.getList("lastre", Tag.TAG_DOUBLE);
             wanted = new double[]{list.getDouble(0), list.getDouble(1), list.getDouble(2)};
@@ -170,6 +171,9 @@ public final class Ship {
     private final UUID family;
     /** Si es parte de un barco roto. Ya no vuelve a partirse por su propio peso. */
     private boolean piece;
+    /** Si es una chimenea o un mastil que se ha caido de su barco. */
+    private final boolean tower;
+    private final Masts masts = new Masts(this);
     /** Si se solto a golpes y nadie lo ha reparado: hace agua por todas partes. Un trozo separado a mano con cuidado, no. */
     private boolean broken;
     /** Segundos que tarda el mar en colarse por las costuras de medio barco. */
@@ -392,17 +396,28 @@ public final class Ship {
         // Aunque baje despacio pesa miles de toneladas: la primera vez que apoya, el barro cede y el casco se resiente.
         if (landings == 0 && speed > 0.2) speed = Math.max(speed, 1.6);
         if (speed < 0.7 || landings >= 6) return true;
+        if (tower) {
+            // Una chimenea suelta es poca cosa: se clava un poco en el barro y ya no rebota.
+            landings++;
+            mud = 80;
+            nextLanding = now + 40;
+            return true;
+        }
         landing = Landing.plan(this, v, speed, energy);
         if (landing == null) return true;
+        pinned = !sunk && breaks.isEmpty();
         landings++;
         hurt();
         return true;
     }
 
-    /** Si lleva bastante agua dentro como para darlo por perdido. */
+    /** Si toco fondo con la otra punta todavia a flote. */
+    private boolean pinned;
+
     /** Cuando toca volver a buscar a mano con que esta chocando. */
     long nextProbe;
 
+    /** Si lleva bastante agua dentro como para darlo por perdido. */
     boolean flooding() {
         return sunk || sim != null && sim.totalWater() > 0.1 * sim.layout.totalRoomCells() && sim.totalWater() > 5;
     }
@@ -415,7 +430,8 @@ public final class Ship {
     private boolean tickWreck(long now) {
         if (landing != null && landing.tick()) {
             spoil.addAll(landing.spoil());
-            if (span() >= 40 && breaks.size() < 3 && kin() < 6) backbone.strike(landing.slices(), landing.blow());
+            if (span() >= 40 && breaks.size() < 3 && kin() < 6) backbone.strike(landing.slices(), landing.speed(), landing.pressed(), pinned);
+            masts.jolt(landing.speed());
             hitHeight = landing.height();
             hitSpeed = Math.max(hitSpeed, landing.speed());
             landing = null;
@@ -425,7 +441,7 @@ public final class Ship {
             hurt();
         }
         // Si se ha posado tan despacio que nadie ha notado el golpe, su propio peso lo asienta en el barro.
-        if (sunk && landings == 0 && still == 60 && now % 10 == 0 && landing == null && grid != null && scan == null && splitting == null && Config.DEFORMACION.get() > 0) {
+        if (sunk && landings == 0 && still == 60 && now % 10 == 0 && landing == null && !tower && grid != null && scan == null && splitting == null && Config.DEFORMACION.get() > 0) {
             double weight = body.getMassTracker().getMass();
             landing = Landing.plan(this, new Vector3d(0, -1.6, 0), 1.6, 1.3 * weight);
             if (landing != null) {
@@ -434,10 +450,11 @@ public final class Ship {
             }
         }
         if (landings > 0 && !bedded) ashore++;
+        if (!tower && !bedded && now % 4 == 0 && (fall > 0.2 || landings > 0)) crushTowers();
         // Si el golpe lo ha partido, primero acaba de partirse.
         if (splitting != null || backbone.breaking()) bedding = null;
         if (landing == null && landings > 0 && !bedded && splitting == null && !backbone.breaking() && hung == 0 && !scrap() && (sunk || !anySea) && Config.DEFORMACION.get() > 0) {
-            if (bedding == null && still >= 20 && (ashore > 1500 || !crowded())) bedding = new Bedding(this, spoil, hitHeight, hitSpeed);
+            if (bedding == null && still >= 20 && !settling(now) && (ashore > 1500 || !crowded())) bedding = new Bedding(this, spoil, hitHeight, hitSpeed);
             if (bedding != null && bedding.tick()) {
                 bedding = null;
                 bedded = true;
@@ -484,13 +501,95 @@ public final class Ship {
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_COLUMN_UP, p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.03);
         }
         // Un trozo pequeno ya parado pasa a ser parte del fondo.
-        if (scrap() && landing == null && still > 50 && (sunk || !anySea)) {
+        if (scrap() && !tower && landing == null && still > 50 && (sunk || !anySea)) {
             // Lo que ha apartado al caer se queda en el fondo, no se va con el.
             tidy();
             Rubble.bake(level, body);
             return true;
         }
         return false;
+    }
+
+    private double filled;
+    private long filledAt;
+    private boolean filling;
+
+    /** Si apoya la proa pero todavia asoma por el otro lado y sigue entrando agua: le queda por caer y aun no puede acostarse. */
+    private boolean settling(long now) {
+        if (!anySea || ashore > 3600) return false;
+        if (now - filledAt >= 100) {
+            filling = now - filledAt < 140 ? sim.totalWater() - filled > 0.002 * sim.layout.totalRoomCells() : filling || landings == 1;
+            filled = sim.totalWater();
+            filledAt = now;
+        }
+        return filling && body.boundingBox().maxY() > seaHeight() + 1;
+    }
+
+    /** El casco se le viene encima a una chimenea que ya estaba en el fondo: la aplasta, y sus chapas quedan como escombros que luego aparta al acostarse. */
+    private void crushTowers() {
+        BoundingBox3dc a = body.boundingBox();
+        for (Ship other : List.copyOf(ShipManager.ships(level))) {
+            if (!other.tower || other.landings == 0 || other.body.isRemoved()) continue;
+            BoundingBox3dc b = other.body.boundingBox();
+            if (a.minX() > b.maxX() || b.minX() > a.maxX() || a.minY() > b.maxY() + 3 || a.minZ() > b.maxZ() || b.minZ() > a.maxZ()) continue;
+            boolean under = false;
+            for (int k = 0; k < 9 && !under; k++) {
+                double x = b.minX() + (0.1 + 0.4 * (k % 3)) * (b.maxX() - b.minX()), z = b.minZ() + (0.1 + 0.4 * (k / 3)) * (b.maxZ() - b.minZ());
+                for (double y = (b.minY() + b.maxY()) / 2; y < b.maxY() + 2.5 && !under; y += 0.8) under = fills(x, y, z);
+            }
+            if (under) Rubble.bake(level, other.body);
+        }
+    }
+
+    /** Si ese punto del mundo cae dentro de un bloque del casco. */
+    private boolean fills(double x, double y, double z) {
+        body.logicalPose().transformPositionInverse(work.set(x, y, z));
+        int i = grid == null ? -1 : grid.indexOfBlock((int) Math.floor(work.x), (int) Math.floor(work.y), (int) Math.floor(work.z));
+        return i >= 0 && grid.solid[i] != 0;
+    }
+
+    /** Altura del mar sobre un punto. */
+    double seaAt(Vector3dc p) {
+        BoundingBox3dc box = body.boundingBox();
+        return sea.at(level, p.x(), p.z(), box.minY(), box.maxY(), level.getGameTime()).height;
+    }
+
+    /** Suelta una chimenea o un mastil enteros, que pasan a ser un cuerpo aparte y vuelcan sobre su pie. */
+    void fell(List<BlockPos> cells, Masts.Fall fall) {
+        it.unimi.dsi.fastutil.longs.LongOpenHashSet set = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(cells.size());
+        int[] box = {Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE};
+        for (BlockPos p : cells) {
+            set.add(p.asLong());
+            for (int k = 0; k < 3; k++) {
+                int v = k == 0 ? p.getX() : k == 1 ? p.getY() : p.getZ();
+                box[2 * k] = Math.min(box[2 * k], v);
+                box[2 * k + 1] = Math.max(box[2 * k + 1], v);
+            }
+        }
+        if (splitting != null || sim == null || cells.size() < 3) return;
+        held = null;
+        studying = false;
+        splitting = new Splitting(this, cells, new Side() {
+            @Override
+            public boolean moves(int x, int y, int z) {
+                return x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3] && z >= box[4] && z <= box[5] && set.contains(BlockPos.asLong(x, y, z));
+            }
+
+            @Override
+            public boolean mixed(int x, int y, int z) {
+                return x >= box[0] - 1 && x <= box[1] + 1 && y >= box[2] - 1 && y <= box[3] + 1 && z >= box[4] - 1 && z <= box[5] + 1;
+            }
+        }, null, fall);
+    }
+
+    /** Chimeneas y mastiles que se le han caido. */
+    public int felled() {
+        return masts.felled();
+    }
+
+    /** Si es una chimenea o un mastil caidos. */
+    public boolean isTower() {
+        return tower;
     }
 
     private final Vector3d[] vents = new Vector3d[3];
@@ -543,6 +642,7 @@ public final class Ship {
     /** Trozo suelto y pequeno de un barco roto. */
     private boolean scrap() {
         if (!piece || sim == null) return false;
+        if (tower) return true;
         double blocks = 0;
         for (float b : sim.layout.solids.blocks) if ((blocks += b) > 300) return false;
         return true;
@@ -775,7 +875,7 @@ public final class Ship {
             // Al construir a flote se quitan y se ponen bloques a cada momento: mientras no se abra una via de agua, el lastre se vuelve a repartir.
             if (wanted == null || !holed()) wanted = done.balance;
         }
-        if (first && broken && landings == 0) reunite();
+        if (first && broken && !tower) reunite();
     }
 
     /** Si tiene algun hueco al mar por debajo del agua. */
@@ -790,10 +890,11 @@ public final class Ship {
         if (Splitting.involves(body)) return;
         BoundingBox3dc box = body.boundingBox();
         for (Ship other : List.copyOf(ShipManager.ships(level))) {
-            if (other == this || other.sim == null || !other.broken || other.landings > 0 || !other.family.equals(family) || Splitting.involves(other.body)) continue;
+            if (other == this || other.sim == null || other.tower || !other.broken || other.landings > 0 != landings > 0 || !other.family.equals(family) || Splitting.involves(other.body)) continue;
             BoundingBox3dc b = other.body.boundingBox();
             if (b.minX() > box.maxX() || b.maxX() < box.minX() || b.minY() > box.maxY() || b.maxY() < box.minY() || b.minZ() > box.maxZ() || b.maxZ() < box.minZ()) continue;
-            Parting.begin(this, other);
+            if (landings > 0) Parting.keep(this, other);
+            else Parting.begin(this, other);
         }
     }
 
@@ -1000,6 +1101,12 @@ public final class Ship {
         if (now % 20 == 13) magazine.tick(level, this, smoke);
         if (magazine.lit()) magazine.follow(level, this);
         if (sunk && !mourned) mourn();
+        if (tower && !splashed && now % 2 == 0) splash();
+        if (now % 5 == 2 && !tower && !locked && splitting == null && landing == null && !backbone.breaking()) {
+            if (anySea && flooding()) masts.tick(now);
+            else if (!flooding()) masts.forget();
+            if (body.isRemoved()) return;
+        }
         int pause = isResting() && sunk ? Overgrowth.pause() : 0;
         if (shedAt > 0 && now >= shedAt && hung == 0 && splitting == null && landing == null && bedding == null && !breaks.isEmpty()) {
             shedAt = 0;
@@ -1262,10 +1369,12 @@ public final class Ship {
         double weight = DimensionPhysicsData.getGravity(level).length() * mass;
         // Un trozo suelto de madera se va empapando y acaba en el fondo, y medio barco tambien: ninguno se queda flotando para siempre.
         double lift = sim.lift;
+        // Un tubo de chapa abierto por los dos lados se va a pique enseguida.
+        if (tower) lift = Math.min(lift, 0.5 * weight);
         boolean scrap = scrap();
         soaking = (scrap || broken || awash) && anySea;
         if (soaking) {
-            soaked = Math.min(1, soaked + dt / (scrap ? 40 : 150));
+            soaked = Math.min(1, soaked + dt / (tower ? 12 : scrap ? 40 : 150));
             lift = Math.min(lift, weight * (1.3 - 0.45 * soaked));
         } else if (soaked > 0) soaked = Math.max(0, soaked - dt / 60);
         // Ya en el fondo pesa como un pecio de verdad, que el agua apenas sostiene: si ha quedado de pie, se tumba.
@@ -1279,7 +1388,7 @@ public final class Ship {
         impulse.set(up).mul(lift * dt);
         double keel = weight * (1 - fall);
         // Hundido, lo pesado de un barco sigue abajo: tiende a caer derecho.
-        double low = solids && fall > 0 ? (aground ? 0.3 : 1) * fall * weight * Math.min(1.5, 0.012 * Math.max(l.nx, l.nz) + 0.02 * Math.min(l.nx, l.nz)) : 0;
+        double low = solids && fall > 0 && !tower ? (aground ? 0.3 : 1) * fall * weight * Math.min(1.5, 0.012 * Math.max(l.nx, l.nz) + 0.02 * Math.min(l.nx, l.nz)) : 0;
         // Lo que decide al hundirse no cambia en el fondo: solo se olvida si lo reflotan.
         if (fall <= 0 && !flooding()) lean = Double.NaN;
         else if (fall > 0.3 && Double.isNaN(lean) && hung == 0 && landings == 0 && !scrap) poise();
@@ -1294,6 +1403,7 @@ public final class Ship {
         torque.set((sim.momentX - sim.lift * cx) * hold - keel * ballast[0] + (sim.alongX ? 0 : across), (sim.momentY - sim.lift * cy) * hold - keel * ballast[1] + low,
                 (sim.momentZ - sim.lift * cz) * hold - keel * ballast[2] + (sim.alongX ? across : 0));
         torque.cross(up).mul(dt);
+        if (tipping != null) tipOver(weight, dt);
         if (aground && !bedded && ashore < 1200) topple(weight, dt);
         if (solids && fall > 0.05) planing(dt);
         if (solids) sail(mass, weight, cx, cy, cz, dt);
@@ -1453,7 +1563,7 @@ public final class Ship {
     private boolean crowded() {
         BoundingBox3dc a = body.boundingBox();
         for (Ship other : ShipManager.ships(level)) {
-            if (other == this || !other.scrap()) continue;
+            if (other == this || other.tower || !other.scrap()) continue;
             BoundingBox3dc b = other.body.boundingBox();
             if (a.minX() < b.maxX() + 1 && b.minX() < a.maxX() + 1 && a.minY() < b.maxY() + 2 && b.minY() < a.maxY() + 2 && a.minZ() < b.maxZ() + 1 && b.minZ() < a.maxZ() + 1) return true;
         }
@@ -1484,13 +1594,50 @@ public final class Ship {
         Hundimiento.LOG.info("El casco {} cae con una escora de {} grados hacia {}", body.getUniqueId(), Math.round(Math.toDegrees(roll)), Math.round(Math.toDegrees(lean)));
     }
 
+    /** Hacia donde esta volcando una chimenea recien soltada, en el mundo. */
+    private @Nullable Vector3d tipping;
+    private long tipUntil;
+    private boolean splashed;
+
+    void tip(Vector3d way) {
+        tipping = new Vector3d(way);
+        tipUntil = level.getGameTime() + 160;
+    }
+
+    /** Con el pie vencido, los cables rotos tiran de ella y su propio peso la tumba, tambien si la base ya esta bajo el agua. */
+    private void tipOver(double weight, double dt) {
+        if (up.y < 0.2 || level.getGameTime() > tipUntil) {
+            tipping = null;
+            return;
+        }
+        Vector3d axis = new Vector3d(0, 1, 0).cross(body.logicalPose().orientation().transformInverse(new Vector3d(tipping)));
+        if (axis.lengthSquared() < 1e-4 || angular.dot(axis.normalize()) > 1.2) return;
+        SolidBricks s = sim.layout.solids;
+        torque.fma(0.45 * weight * (s.maxY - s.minY + 1) * dt, axis);
+    }
+
+    /** El golpe de una chimenea contra el agua. */
+    private void splash() {
+        BoundingBox3dc box = body.boundingBox();
+        double x = (box.minX() + box.maxX()) / 2, z = (box.minZ() + box.maxZ()) / 2, top = seaAt(new Vector3d(x, box.minY(), z));
+        if (up.y > 0.75 || top <= SeaMap.DRY / 2 || box.minY() > top - 0.5) return;
+        splashed = true;
+        // Si ya estaba entera bajo el agua no salpica.
+        if (box.maxY() < top) return;
+        double wide = Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ());
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH, x, top + 0.3, z, (int) Math.min(500, 60 * wide), wide / 3, 0.4, wide / 3, 0.5);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD, x, top + 0.6, z, (int) Math.min(60, 5 * wide), wide / 4, 0.5, wide / 4, 0.12);
+        level.playSound(null, x, top, z, net.minecraft.sounds.SoundEvents.PLAYER_SPLASH_HIGH_SPEED, net.minecraft.sounds.SoundSource.BLOCKS, (float) Math.min(3, 0.8 + wide / 8), 0.5f);
+    }
+
     /** Un barco de pie sobre un extremo no se aguanta: lo que tiene en alto pesa y lo tumba, a poder ser sobre la quilla. */
     private void topple(double weight, double dt) {
-        double steep = sim.alongX ? up.x : up.z, push = Math.min(1, (Math.abs(steep) - 0.35) / 0.25);
+        double steep = tower ? up.y : sim.alongX ? up.x : up.z, push = Math.min(1, (Math.abs(steep) - 0.35) / 0.25);
         if (push <= 0) return;
         // Hacia donde ya se inclina el extremo que esta en alto, con algo de querencia hacia el lado de la quilla.
-        Vector3d lean = new Vector3d(sim.alongX ? Math.signum(steep) : 0, 0, sim.alongX ? 0 : Math.signum(steep)).fma(-Math.abs(steep), up);
-        lean.add(0, -0.35, 0).fma(0.35 * up.y, up);
+        Vector3d lean = tower ? new Vector3d(0.05, Math.signum(steep), 0.03) : new Vector3d(sim.alongX ? Math.signum(steep) : 0, 0, sim.alongX ? 0 : Math.signum(steep));
+        lean.fma(-lean.dot(up), up);
+        if (!tower) lean.add(0, -0.35, 0).fma(0.35 * up.y, up);
         if (lean.lengthSquared() < 1e-4) return;
         Vector3d axis = up.cross(lean.normalize(), new Vector3d());
         if (angular.dot(axis) > 0.3) return;
@@ -2098,7 +2245,7 @@ public final class Ship {
         if (splitting != null || sim == null) return;
         held = null;
         studying = false;
-        splitting = new Splitting(this, moved, side, plan);
+        splitting = new Splitting(this, moved, side, plan, null);
     }
 
     /** El cuerpo ha desaparecido: si se estaba separando, la otra mitad queda libre. */
@@ -2394,6 +2541,7 @@ public final class Ship {
         if (bedded) data.putBoolean("acostado", true);
         if (grown > 0) data.putInt("algas", grown);
         if (mourned) data.putBoolean("llorado", true);
+        if (tower) data.putBoolean("torre", true);
         putWounds(data, center, null);
         data.putUUID("familia", family);
         data.putBoolean("trozo", piece);

@@ -148,6 +148,11 @@ public final class Forecast {
         return uy;
     }
 
+    /** Altura de un punto de la rejilla. */
+    double high(double x, double y, double z) {
+        return h + ux * x + uy * y + uz * z;
+    }
+
     public double draft(double sea) {
         return sea - h;
     }

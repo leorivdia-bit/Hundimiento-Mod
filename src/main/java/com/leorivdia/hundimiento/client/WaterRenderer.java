@@ -54,7 +54,24 @@ public final class WaterRenderer {
     private WaterRenderer() {
     }
 
+    /** Si quedan cascadas por dibujar en este fotograma, y la altura del mar vista desde la camara. */
+    private static boolean above;
+    private static float seaLine;
+
+    /**
+     * Las cascadas se dibujan en dos veces: antes del agua del mundo, lo que queda por debajo del mar, para que el mar lo tape; y despues, lo que asoma,
+     * para que el mar se siga viendo a traves. side es -1, 1 o 0 para dibujarlo todo.
+     */
+    private static void split(int side) {
+        if (jetShader != null) jetShader.safeGetUniform("SeaSplit").set(seaLine, (float) (seaLine < 0 ? side : side > 0 ? 0 : 2));
+    }
+
     static void onRenderStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS && above) {
+            above = false;
+            split(1);
+            draw(null, jetBuffer, jetShader, event, event.getCamera().getPosition());
+        }
         // Antes del agua del mundo: asi los cristales del barco se dibujan encima del agua que tienen detras.
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
         long now = System.nanoTime();
@@ -100,7 +117,7 @@ public final class WaterRenderer {
                 buildSurfaces(water, mc, ship, body, pose, camera, range);
                 buildWalls(water, mc, ship, body, pose, camera);
             }
-            if (Config.CHORROS.get()) buildJets(jets, ship, body, pose, camera);
+            if (Config.CHORROS.get()) buildJets(jets, ship, body, pose, camera, seconds);
             if (ship.smoke.length > 0) {
                 if (smoke == null) smoke = new BufferBuilder(SMOKE_BYTES, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP);
                 buildSmoke(smoke, mc, ship, body, pose, camera);
@@ -109,7 +126,15 @@ public final class WaterRenderer {
 
         SeaMask.render(masks, cameraInside, section.build(), event.getModelViewMatrix(), event.getProjectionMatrix());
         waterBuffer = draw(water.build(), waterBuffer, waterShader, event, camera);
-        jetBuffer = draw(jets.build(), jetBuffer, jetShader, event, camera);
+        MeshData falling = jets.build();
+        above = falling != null;
+        if (above) {
+            double line = -1e9;
+            for (ClientShip ship : ClientShips.all()) line = Math.max(line, ship.sea);
+            seaLine = (float) Math.max(-1e6, line - camera.y);
+            split(-1);
+            jetBuffer = draw(falling, jetBuffer, jetShader, event, camera);
+        }
         if (smoke != null) smokeBuffer = draw(smoke.build(), smokeBuffer, smokeShader, event, camera);
     }
 
@@ -124,9 +149,10 @@ public final class WaterRenderer {
 
     private static @Nullable VertexBuffer draw(@Nullable MeshData mesh, @Nullable VertexBuffer buffer, @Nullable ShaderInstance shader,
                                                RenderLevelStageEvent event, Vec3 camera) {
-        if (mesh == null) return buffer;
+        // Sin malla nueva se repite la que ya esta cargada.
+        if (mesh == null && (shader != jetShader || buffer == null)) return buffer;
         if (shader == null) {
-            mesh.close();
+            if (mesh != null) mesh.close();
             return buffer;
         }
         if (buffer == null) buffer = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
@@ -135,8 +161,8 @@ public final class WaterRenderer {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.enableDepthTest();
-        // El humo no tapa lo que se dibuja despues.
-        RenderSystem.depthMask(shader != smokeShader);
+        // El humo y el agua que cae no tapan lo que se dibuja despues.
+        RenderSystem.depthMask(shader == waterShader);
         RenderSystem.disableCull();
         RenderSystem.setShaderColor(1, 1, 1, 1);
         RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
@@ -151,7 +177,7 @@ public final class WaterRenderer {
         Vec3 sky = mc.level.getSkyColor(camera, event.getPartialTick().getGameTimeDeltaPartialTick(false));
         shader.safeGetUniform("SkyTint").set((float) sky.x, (float) sky.y, (float) sky.z);
         buffer.bind();
-        buffer.upload(mesh);
+        if (mesh != null) buffer.upload(mesh);
         buffer.drawWithShader(event.getModelViewMatrix(), event.getProjectionMatrix(), shader);
         VertexBuffer.unbind();
         RenderSystem.depthMask(true);
@@ -289,7 +315,7 @@ public final class WaterRenderer {
         }
     }
 
-    private static final double[] PX = new double[12], PY = new double[12], PZ = new double[12], QX = new double[12], QY = new double[12], QZ = new double[12];
+    static final double[] PX = new double[12], PY = new double[12], PZ = new double[12], QX = new double[12], QY = new double[12], QZ = new double[12];
 
     /**
      * La cara vertical del agua: donde dos salas tienen el agua a distinta altura, o el mar esta mas alto que la sala, se ve la pared
@@ -300,20 +326,18 @@ public final class WaterRenderer {
         int tint = BiomeColors.getAverageWaterColor(mc.level, BlockPos.containing(pose.position().x(), pose.position().y(), pose.position().z()));
         for (int o = 0; o < l.openingCount; o++) {
             if (l.crack[o]) continue;
+            if ((l.oa[o] == 0 || l.ob[o] == 0) && seam(out, mc, ship, body, pose, camera, tint, o)) continue;
             double a = ship.surface(l.oa[o]), b = ship.surface(l.ob[o]), low = Math.min(a, b), high = Math.max(a, b);
-            if (high - low < 0.06) continue;
+            if (high - low < 0.002) continue;
             pose.transformPosition(TMP.set(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]));
             if (TMP.distanceSquared(camera.x, camera.y, camera.z) > 96 * 96) continue;
             int axis = l.axis[o];
-            for (int c = 0; c < 4; c++) {
-                double s = c == 0 || c == 3 ? -1 : 1, t = c < 2 ? -1 : 1;
-                double x = l.px[o] + (axis == 0 ? 0 : s * l.ex[o]), y = l.py[o] + (axis == 1 ? 0 : axis == 0 ? s * l.ey[o] : t * l.ey[o]),
-                        z = l.pz[o] + (axis == 2 ? 0 : t * l.ez[o]);
-                pose.transformPosition(TMP.set(l.ox + x, l.oy + y, l.oz + z));
-                PX[c] = TMP.x;
-                PY[c] = TMP.y;
-                PZ[c] = TMP.z;
-            }
+            // Con la boca casi horizontal, un escalon minimo entre dos aguas se ve como una raya ancha sin agua.
+            pose.orientation().transform(TMP2.set(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0));
+            if (high - low < 0.06 * Math.sqrt(Math.max(0, 1 - TMP2.y * TMP2.y)) + 0.002) continue;
+            // El mar se deja de dibujar un pelo antes de llegar al barco: la pared de agua sale a buscarlo para que no quede una raya.
+            double out0 = l.oa[o] == 0 || l.ob[o] == 0 ? SPREAD * (l.oa[o] == 0 ? -l.dir[o] : l.dir[o]) : 0;
+            corners(ship, pose, axis, l.px[o] + (axis == 0 ? out0 : 0), l.py[o] + (axis == 1 ? out0 : 0), l.pz[o] + (axis == 2 ? out0 : 0), l.ex[o], l.ey[o], l.ez[o]);
             int n = level(4, low, 1);
             n = level(n, high, -1);
             if (n < 3) continue;
@@ -343,8 +367,95 @@ public final class WaterRenderer {
         }
     }
 
+    private static final double[] UNDER = new double[12], UNDER2 = new double[12];
+
+    /**
+     * Donde el mar y el agua de cubierta se juntan por una boca tumbada, el mar se corta un pelo antes y el agua de dentro empieza un pelo despues:
+     * con el barco poco inclinado, ese pelo es una raya de cubierta seca de medio bloque. Se cosen las dos orillas.
+     */
+    private static boolean seam(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, int tint, int o) {
+        HullLayout l = ship.layout;
+        int axis = l.axis[o], room = l.oa[o] + l.ob[o];
+        if (ship.sea < -1e8 || ship.sim.water[room] < 0.02) return false;
+        pose.orientation().transform(TMP2.set(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0));
+        double rise = SPREAD * Math.abs(TMP2.y), shore = ship.sea - rise;
+        if (rise < 0.3 * SPREAD) return false;
+        pose.transformPosition(TMP.set(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]));
+        double reach = l.ex[o] + l.ey[o] + l.ez[o];
+        if (TMP.y + reach < shore || TMP.distanceSquared(camera.x, camera.y, camera.z) > 96 * 96) return false;
+        ship.sim.plane(room, PLANE);
+        int n = corners(ship, pose, axis, l.px[o], l.py[o], l.pz[o], l.ex[o], l.ey[o], l.ez[o]);
+        for (int k = 0; k < n; k++) {
+            pose.transformPositionInverse(TMP.set(PX[k], PY[k], PZ[k]));
+            UNDER[k] = PLANE[3] - PLANE[0] * (TMP.x - l.ox) - PLANE[1] * (TMP.y - l.oy) - PLANE[2] * (TMP.z - l.oz);
+        }
+        n = cut(cut(n, shore, true), 0, false);
+        if (n < 3) return false;
+        double tall = 0, baseX = Math.floor(camera.x / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
+        for (int k = 0; k < n; k++) tall = Math.max(tall, PY[k] - ship.sea);
+        int color = (int) (255 * Math.min(0.6, tall < 0.15 ? 0 : tall * 0.5)) << 24 | tint & 0xFFFFFF;
+        for (int k = 0; k < n; k++) {
+            double under = Math.max(0, UNDER[k]), over = Math.max(0, PY[k] - shore), y = PY[k] + rise * (under + over < 1e-6 ? 0.5 : under / (under + over));
+            pose.transformPositionInverse(TMP.set(PX[k], y, PZ[k]));
+            VX[k] = (float) (PX[k] - camera.x);
+            VY[k] = (float) (y - camera.y);
+            VZ[k] = (float) (PZ[k] - camera.z);
+            VU[k] = (float) (PX[k] - baseX);
+            VV[k] = (float) (PZ[k] - baseZ);
+            VC[k] = color;
+            VL[k] = light(mc, body, l, TMP.x - l.ox, TMP.y - l.oy, TMP.z - l.oz);
+        }
+        for (int k = 1; k + 1 < n; k++) {
+            vertex(out, 0);
+            vertex(out, k);
+            vertex(out, k + 1);
+        }
+        return true;
+    }
+
+    /** Se queda con lo que este por encima de una altura, o por debajo del agua de la sala. */
+    private static int cut(int count, double limit, boolean height) {
+        int n = 0;
+        for (int i = 0; i < count; i++) {
+            int j = i + 1 == count ? 0 : i + 1;
+            double di = height ? PY[i] - limit : UNDER[i], dj = height ? PY[j] - limit : UNDER[j];
+            if (di >= 0) {
+                QX[n] = PX[i];
+                QY[n] = PY[i];
+                QZ[n] = PZ[i];
+                UNDER2[n++] = UNDER[i];
+            }
+            if (di >= 0 != dj >= 0) {
+                double t = di / (di - dj);
+                QX[n] = PX[i] + (PX[j] - PX[i]) * t;
+                QY[n] = PY[i] + (PY[j] - PY[i]) * t;
+                QZ[n] = PZ[i] + (PZ[j] - PZ[i]) * t;
+                UNDER2[n++] = UNDER[i] + (UNDER[j] - UNDER[i]) * t;
+            }
+        }
+        System.arraycopy(QX, 0, PX, 0, n);
+        System.arraycopy(QY, 0, PY, 0, n);
+        System.arraycopy(QZ, 0, PZ, 0, n);
+        System.arraycopy(UNDER2, 0, UNDER, 0, n);
+        return n;
+    }
+
+    /** Las cuatro esquinas de un hueco, en el mundo. */
+    static int corners(ClientShip ship, Pose3dc pose, int axis, double px, double py, double pz, double ex, double ey, double ez) {
+        HullLayout l = ship.layout;
+        for (int c = 0; c < 4; c++) {
+            double s = c == 0 || c == 3 ? -1 : 1, t = c < 2 ? -1 : 1;
+            double x = px + (axis == 0 ? 0 : s * ex), y = py + (axis == 1 ? 0 : axis == 0 ? s * ey : t * ey), z = pz + (axis == 2 ? 0 : t * ez);
+            pose.transformPosition(TMP.set(l.ox + x, l.oy + y, l.oz + z));
+            PX[c] = TMP.x;
+            PY[c] = TMP.y;
+            PZ[c] = TMP.z;
+        }
+        return 4;
+    }
+
     /** Recorta el poligono por una altura; sign 1 conserva lo de encima y -1 lo de debajo. */
-    private static int level(int count, double limit, int sign) {
+    static int level(int count, double limit, int sign) {
         int n = 0;
         for (int i = 0; i < count; i++) {
             int j = i + 1 == count ? 0 : i + 1;
@@ -432,67 +543,149 @@ public final class WaterRenderer {
 
     // ---------------------------------------------------------------- chorros
 
-    /** Un chorro: tubo de seccion rectangular que sigue la parabola del agua hasta la superficie o una pared. */
-    private static void buildJets(BufferBuilder out, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera) {
+    /** El agua que cae por los huecos: una cortina de varias columnas, con una cara por delante y otra por detras. */
+    private static void buildJets(BufferBuilder out, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, float seconds) {
         HullLayout l = ship.layout;
-        for (WaterPayload.Jet jet : ship.jets) {
-            JetPath path = JetPath.trace(ship, pose, jet);
-            if (path == null || path.start.distanceSquared(camera.x, camera.y, camera.z) > 96 * 96) continue;
+        for (var it = ship.streams.values().iterator(); it.hasNext(); ) {
+            Stream s = it.next();
+            if (!s.settle(seconds)) {
+                it.remove();
+                continue;
+            }
+            pose.transformPosition(TMP.set(l.ox + s.jet.x(), l.oy + s.jet.y(), l.oz + s.jet.z()));
+            double distance = Math.sqrt(TMP.distanceSquared(camera.x, camera.y, camera.z));
+            if (distance > 96 || !s.trace(ship, pose, distance)) continue;
             // La luz se toma de la zona mas clara del recorrido: el hueco recien abierto puede no tenerla todavia.
-            int light = LightTexture.pack(3, 0);
-            for (int k = 0; k < path.points; k += 4) {
-                pose.transformPositionInverse(path.at[k], TMP);
+            int light = LightTexture.pack(3, 0), middle = (s.columns + 1) / 2 * Stream.ROWS;
+            for (int k = 0; k < s.rows; k += 5) {
+                pose.transformPositionInverse(TMP2.set(s.x[middle + k], s.y[middle + k], s.z[middle + k]), TMP);
                 int here = body.scaleLightColor(LevelRenderer.getLightColor(Minecraft.getInstance().level, BlockPos.containing(TMP.x, TMP.y, TMP.z)));
                 light = Math.max(light & 0xFFFF, here & 0xFFFF) | Math.max(light >>> 16, here >>> 16) << 16;
             }
-            float width = (float) Math.max(0.04, path.halfWidth), height = (float) Math.max(0.04, path.halfHeight);
-            tube(out, path, camera, width, height, 0, light);
-            // Un nucleo por dentro da cuerpo a los chorros anchos.
-            if (width > 0.25f && height > 0.15f) tube(out, path, camera, width * 0.6f, height * 0.5f, 5.3f, light);
-            if (path.intoWater) splash(out, path, camera, (float) Math.min(3.2, 0.45 + 0.55 * Math.sqrt(jet.flow() * path.speed * 0.4)), light);
+            double thick = 0;
+            for (int i = 0; i <= s.columns; i++) thick = Math.max(thick, s.half[i]);
+            curtain(out, s, camera, 1, 0, light);
+            if (thick > 0.05) curtain(out, s, camera, -1, 5.3f, light);
+            if (thick > 0.1) {
+                edge(out, s, camera, 0, light);
+                edge(out, s, camera, s.columns, light);
+            }
+            foam(out, s, camera, light);
         }
     }
 
-    private static void tube(BufferBuilder out, JetPath path, Vec3 camera, float width, float height, float shift, int light) {
-        double along = shift;
-        float[] prev = null;
-        for (int k = 0; k < path.points; k++) {
-            Vector3d p = path.at[k], v = path.velocity[k];
-            float speed = (float) Math.max(0.5, v.length());
-            // Al acelerar, el chorro adelgaza; luego se rompe y se abre en hebras.
-            float thin = (float) Math.pow(path.speed / Math.max(path.speed, speed), 0.35), open = 1 + 0.35f * Math.min(1, Math.max(0, path.time[k] - 0.4f));
-            float w = width * thin * open, h = height * thin * open;
-            TMP2.set(v).cross(path.side).normalize();
-            float[] ring = new float[17];
-            for (int c = 0; c < 4; c++) {
-                double s = (c == 0 || c == 3 ? -w : w), q = (c < 2 ? -h : h);
-                ring[c * 3] = (float) (p.x + path.side.x * s + TMP2.x * q - camera.x);
-                ring[c * 3 + 1] = (float) (p.y + path.side.y * s + TMP2.y * q - camera.y);
-                ring[c * 3 + 2] = (float) (p.z + path.side.z * s + TMP2.z * q - camera.z);
+    private static final float[] RING = new float[8 * Stream.ROWS], NEXT = new float[8 * Stream.ROWS];
+
+    /** Los puntos de una columna por una de sus caras: posicion, recorrido, ancho y velocidad. */
+    private static void rail(float[] out, Stream s, int column, Vec3 camera, double face) {
+        int base = column * Stream.ROWS;
+        double along = 0, first = Math.max(0.8, s.speed), breadth = s.width * column / s.columns;
+        for (int k = 0; k < s.rows; k++) {
+            int at = base + k, a = base + Math.max(0, k - 1), b = base + Math.min(Math.max(1, s.last[column]), k + 1);
+            if (b <= a) b = a + 1;
+            double dx = s.x[b] - s.x[a], dy = s.y[b] - s.y[a], dz = s.z[b] - s.z[a], step = 0, fast = first;
+            if (k > 0) {
+                step = Math.sqrt((s.x[at] - s.x[at - 1]) * (s.x[at] - s.x[at - 1]) + (s.y[at] - s.y[at - 1]) * (s.y[at] - s.y[at - 1]) + (s.z[at] - s.z[at - 1]) * (s.z[at] - s.z[at - 1]));
+                fast = step / Math.max(1e-3, s.time[k] - s.time[k - 1]);
             }
-            if (k > 0) along += p.distance(path.at[k - 1]);
-            ring[12] = (float) along;
-            ring[13] = path.strength;
-            ring[14] = path.time[k];
-            ring[15] = speed;
-            if (prev != null) {
+            along += step;
+            // Perpendicular a la caida: al acelerar, la lamina adelgaza.
+            TMP2.set(dx, dy, dz).cross(s.side);
+            double size = TMP2.length(), h = size < 1e-6 ? 0 : face * s.half[column] * Math.pow(first / Math.max(first, fast), 0.5) / size;
+            out[k * 8] = (float) (s.x[at] + TMP2.x * h - camera.x);
+            out[k * 8 + 1] = (float) (s.y[at] + TMP2.y * h - camera.y);
+            out[k * 8 + 2] = (float) (s.z[at] + TMP2.z * h - camera.z);
+            out[k * 8 + 3] = (float) along;
+            out[k * 8 + 4] = (float) breadth;
+            out[k * 8 + 5] = (float) fast;
+        }
+    }
+
+    private static void curtain(BufferBuilder out, Stream s, Vec3 camera, int face, float shift, int light) {
+        rail(RING, s, 0, camera, face);
+        for (int i = 0; i < s.columns; i++) {
+            rail(NEXT, s, i + 1, camera, face);
+            float apart = distance(RING, 0, NEXT, 0);
+            for (int k = 0; k + 1 < s.rows && (k < s.last[i] || k < s.last[i + 1]); k++) {
+                // Si una parte se queda en un escalon y la otra sigue cayendo, la cortina se rasga por ahi.
+                if (distance(RING, k + 1, NEXT, k + 1) > 2.2f * apart + 0.6f) break;
+                jetVertex(out, RING, k, s, shift, light);
+                jetVertex(out, NEXT, k, s, shift, light);
+                jetVertex(out, NEXT, k + 1, s, shift, light);
+                jetVertex(out, RING, k + 1, s, shift, light);
+            }
+            System.arraycopy(NEXT, 0, RING, 0, s.rows * 8);
+        }
+    }
+
+    /** El canto de un chorro grueso. */
+    private static void edge(BufferBuilder out, Stream s, Vec3 camera, int column, int light) {
+        rail(RING, s, column, camera, -1);
+        rail(NEXT, s, column, camera, 1);
+        float middle = (float) s.width / 2;
+        for (int k = 0; k < s.rows; k++) {
+            RING[k * 8 + 4] = middle - (float) s.half[column];
+            NEXT[k * 8 + 4] = middle + (float) s.half[column];
+        }
+        for (int k = 0; k < s.last[column]; k++) {
+            jetVertex(out, RING, k, s, 2.7f, light);
+            jetVertex(out, NEXT, k, s, 2.7f, light);
+            jetVertex(out, NEXT, k + 1, s, 2.7f, light);
+            jetVertex(out, RING, k + 1, s, 2.7f, light);
+        }
+    }
+
+    private static float distance(float[] a, int i, float[] b, int j) {
+        float x = a[i * 8] - b[j * 8], y = a[i * 8 + 1] - b[j * 8 + 1], z = a[i * 8 + 2] - b[j * 8 + 2];
+        return (float) Math.sqrt(x * x + y * y + z * z);
+    }
+
+    private static void jetVertex(BufferBuilder out, float[] rail, int k, Stream s, float shift, int light) {
+        // Rojo, la velocidad; verde, el ancho de la cortina; azul, el tiempo de caida. El opaco del todo se reserva para la espuma.
+        out.addVertex(rail[k * 8], rail[k * 8 + 1], rail[k * 8 + 2])
+                .setColor(pack(s.strength * 0.95f, rail[k * 8 + 5] / 25, (float) Math.sqrt(s.width / 32), s.time[k] / 5)).setUv(rail[k * 8 + 4], rail[k * 8 + 3] + shift).setLight(light);
+    }
+
+    /** Espuma a lo largo de la linea en la que cae al agua: una franja que sigue la cortina, mas ancha cuanto mas fuerte y de mas alto cae. */
+    private static void foam(BufferBuilder out, Stream s, Vec3 camera, int light) {
+        float reach = (float) (Math.min(1.7, 0.25 + 0.4 * Math.sqrt(s.flow / Math.max(1, s.width / 2) * s.speed * 0.5)) * Math.min(1, s.strength * 1.5) * Math.min(1, s.drop / 0.7));
+        if (reach < 0.2f) return;
+        boolean point = s.width < 1.3;
+        int color = pack(1, Math.min(1, s.speed / 12), reach / 10, point ? 0 : 1);
+        float along = 0;
+        for (int i = 0; i < s.columns; i++) {
+            s.end(i, TMP);
+            s.end(i + 1, TMP2);
+            double gap = TMP.distance(TMP2);
+            along += (float) gap;
+            if (!s.wet[i] || !s.wet[i + 1] || !point && (gap < 1e-3 || gap > 5)) continue;
+            double y0 = TMP.y, y1 = TMP2.y;
+            if (s.jet.room() == 0) y0 = y1 = seaTop((TMP.x + TMP2.x) / 2, y0, (TMP.z + TMP2.z) / 2);
+            float x0 = (float) (TMP.x - camera.x), z0 = (float) (TMP.z - camera.z), x1 = (float) (TMP2.x - camera.x), z1 = (float) (TMP2.z - camera.z);
+            float h0 = (float) (y0 + 0.03 - camera.y), h1 = (float) (y1 + 0.03 - camera.y);
+            if (point) {
+                float cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
                 for (int c = 0; c < 4; c++) {
-                    int n = (c + 1) & 3;
-                    float across = (c & 1) == 0 ? w * 2 : h * 2;
-                    jetVertex(out, prev, c, 0, across, light);
-                    jetVertex(out, prev, n, across, across, light);
-                    jetVertex(out, ring, n, across, across, light);
-                    jetVertex(out, ring, c, 0, across, light);
+                    float dx = c == 0 || c == 3 ? -reach : reach, dz = c < 2 ? -reach : reach;
+                    out.addVertex(cx + dx, h0, cz + dz).setColor(color).setUv(dx, dz).setLight(light);
                 }
+                continue;
             }
-            prev = ring;
+            // De lado a lado de la linea de caida.
+            float nx = (float) (-(z1 - z0) / gap) * reach, nz = (float) ((x1 - x0) / gap) * reach, a0 = along - (float) gap;
+            out.addVertex(x0 - nx, h0, z0 - nz).setColor(color).setUv(a0, -reach).setLight(light);
+            out.addVertex(x1 - nx, h1, z1 - nz).setColor(color).setUv(along, -reach).setLight(light);
+            out.addVertex(x1 + nx, h1, z1 + nz).setColor(color).setUv(along, reach).setLight(light);
+            out.addVertex(x0 + nx, h0, z0 + nz).setColor(color).setUv(a0, reach).setLight(light);
         }
     }
 
-    private static void jetVertex(BufferBuilder out, float[] ring, int corner, float across, float size, int light) {
-        // Rojo, la velocidad; verde, el ancho de la cara; azul, el tiempo de caida. El opaco del todo se reserva para la espuma.
-        out.addVertex(ring[corner * 3], ring[corner * 3 + 1], ring[corner * 3 + 2])
-                .setColor(pack(ring[13] * 0.95f, ring[15] / 25, size / 10, ring[14] / 5)).setUv(across, ring[12]).setLight(light);
+    /** El mar queda un poco por debajo del borde del bloque. */
+    private static double seaTop(double x, double y, double z) {
+        BlockPos at = BlockPos.containing(x, y, z);
+        var world = Minecraft.getInstance().level;
+        for (int k = 0; k < 3 && !world.getFluidState(at.above()).isEmpty(); k++) at = at.above();
+        return at.getY() + world.getFluidState(at).getHeight(world, at);
     }
 
     private static int pack(float a, float r, float g, float b) {
@@ -501,24 +694,5 @@ public final class WaterRenderer {
 
     private static int channel(float v) {
         return Math.round(Math.max(0, Math.min(1, v)) * 255);
-    }
-
-    /** Mancha de espuma sobre la superficie donde cae el chorro. */
-    private static void splash(BufferBuilder out, JetPath path, Vec3 camera, float radius, int light) {
-        Vector3d p = path.end();
-        double top = p.y;
-        if (path.outside) {
-            // El mar queda un poco por debajo del borde del bloque.
-            BlockPos at = BlockPos.containing(p.x, p.y, p.z);
-            var world = Minecraft.getInstance().level;
-            for (int k = 0; k < 3 && !world.getFluidState(at.above()).isEmpty(); k++) at = at.above();
-            top = at.getY() + world.getFluidState(at).getHeight(world, at);
-        }
-        float y = (float) (top + 0.03 - camera.y);
-        int color = pack(1, Math.min(1, path.speed / 12), radius / 10, 0);
-        for (int c = 0; c < 4; c++) {
-            float x = (c == 0 || c == 3 ? -radius : radius), z = (c < 2 ? -radius : radius);
-            out.addVertex((float) (p.x - camera.x) + x, y, (float) (p.z - camera.z) + z).setColor(color).setUv(x, z).setLight(light);
-        }
     }
 }

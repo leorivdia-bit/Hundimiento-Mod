@@ -27,6 +27,8 @@ final class ClientShip {
     LongOpenHashSet fullBricks = new LongOpenHashSet();
     float[] target = new float[0];
     WaterPayload.Jet[] jets = new WaterPayload.Jet[0];
+    /** El agua que se ve caer por cada hueco. */
+    final java.util.Map<Long, Stream> streams = new java.util.LinkedHashMap<>();
     /** Agitacion de cada sala segun el agua que le cae. */
     float[] turbulence = new float[0];
     private WaterPayload early;
@@ -85,6 +87,7 @@ final class ClientShip {
         target = new float[layout.roomCount + 1];
         turbulence = new float[layout.roomCount + 1];
         jets = new WaterPayload.Jet[0];
+        for (Stream s : streams.values()) s.orphan();
         findFloors();
         fresh = true;
         if (early != null && early.version() == version) setWater(early);
@@ -168,6 +171,8 @@ final class ClientShip {
         target = p.water();
         jets = split(p.jets());
         for (WaterPayload.Jet jet : jets) if (jet.room() > layout.roomCount || jet.from() > layout.roomCount) jets = new WaterPayload.Jet[0];
+        for (Stream s : streams.values()) s.dry();
+        for (WaterPayload.Jet jet : jets) streams.computeIfAbsent(Stream.key(jet), k -> new Stream()).feed(jet);
         float[] flow = new float[turbulence.length];
         for (WaterPayload.Jet jet : jets) flow[jet.room()] += jet.flow() * (1 + jet.speed() * 0.2f);
         for (int r = 1; r < flow.length; r++) {

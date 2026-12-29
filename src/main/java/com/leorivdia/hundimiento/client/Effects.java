@@ -71,27 +71,30 @@ final class Effects {
                 budget -= bubbles(level, random, jet, p, detail);
                 continue;
             }
-            JetPath path = JetPath.trace(ship, pose, jet);
-            if (path != null) {
-                Vector3d end = path.end(), v = path.velocity[path.points - 1];
-                int count = Math.min(14, 1 + (int) (jet.flow() * 2.5f * detail));
+            Stream fall = ship.streams.get(Stream.key(jet));
+            if (fall != null && fall.shown()) {
+                Vector3d end = new Vector3d();
+                int count = (int) (Math.min(14, 1 + jet.flow() * 2.5f * detail) * Math.min(1, fall.strength * 1.5f));
                 budget -= count;
                 for (int i = 0; i < count; i++) {
-                    double x = end.x + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 1);
-                    double z = end.z + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 1);
-                    level.addParticle(ParticleTypes.SPLASH, x, end.y + 0.1, z, v.x * 0.03, 0.15, v.z * 0.03);
+                    // A lo largo de toda la linea en la que cae.
+                    fall.end(random.nextInt(fall.columns + 1), end);
+                    double spread = Math.min(1.2, 0.5 + fall.width / fall.columns);
+                    level.addParticle(ParticleTypes.SPLASH, end.x + (random.nextDouble() - 0.5) * spread, end.y + 0.1, end.z + (random.nextDouble() - 0.5) * spread, 0, 0.15, 0);
                 }
-                if (path.intoWater && random.nextFloat() < detail) {
+                int column = random.nextInt(fall.columns + 1);
+                fall.end(column, end);
+                if (fall.wet[column] && random.nextFloat() < detail) {
                     // Burbujas que el chorro mete bajo la superficie, y gotas que saltan alrededor.
-                    int plunge = Math.min(5, 1 + (int) (jet.flow() * path.speed * 0.15f));
+                    int plunge = Math.min(5, 1 + (int) (jet.flow() * fall.speed * 0.15f));
                     for (int i = 0; i < plunge; i++) {
-                        level.addParticle(ParticleTypes.BUBBLE, end.x + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 0.6), end.y - 0.3 - random.nextDouble() * 1.4,
-                                end.z + (random.nextDouble() - 0.5) * (path.halfWidth * 2 + 0.6), v.x * 0.02, -0.1, v.z * 0.02);
+                        fall.end(random.nextInt(fall.columns + 1), end);
+                        level.addParticle(ParticleTypes.BUBBLE, end.x + (random.nextDouble() - 0.5) * 0.8, end.y - 0.3 - random.nextDouble() * 1.4, end.z + (random.nextDouble() - 0.5) * 0.8, 0, -0.1, 0);
                     }
                     budget -= plunge;
                 }
                 // Agua pulverizada donde rompe un chorro fuerte.
-                if (jet.flow() * path.speed > 8 && random.nextFloat() < 0.5f * detail && level.getFluidState(BlockPos.containing(end.x, end.y + 0.8, end.z)).isEmpty()) {
+                if (jet.flow() * fall.speed > 8 && random.nextFloat() < 0.5f * detail && level.getFluidState(BlockPos.containing(end.x, end.y + 0.8, end.z)).isEmpty()) {
                     level.addParticle(ParticleTypes.CLOUD, end.x, end.y + 0.3, end.z,
                             (random.nextDouble() - 0.5) * 0.12, 0.04 + random.nextDouble() * 0.05, (random.nextDouble() - 0.5) * 0.12);
                 }

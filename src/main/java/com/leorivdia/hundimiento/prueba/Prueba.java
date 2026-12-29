@@ -183,6 +183,10 @@ public final class Prueba {
             if (PruebaLana.run(server, level)) finish(server, !failed);
             return;
         }
+        if (step == 0 && GUION.equals("larga")) {
+            if (PruebaLarga.run(server, level)) finish(server, !failed);
+            return;
+        }
         if (step == 0 && GUION.equals("grandes")) {
             Config.OLEAJE.set(0.0);
             step = 5;

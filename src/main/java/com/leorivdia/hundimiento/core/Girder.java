@@ -183,6 +183,21 @@ public final class Girder {
         return 0.19 * Math.max(1, c) * length * length * beam * 0.8 * sea;
     }
 
+    /** Parte de su resistencia con la que una proa empieza a plegarse: a partir de ahi se arruga en lugar de empujar mas. */
+    static double crush = 0.25;
+
+    /**
+     * Empujon mas fuerte del fondo contra lo que lo toca, en kN. moving es todo lo que hay que frenar, con el agua de dentro y la que arrastra, y
+     * depth lo que se clava. Una proa en cuna encuentra cada vez mas resistencia: el mayor empujon es el triple del medio. Pero nunca pasa de lo que
+     * aguanta la chapa antes de plegarse, y por eso un barco el doble de grande no se rompe el doble.
+     */
+    public double thrust(boolean alongX, double[] slices, double moving, double speed, double depth) {
+        double[][] a = alongX ? x : z;
+        double hold = 0;
+        for (int i = 0; i < Math.min(slices.length, a[0].length); i++) hold += slices[i] * a[STRENGTH][i];
+        return Math.min(1.5 * moving * speed * speed / Math.max(0.6, depth), crush * hold);
+    }
+
     public double mass() {
         return Arrays.stream(x[MASS]).sum();
     }

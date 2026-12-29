@@ -62,9 +62,9 @@ public final class Backbone {
         }
         double along = ship.upAlong(sim.alongX);
         load.stations = sim.stations;
-        load.up = up;
-        load.side = side;
         load.gravity = DimensionPhysicsData.getGravity(ship.level()).length();
+        load.up = up == null && side == null ? reaction(girder, along) : up;
+        load.side = side;
         load.upright = Math.sqrt(Math.max(0, 1 - along * along));
         SolidBricks s = sim.layout.solids;
         double length = 1 + (sim.alongX ? s.maxX - s.minX : s.maxZ - s.minZ), beam = 1 + (sim.alongX ? s.maxZ - s.minZ : s.maxX - s.minX);
@@ -86,27 +86,52 @@ public final class Backbone {
 
     /**
      * El golpe contra el fondo: si cae de punta, el resto del barco sigue empujando detras y le parte el lomo. slices es como se reparte la reaccion
-     * del terreno por las rebanadas y force su valor, en kN.
+     * del terreno por las rebanadas, speed la velocidad con la que llega y depth lo que se clava. Frena el barco, el agua que lleva dentro y la que
+     * arrastra por fuera; y despues todo lo que el mar ya no sostiene se queda apoyado ahi. Asi se rajo la proa del Britannic, que toco fondo con la
+     * popa todavia fuera del agua. Un pecio que ya cae entero por debajo del agua, en cambio, se frena en el barro: se dobla y se agrieta, como la proa
+     * del Titanic, pero llega entero.
      */
-    void strike(double[] slices, double force) {
+    void strike(double[] slices, double speed, double depth, boolean pinned) {
         FloodSim sim = ship.sim();
         Girder girder = ship.girder();
         if (cut || slices == null || sim == null || girder == null || sim.stations == null || !Config.SE_PARTE.get() || slices.length != (sim.alongX ? sim.layout.nx : sim.layout.nz)) return;
-        double[] up = new double[slices.length];
-        for (int i = 0; i < up.length; i++) up[i] = slices[i] * force;
         load.stations = sim.stations;
-        load.up = up;
         load.side = null;
         load.gravity = DimensionPhysicsData.getGravity(ship.level()).length();
-        double along = ship.upAlong(sim.alongX);
+        double along = ship.upAlong(sim.alongX), mass = girder.mass(), moving = 2 * (mass + 0.95 * sim.totalWater());
         load.upright = Math.sqrt(Math.max(0, 1 - along * along));
         load.waves = 0;
+        double hit = girder.thrust(sim.alongX, slices, moving, speed, depth), rest = pinned ? unheld(mass) : 0;
+        double[] up = new double[slices.length];
+        for (int i = 0; i < up.length; i++) up[i] = slices[i] * (hit + rest);
+        load.up = up;
         Girder.Bending b = girder.bend(sim.alongX, load);
         load.up = null;
-        double blow = b.ratio() / Config.RESISTENCIA.get();
+        // No hay dos cascos iguales: soldaduras, remaches y cansancio del metal.
+        double blow = b.ratio() / Config.RESISTENCIA.get() * (0.9 + 0.25 * ship.level().random.nextDouble());
         Hundimiento.LOG.info("El golpe contra el fondo dobla el casco {} al {}% de lo que aguanta", ship.body.getUniqueId(), Math.round(100 * blow));
-        if (blow > 1) start(b.slice(), sim.alongX, b.fromTop());
-        else if (blow > 0.45) buckle(b.slice(), sim.alongX, blow);
+        if (blow > (pinned ? 1 : 3)) start(b.slice(), sim.alongX, b.fromTop());
+        else if (blow > 0.35) buckle(b.slice(), sim.alongX, blow);
+    }
+
+    /** Peso que el mar ya no sostiene, en kN: con la proa en el fondo, descansa en ella. */
+    private double unheld(double mass) {
+        double held = 0;
+        for (double s : ship.sim().stations) held += s;
+        return Math.max(0, mass * load.gravity - held);
+    }
+
+    /** Reaccion del fondo en el extremo que apoya, mientras la otra punta sigue a flote. Null si no es el caso. */
+    private double @org.jetbrains.annotations.Nullable [] reaction(Girder girder, double along) {
+        if (ship.landings() == 0 || Math.abs(along) < 0.06) return null;
+        FloodSim sim = ship.sim();
+        SolidBricks s = sim.layout.solids;
+        int first = sim.alongX ? s.minX : s.minZ, last = sim.alongX ? s.maxX : s.maxZ, wide = Math.max(3, (last - first) / 20);
+        double[] up = new double[sim.alongX ? sim.layout.nx : sim.layout.nz];
+        double rest = unheld(girder.mass()) / wide;
+        // along es positivo si el extremo de coordenadas altas mira hacia arriba: entonces apoya el otro.
+        for (int k = 0; k < wide; k++) up[Math.max(0, Math.min(up.length - 1, along > 0 ? first + k : last - k))] += rest;
+        return up;
     }
 
     /** No llega a partirse, pero el casco queda rajado de arriba abajo por donde mas ha sufrido, como la proa del Titanic. */
