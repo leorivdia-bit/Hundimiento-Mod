@@ -637,9 +637,16 @@ public final class Ship {
             if (now % 5 == 0) bend.sync();
         }
         // Si el golpe lo esta partiendo, primero acaba de partirse.
-        if (mire != null && splitting == null && !backbone.breaking() && mire.tick(landing == null && hung == 0 && (bend == null || !bend.busy()) && (sunk || !anySea) && !settling(now))) {
+        if (mire != null && splitting == null && !backbone.breaking() && (mire.tick(landing == null && hung == 0 && (bend == null || !bend.busy()) && (sunk || !anySea) && !settling(now)) || rattled > 300)) {
             mudLevel = mire.level();
             crest = mire.crest();
+            if (rattled > 300) {
+                mire.stop();
+                if (Double.isNaN(mudLevel)) mudLevel = body.boundingBox().minY() + 1;
+                if (Double.isNaN(crest)) crest = mudLevel + 3;
+                rattled = 0;
+                Hundimiento.LOG.info("El trozo {} temblaba atrapado en el fondo: se queda donde esta", body.getUniqueId());
+            }
             mire = null;
             mired = bedded = true;
             embedded = Double.NaN;
@@ -1480,6 +1487,10 @@ public final class Ship {
         tracked = true;
     }
 
+    /** Pasos que lleva temblando en el mismo sitio, atrapado entre otro casco y el fondo, y donde. */
+    private int rattled;
+    private final Vector3d rattledAt = new Vector3d(Double.NaN);
+
     private long hurtUntil;
 
     /** Apunta que el casco acaba de recibir un golpe o de partirse. */
@@ -1496,6 +1507,14 @@ public final class Ship {
         BoundingBox3ic box = body.getPlot().getBoundingBox();
         double reach = 0.5 * Math.max(box.maxX() - box.minX() + 1, Math.max(box.maxY() - box.minY() + 1, box.maxZ() - box.minZ() + 1));
         boolean held = mired || stuck;
+        if (!mired && stuck && pre.length() > 9) {
+            Vector3dc here = body.logicalPose().position();
+            if (!(here.distance(rattledAt) < 3)) {
+                rattledAt.set(here);
+                rattled = 0;
+            }
+            rattled++;
+        }
         double turn = preSpin.length(), most = (held ? 5 : 25) / Math.max(1, reach), speed = pre.length(), top = held ? 9 : 60;
         if (!(turn > most) && !(speed > top)) return;
         if (held && age % 20 == 0) Hundimiento.LOG.info("[barro] {} iba a {} m/s y giraba a {} m/s clavado en el fondo: se frena", body.getUniqueId(), Math.round(10 * speed) / 10.0, Math.round(10 * turn * reach) / 10.0);
