@@ -1,0 +1,187 @@
+[29Dec2026 22:16:35.449] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeserverdev, --gameDir, ., --fml.fmlVersion, 4.0.46, --fml.mcVersion, 1.21.1, --fml.neoForgeVersion, 21.1.269, --fml.neoFormVersion, 20240808.144430, --nogui]
+[29Dec2026 22:16:35.453] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: JVM identified as Eclipse Adoptium OpenJDK 64-Bit Server VM 21.0.13.1+2-LTS
+[29Dec2026 22:16:35.455] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: ModLauncher 11.0.5+main.901c6ea8 starting: java version 21.0.13.1 by Eclipse Adoptium; OS Linux arch amd64 version 7.0.0-1024-azure
+[29Dec2026 22:16:35.588] [main/INFO] [net.neoforged.fml.loading.ImmediateWindowHandler/]: ImmediateWindowProvider not loading because launch target is forgeserverdev
+[29Dec2026 22:16:35.632] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=union:/home/runner/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.16.4+mixin.0.8.7/26d01f0567ab46e9ca0d2ed89d0ecc11aadbd433/sponge-mixin-0.16.4+mixin.0.8.7.jar%2394!/ Service=ModLauncher Env=SERVER
+[29Dec2026 22:16:36.196] [main/INFO] [net.neoforged.fml.loading.moddiscovery.locators.JarInJarDependencyLocator/]: Found 13 dependencies adding them to mods collection
+[29Dec2026 22:16:36.199] [main/INFO] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/]: 
+     Mod List:
+		Name Version (Mod Id)
+
+		Create 6.0.10 (create)
+		Create Aeronautics 1.3.3 (aeronautics)
+		Create Aeronautics 1.3.3 (aeronautics_bundled)
+		Create Offroad 1.3.3 (offroad)
+		Create Simulated 1.3.3 (simulated)
+		Flywheel 1.0.6 (flywheel)
+		Hundimiento 2.8.0 (hundimiento)
+		Minecraft 1.21.1 (minecraft)
+		NeoForge 21.1.269 (neoforge)
+		Ponder 1.0.82+mc1.21.1 (ponder)
+		Sable 2.0.7 (sable)
+		Sable Companion 1.6.0 (sablecompanion)
+		Veil 4.6.0 (veil)
+[29Dec2026 22:16:36.910] [main/INFO] [mixin/]: Compatibility level set to JAVA_21
+[29Dec2026 22:16:36.994] [main/INFO] [cpw.mods.modlauncher.LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeserverdev' with arguments [--gameDir, ., --nogui]
+[29Dec2026 22:16:37.119] [main/WARN] [mixin/]: Reference map 'simulated.refmap.json' for simulated.mixins.json could not be read. If this is a development environment you can ignore this message
+[29Dec2026 22:16:37.123] [main/WARN] [mixin/]: Reference map 'aeronautics.refmap.json' for aeronautics.mixins.json could not be read. If this is a development environment you can ignore this message
+[29Dec2026 22:16:37.143] [main/WARN] [mixin/]: Reference map 'ponder.refmap.json' for ponder-common.mixins.json could not be read. If this is a development environment you can ignore this message
+[29Dec2026 22:16:37.157] [main/INFO] [dev.ryanhcode.sable.mixin.AbstractSableMixinPlugin/]: Using Vanilla renderer mixins
+[29Dec2026 22:16:37.161] [main/INFO] [dev.ryanhcode.sable.mixin.AbstractSableMixinPlugin/]: Using Vanilla renderer mixins
+[29Dec2026 22:16:37.163] [main/WARN] [mixin/]: Reference map 'offroad.refmap.json' for offroad.mixins.json could not be read. If this is a development environment you can ignore this message
+[29Dec2026 22:16:38.499] [main/WARN] [mixin/]: Error loading class: org/jetbrains/annotations/ApiStatus$ScheduledForRemoval (java.lang.ClassNotFoundException: org.jetbrains.annotations.ApiStatus$ScheduledForRemoval)
+[29Dec2026 22:16:38.652] [main/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+[29Dec2026 22:16:47.003] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, location] and [teleport, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[29Dec2026 22:16:47.006] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, location] and [teleport, targets] with inputs: [0.1 -0.5 .9, 0 0 0]
+[29Dec2026 22:16:47.010] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, destination] and [teleport, targets] with inputs: [Player, 0123, @e, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[29Dec2026 22:16:47.014] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, targets] and [teleport, destination] with inputs: [Player, 0123, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[29Dec2026 22:16:47.016] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, targets, location] and [teleport, targets, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[29Dec2026 22:16:47.103] [modloading-worker-0/INFO] [Veil/]: Veil is initializing.
+[29Dec2026 22:16:47.177] [modloading-worker-0/INFO] [com.simibubi.create.Create/]: Create 6.0.10 initializing! Commit hash: ac0c444d9828da3453ae8cc65338e8de063286fb
+[29Dec2026 22:16:47.526] [modloading-worker-0/INFO] [net.neoforged.neoforge.common.NeoForgeMod/NEOFORGE-MOD]: NeoForge mod loading, version 21.1.269, for MC 1.21.1
+[29Dec2026 22:16:48.811] [modloading-worker-0/INFO] [dev.ryanhcode.sable.Sable/]: Sable loaded!
+[29Dec2026 22:16:51.249] [main/INFO] [com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService/]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[29Dec2026 22:16:51.255] [NeoForge Version Check/INFO] [net.neoforged.fml.VersionChecker/]: [create] Starting version check at https://api.modrinth.com/updates/create/forge_updates.json?neoforge=only
+[29Dec2026 22:16:51.323] [main/WARN] [net.minecraft.server.packs.VanillaPackResourcesBuilder/]: Assets URL 'union:/home/runner/work/Hundimiento-Mod/Hundimiento-Mod/build/moddev/artifacts/neoforge-21.1.269.jar%23128!/assets/.mcassetsroot' uses unexpected schema
+[29Dec2026 22:16:51.324] [main/WARN] [net.minecraft.server.packs.VanillaPackResourcesBuilder/]: Assets URL 'union:/home/runner/work/Hundimiento-Mod/Hundimiento-Mod/build/moddev/artifacts/neoforge-21.1.269.jar%23128!/data/.mcassetsroot' uses unexpected schema
+[29Dec2026 22:16:51.428] [main/INFO] [com.simibubi.create.Create/]: Created 157 recipes which will be injected into the game
+[29Dec2026 22:16:51.437] [main/INFO] [com.simibubi.create.Create/]: Created 0 tags which will be injected into the game
+[29Dec2026 22:16:51.558] [main/INFO] [net.minecraft.server.MinecraftServer/]: Found new data pack file/mapa, loading it automatically
+[29Dec2026 22:16:51.558] [main/INFO] [net.minecraft.server.MinecraftServer/]: Found new data pack create:dynamic_data, loading it automatically
+[29Dec2026 22:16:51.739] [NeoForge Version Check/INFO] [net.neoforged.fml.VersionChecker/]: [create] Found status: OUTDATED Current: 6.0.10 Target: 6.0.10+mc1.21.1
+[29Dec2026 22:16:52.223] [main/INFO] [net.minecraft.server.Main/]: No existing world data, creating new world
+[29Dec2026 22:16:53.250] [main/INFO] [net.minecraft.world.item.crafting.RecipeManager/]: Loaded 2957 recipes
+[29Dec2026 22:16:53.252] [main/ERROR] [net.minecraft.tags.TagLoader/]: Couldn't load tag minecraft:load as it is missing following references: 
+	mapa:ayuda (from file/mapa)
+[29Dec2026 22:16:53.620] [main/INFO] [net.minecraft.advancements.AdvancementTree/]: Loaded 2660 advancements
+[29Dec2026 22:16:54.805] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Starting minecraft server version 1.21.1
+[29Dec2026 22:16:54.805] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Loading properties
+[29Dec2026 22:16:54.806] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Default game type: CREATIVE
+[29Dec2026 22:16:54.806] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Generating keypair
+[29Dec2026 22:16:54.867] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Starting Minecraft server on *:25565
+[29Dec2026 22:16:54.907] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Adding UDP server channel future
+[29Dec2026 22:16:54.941] [Netty Epoll Server IO #0/INFO] [dev.ryanhcode.sable.Sable/]: Server UDP channel active
+[29Dec2026 22:16:54.941] [Server thread/INFO] [net.minecraft.server.network.ServerConnectionListener/]: Using epoll channel type
+[29Dec2026 22:16:54.947] [Server thread/WARN] [net.minecraft.server.dedicated.DedicatedServer/]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[29Dec2026 22:16:54.947] [Server thread/WARN] [net.minecraft.server.dedicated.DedicatedServer/]: The server will make no attempt to authenticate usernames. Beware.
+[29Dec2026 22:16:54.948] [Server thread/WARN] [net.minecraft.server.dedicated.DedicatedServer/]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[29Dec2026 22:16:54.948] [Server thread/WARN] [net.minecraft.server.dedicated.DedicatedServer/]: To change this, set "online-mode" to "true" in the server.properties file.
+[29Dec2026 22:16:55.020] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: Flotacion por grupos activada
+[29Dec2026 22:16:55.020] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Preparing level "Transatlantico"
+[29Dec2026 22:16:55.047] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Creating physics pipeline for ResourceKey[minecraft:dimension / minecraft:overworld] using RapierPhysicsPipelineProvider
+[29Dec2026 22:16:55.076] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Using game directory relative Sable Rapier native directory /home/runner/work/Hundimiento-Mod/Hundimiento-Mod/run/servidor/.sable/natives
+[29Dec2026 22:17:13.435] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Creating physics pipeline for ResourceKey[minecraft:dimension / minecraft:the_nether] using RapierPhysicsPipelineProvider
+[29Dec2026 22:17:13.468] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Creating physics pipeline for ResourceKey[minecraft:dimension / minecraft:the_end] using RapierPhysicsPipelineProvider
+[29Dec2026 22:17:13.494] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Preparing start region for dimension minecraft:overworld
+[29Dec2026 22:17:13.521] [Server thread/INFO] [net.minecraft.server.level.progress.LoggerChunkProgressListener/]: Time elapsed: 27 ms
+[29Dec2026 22:17:13.522] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Done (18.558s)! For help, type "help"
+[29Dec2026 22:17:13.567] [Server thread/INFO] [net.neoforged.neoforge.gametest.GameTestHooks/]: Enabled Gametest Namespaces: []
+[29Dec2026 22:17:13.600] [Server thread/INFO] [net.neoforged.neoforge.server.permission.PermissionAPI/]: Successfully initialized permission handler neoforge:default_handler
+[29Dec2026 22:17:38.872] [Vigia/ERROR] [com.leorivdia.hundimiento.Hundimiento/]: [vigia] el servidor lleva parado 23 s en:
+    java.base/jdk.internal.misc.Unsafe.park(Native Method)
+    java.base/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:269)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.waitForTasks(BlockableEventLoop.java:143)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:133)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerChunkCache$MainThreadExecutor.managedBlock(ServerChunkCache.java:533)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerChunkCache.getChunk(ServerChunkCache.java:159)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.Level.getChunk(Level.java:202)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.LevelReader.getChunk(LevelReader.java:134)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.Level.getChunk(Level.java:196)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerLevel.setChunkForced(ServerLevel.java:1402)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.PruebaMapa.run(PruebaMapa.java:73)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.Prueba.run(Prueba.java:191)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.Prueba.lambda$start$2(Prueba.java:60)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.ConsumerEventHandler.invoke(ConsumerEventHandler.java:27)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.EventBus.post(EventBus.java:360)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.EventBus.post(EventBus.java:328)
+    TRANSFORMER/neoforge@21.1.269/net.neoforged.neoforge.event.EventHooks.fireServerTickPost(EventHooks.java:1033)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:943)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:707)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:267)
+    java.base/java.lang.Thread.run(Thread.java:1583)
+    minecraft:overworld: luz pendiente false, updatingChunkMap 2171 (a medias 1957 [0, 0] minecraft:full x40 [-1, -1] minecraft:full x39 [-1, 0] minecraft:full x40 [-1, 1] minecraft:full x41 [0, -1] minecraft:full x39 [0, 1] minecraft:full x41), pendingUnloads 0 (a medias 0)
+    minecraft:the_nether: luz pendiente false, updatingChunkMap 0 (a medias 0), pendingUnloads 0 (a medias 0)
+    minecraft:the_end: luz pendiente false, updatingChunkMap 0 (a medias 0), pendingUnloads 0 (a medias 0)
+[29Dec2026 22:17:43.897] [Vigia/ERROR] [com.leorivdia.hundimiento.Hundimiento/]: [vigia] el servidor lleva parado 28 s en:
+    java.base/jdk.internal.misc.Unsafe.park(Native Method)
+    java.base/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:269)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.waitForTasks(BlockableEventLoop.java:143)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:133)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerChunkCache$MainThreadExecutor.managedBlock(ServerChunkCache.java:533)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerChunkCache.getChunk(ServerChunkCache.java:159)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.Level.getChunk(Level.java:202)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.LevelReader.getChunk(LevelReader.java:134)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.Level.getChunk(Level.java:196)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerLevel.setChunkForced(ServerLevel.java:1402)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.PruebaMapa.run(PruebaMapa.java:73)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.Prueba.run(Prueba.java:191)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.Prueba.lambda$start$2(Prueba.java:60)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.ConsumerEventHandler.invoke(ConsumerEventHandler.java:27)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.EventBus.post(EventBus.java:360)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.EventBus.post(EventBus.java:328)
+    TRANSFORMER/neoforge@21.1.269/net.neoforged.neoforge.event.EventHooks.fireServerTickPost(EventHooks.java:1033)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:943)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:707)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:267)
+    java.base/java.lang.Thread.run(Thread.java:1583)
+    minecraft:overworld: luz pendiente false, updatingChunkMap 2394 (a medias 2133 [0, 0] minecraft:full x66 [-1, -1] minecraft:full x65 [-1, 0] minecraft:full x66 [-1, 1] minecraft:full x67 [0, -1] minecraft:full x65 [0, 1] minecraft:full x67), pendingUnloads 0 (a medias 0)
+    minecraft:the_nether: luz pendiente false, updatingChunkMap 0 (a medias 0), pendingUnloads 0 (a medias 0)
+    minecraft:the_end: luz pendiente false, updatingChunkMap 0 (a medias 0), pendingUnloads 0 (a medias 0)
+[29Dec2026 22:17:48.911] [Vigia/ERROR] [com.leorivdia.hundimiento.Hundimiento/]: [vigia] el servidor lleva parado 33 s en:
+    java.base/jdk.internal.misc.Unsafe.park(Native Method)
+    java.base/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:269)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.waitForTasks(BlockableEventLoop.java:143)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:133)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerChunkCache$MainThreadExecutor.managedBlock(ServerChunkCache.java:533)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerChunkCache.getChunk(ServerChunkCache.java:159)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.Level.getChunk(Level.java:202)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.LevelReader.getChunk(LevelReader.java:134)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.world.level.Level.getChunk(Level.java:196)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.level.ServerLevel.setChunkForced(ServerLevel.java:1402)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.PruebaMapa.run(PruebaMapa.java:73)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.Prueba.run(Prueba.java:191)
+    TRANSFORMER/hundimiento@2.8.0/com.leorivdia.hundimiento.prueba.Prueba.lambda$start$2(Prueba.java:60)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.ConsumerEventHandler.invoke(ConsumerEventHandler.java:27)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.EventBus.post(EventBus.java:360)
+    MC-BOOTSTRAP/net.neoforged.bus/net.neoforged.bus.EventBus.post(EventBus.java:328)
+    TRANSFORMER/neoforge@21.1.269/net.neoforged.neoforge.event.EventHooks.fireServerTickPost(EventHooks.java:1033)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:943)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:707)
+    TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:267)
+    java.base/java.lang.Thread.run(Thread.java:1583)
+    minecraft:overworld: luz pendiente false, updatingChunkMap 2552 (a medias 2277 [0, 0] minecraft:full x92 [-1, -1] minecraft:full x91 [-1, 0] minecraft:full x91 [-1, 1] minecraft:full x91 [0, -1] minecraft:full x93 [0, 1] minecraft:full x91), pendingUnloads 0 (a medias 0)
+    minecraft:the_nether: luz pendiente false, updatingChunkMap 0 (a medias 0), pendingUnloads 0 (a medias 0)
+    minecraft:the_end: luz pendiente false, updatingChunkMap 0 (a medias 0), pendingUnloads 0 (a medias 0)
+[29Dec2026 22:17:49.717] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] mundo de -64 a 1312, planos de 29 x 88 x 269
+[29Dec2026 22:17:49.724] [Server thread/WARN] [net.minecraft.server.MinecraftServer/]: Can't keep up! Is the server overloaded? Running 34121ms or 682 ticks behind
+[29Dec2026 22:17:59.604] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] fondo en -40: -25, superficie 473
+[29Dec2026 22:17:59.605] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] fondo en 0: -28, superficie 473
+[29Dec2026 22:17:59.605] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] fondo en 60: -28, superficie 473
+[29Dec2026 22:18:05.656] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] montado en 6051 ms, masa 91158.0
+[29Dec2026 22:18:08.610] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 5 s: quilla a 16.49479507058379 bajo el mar, cabeceo -0.004141931484164422, escora -4.637243758870244E-4, v 0.10169813962136251, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 2.5314683107920724 ms, tick 29.189228 ms
+[29Dec2026 22:18:08.625] [Server thread/WARN] [net.minecraft.server.MinecraftServer/]: Can't keep up! Is the server overloaded? Running 3922ms or 78 ticks behind
+[29Dec2026 22:18:13.518] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 10 s: quilla a 16.504390851806875 bajo el mar, cabeceo -0.014211935380260983, escora -0.0042012623965524765, v 0.15401819117373017, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.547363761869334 ms, tick 15.781609 ms
+[29Dec2026 22:18:18.510] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 15 s: quilla a 16.682395773098506 bajo el mar, cabeceo -0.017723413674688777, escora -0.006465973296582197, v 0.16604645004657484, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.2018029642905261 ms, tick 9.605338 ms
+[29Dec2026 22:18:23.511] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 20 s: quilla a 16.71426050690485 bajo el mar, cabeceo -0.012233343306029876, escora -0.006117893482234806, v 0.12752595942539577, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.1962348896970503 ms, tick 8.263281 ms
+[29Dec2026 22:18:28.510] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 25 s: quilla a 16.713346978108632 bajo el mar, cabeceo -0.01305230189014257, escora -0.0049736651602936355, v 0.12977461980577124, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.148315792561134 ms, tick 7.422259 ms
+[29Dec2026 22:18:33.509] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 30 s: quilla a 16.713341850363804 bajo el mar, cabeceo -0.012986058045395073, escora -0.004501408930182361, v 0.12975959522490524, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.0946504421607337 ms, tick 6.954004 ms
+[29Dec2026 22:18:37.754] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: El casco d7dce2b7-4d2b-47e2-81ad-500f06b9248e cae con una escora de 0 grados hacia -1
+[29Dec2026 22:18:38.509] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 35 s: quilla a 16.713303714583276 bajo el mar, cabeceo -0.01299105560129034, escora -0.004463034266783406, v 0.1297800689971269, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.5265970610872812 ms, tick 8.529572 ms
+[29Dec2026 22:18:43.509] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 40 s: quilla a 16.71330352581458 bajo el mar, cabeceo -0.01298856425507094, escora -0.004521196842811948, v 0.12979254128135534, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.1971993755382644 ms, tick 6.737688 ms
+[29Dec2026 22:18:48.509] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 45 s: quilla a 16.713303439059587 bajo el mar, cabeceo -0.012987414469589204, escora -0.0045549488506483075, v 0.12980256974983542, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.4181294034723444 ms, tick 8.109103 ms
+[29Dec2026 22:18:53.509] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] 50 s: quilla a 16.71330332404915 bajo el mar, cabeceo -0.012985917028703525, escora -0.004561273773534895, v 0.12979800999171726, salas 685, huecos 1978, agua 0.0, chimeneas ?, mod 1.2332639092702022 ms, tick 6.752138 ms
+[29Dec2026 22:18:53.520] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] ordenes escritas en ./Transatlantico/datapacks/mapa/data/mapa/function, origen BlockPos{x=20481018, y=624, z=20481005}
+[29Dec2026 22:18:53.521] [Server thread/INFO] [com.leorivdia.hundimiento.Hundimiento/]: [prueba] PRUEBA SUPERADA
+[29Dec2026 22:18:53.554] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Stopping server
+[29Dec2026 22:18:53.557] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving players
+[29Dec2026 22:18:53.557] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving worlds
+[29Dec2026 22:18:55.549] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[Transatlantico]'/minecraft:overworld
+[29Dec2026 22:18:55.549] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Saving sub-levels for level 'ServerLevel[Transatlantico]'/minecraft:overworld
+[29Dec2026 22:18:55.733] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[Transatlantico]'/minecraft:the_nether
+[29Dec2026 22:18:55.733] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Saving sub-levels for level 'ServerLevel[Transatlantico]'/minecraft:the_nether
+[29Dec2026 22:18:55.737] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[Transatlantico]'/minecraft:the_end
+[29Dec2026 22:18:55.737] [Server thread/INFO] [dev.ryanhcode.sable.Sable/]: Saving sub-levels for level 'ServerLevel[Transatlantico]'/minecraft:the_end
+[29Dec2026 22:18:55.744] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (Transatlantico): All chunks are saved
+[29Dec2026 22:18:55.745] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[29Dec2026 22:18:55.745] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[29Dec2026 22:18:55.745] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage: All dimensions are saved
