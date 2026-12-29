@@ -6,7 +6,7 @@ package com.leorivdia.hundimiento.core;
  * apenas entra, y es la corriente la que lo va enterrando despues.
  */
 public enum Soil {
-    BARRO(8, 14, 1.2, 0.55), ARCILLA(17.5, 20, 1.5, 0.45), TIERRA(40, 40, 8, 0.22), ARENA(25, 30, 22, 0.3), GRAVA(60, 80, 40, 0.13);
+    BARRO(8, 14, 1.2, 0.55), ARCILLA(17.5, 20, 1.5, 0.45), TIERRA(40, 40, 8, 0.22), ARENA(25, 30, 22, 0.2), GRAVA(60, 80, 40, 0.13);
 
     /** Peso bajo el agua de un barco de acero inundado, en kPa por cada metro de alto que tiene el casco: unos 68 el Titanic y el Bismarck. */
     public static final double SHIP = 3.4;

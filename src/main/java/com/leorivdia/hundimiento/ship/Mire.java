@@ -513,6 +513,13 @@ final class Mire {
         push[3] = k * torque.x;
         push[4] = k * torque.y;
         push[5] = k * torque.z;
+        if (wreck && slender && !ship.meantToCapsize()) {
+            // Las maquinas, el lastre y el doble fondo van abajo, y arriba solo hay casetas ligeras: mientras se acuesta, su peso lo pone de pie.
+            HullGrid g = ship.grid();
+            double lever = 0.16 * Math.min(g.ny - 2, 1.5 * (alongX ? g.nz - 2 : g.nx - 2)) * down;
+            if (alongX) push[3] += lever * up.z();
+            else push[5] -= lever * up.x();
+        }
         inertia[0] = inertiaTensor.m00();
         inertia[1] = inertiaTensor.m10();
         inertia[2] = inertiaTensor.m20();
