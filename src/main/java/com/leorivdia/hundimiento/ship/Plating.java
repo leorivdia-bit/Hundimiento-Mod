@@ -110,6 +110,32 @@ final class Plating {
         keep(all);
     }
 
+    /** Un golpe de frente en la proa o en la popa: los costados se arrugan por detras como un acordeon. */
+    void accordion(Vector3d at, Vector3d in, double radius, double force) {
+        HullGrid g = ship.grid();
+        if (off() || g == null || ship.sim() == null) return;
+        boolean alongX = ship.sim().alongX;
+        double end = Math.abs(alongX ? in.x : in.z) / in.length();
+        if (end < 0.8) return;
+        RandomSource r = ship.level().random;
+        int sense = (alongX ? in.x : in.z) > 0 ? 1 : -1, wide = alongX ? g.nz : g.nx;
+        List<Strain.Entry> all = new ArrayList<>();
+        for (int side = -1; side <= 1; side += 2) for (int k = 0; k < 2; k++) {
+            double back = 2.5 + 5 * k + 2 * r.nextDouble(), y = at.y + (r.nextDouble() - 0.4) * radius;
+            // La piel del costado a esa altura, entrando desde fuera.
+            double skin = Double.NaN;
+            for (int c = 0; c < wide / 2 + 1 && Double.isNaN(skin); c++) {
+                int across = side > 0 ? wide - 1 - c : c;
+                int i = g.indexOfBlock((int) Math.floor(alongX ? at.x + sense * back : g.ox + across), (int) Math.floor(y), (int) Math.floor(alongX ? g.oz + across : at.z + sense * back));
+                if (i >= 0 && g.solid[i] != 0) skin = (alongX ? g.oz : g.ox) + across + (side > 0 ? 1 : 0);
+            }
+            if (Double.isNaN(skin)) continue;
+            all.add(new Strain.Dent(Strain.WRINKLE, r.nextInt(1 << 20), alongX ? at.x + sense * back : skin, y, alongX ? skin : at.z + sense * back, alongX ? 0 : side, 0, alongX ? side : 0,
+                    alongX ? 1 : 0, 0.3 * (r.nextDouble() - 0.5), alongX ? 0 : 1, 4 + 2 * r.nextDouble(), Math.max(3, radius), 2.4, Math.min(0.95, 0.75 * force) * (k == 0 ? 1 : 0.6)));
+        }
+        keep(all);
+    }
+
     /** Un hueco con los bordes doblados hacia way: hacia fuera si ha reventado, hacia dentro si algo lo ha atravesado. */
     void hole(double x, double y, double z, Vector3d way, double long_, double tall, double depth) {
         if (off() || way.lengthSquared() < 1e-6) return;

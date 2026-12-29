@@ -109,6 +109,10 @@ final class PruebaCliente {
             if (PruebaChapa.tick(mc, tick)) mc.stop();
             return;
         }
+        if (System.getProperty("hundimiento.guion", "todo").equals("golpes")) {
+            if (PruebaGolpes.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (System.getProperty("hundimiento.guion", "todo").equals("pecio")) {
             if (PruebaPecio.tick(mc, tick)) mc.stop();
             return;

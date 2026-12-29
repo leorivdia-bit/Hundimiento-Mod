@@ -17,7 +17,7 @@ import static com.leorivdia.hundimiento.client.PruebaCliente.shot;
 
 /** Un casco alto de lana y madera al que se le hacen abolladuras, arrugas, grietas y boquetes, para ver de cerca como se dibujan. */
 final class PruebaChapa {
-    private static final int LX = 19, LY = 19, LZ = 84, TOP = 30;
+    static final int LX = 19, LY = 19, LZ = 84, TOP = 30;
     private static volatile Prueba.Hull hull;
     private static volatile Vector3d eye, look;
 
@@ -29,7 +29,7 @@ final class PruebaChapa {
         return Math.min(9, Math.min((bow + y / 3) / 2 + (y > 8 ? 1 : 0), z / 2 + 3));
     }
 
-    private static BlockState shape(int x, int y, int z) {
+    static BlockState shape(int x, int y, int z) {
         int off = Math.abs(x - 9), w = half(Math.min(y, 13), z);
         if (y < 14) {
             if (off > w) return null;

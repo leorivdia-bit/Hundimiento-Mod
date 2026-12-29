@@ -3,17 +3,26 @@ package com.leorivdia.hundimiento.client;
 import com.leorivdia.hundimiento.core.Curve;
 import com.leorivdia.hundimiento.core.Strain;
 import com.leorivdia.hundimiento.core.Tint;
+import com.leorivdia.hundimiento.core.Wear;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Supplier;
 
-/** Las ocho esquinas de un bloque de un casco deformado. Cada punto de su dibujo se mueve segun las que tenga mas cerca. Uno por hilo. */
+/**
+ * Como se dibuja un bloque de un casco castigado. Cada punto de su dibujo se mueve segun las ocho esquinas que tenga mas cerca; encima lleva los aranazos, la
+ * pintura saltada, el hollin y el oxido; y si le han arrancado un trozo, se dibuja a pedazos. Uno por hilo.
+ */
 public final class Warp {
     private static final ThreadLocal<Warp> HERE = ThreadLocal.withInitial(Warp::new);
 
@@ -23,23 +32,50 @@ public final class Warp {
     private final float[] point = new float[3];
     private final BlockPos.MutableBlockPos next = new BlockPos.MutableBlockPos();
     private final Patina.Look look = new Patina.Look();
-    private boolean bent, loose, aged;
+    private final Wounds.Near hurt = new Wounds.Near();
+    private final Wear.Map marks = hurt::mark;
+    private final double[] spot = new double[4];
+    /** Hollin de cada esquina, de 0 a 1. */
+    private final float[] smoke = new float[8];
+    private final boolean[] hidden = new boolean[6];
+    private boolean bent, loose, aged, sooty;
+    /** Lo que tiene apuntado este bloque, de que esta hecho y los pedazos que le quedan. */
+    private int mark, kind;
+    private long cells = Wear.WHOLE;
+    private BlockGetter level;
+    private final BlockPos.MutableBlockPos here = new BlockPos.MutableBlockPos();
 
     public static Warp get() {
         return HERE.get();
     }
 
-    /** Prepara un bloque. Devuelve false si se dibuja donde siempre. */
-    public boolean start(BlockGetter level, BlockState state, BlockPos pos) {
-        bent = loose = false;
-        aged = look.start(level, state, pos);
-        return shape(level, pos) || aged;
+    /** Lo mismo que start para lo que el juego dibuja aparte, como un cofre: solo hace falta saber cuanto se ha movido la chapa. */
+    public boolean place(BlockGetter level, BlockState state, BlockPos pos) {
+        bent = loose = sooty = aged = false;
+        cells = Wear.WHOLE;
+        mark = 0;
+        shape(level, state, pos, false);
+        return bent;
     }
 
-    private boolean shape(BlockGetter level, BlockPos pos) {
+    /** Prepara un bloque. Devuelve false si se dibuja como siempre. */
+    public boolean start(BlockGetter level, BlockState state, BlockPos pos) {
+        bent = loose = sooty = false;
+        cells = Wear.WHOLE;
+        mark = 0;
+        this.level = level;
+        here.set(pos);
+        open = -1;
+        aged = look.start(level, state, pos);
+        boolean hurts = hurt.start(level, pos);
+        shape(level, state, pos, hurts);
+        return bent || loose || sooty || aged || mark != 0;
+    }
+
+    private void shape(BlockGetter level, BlockState state, BlockPos pos, boolean hurts) {
         Strain.Entry[] entries = Strains.near(pos);
         Curve curve = Bends.at(pos.getX(), pos.getZ());
-        if (entries == null && curve == null) return false;
+        if (entries == null && curve == null && !hurts) return;
         float low = 0, high = 0;
         if (curve != null) {
             int slice = curve.alongX ? pos.getX() : pos.getZ();
@@ -55,18 +91,85 @@ public final class Warp {
                 y += (float) probe.dy;
                 z = (float) probe.dz;
             }
+            if (hurts) {
+                Wear.corner(marks, pos.getX() + (c & 1), pos.getY() + (c >> 1 & 1), pos.getZ() + (c >> 2), spot);
+                x += (float) spot[0];
+                y += (float) spot[1];
+                z += (float) spot[2];
+                smoke[c] = (float) spot[3];
+                sooty |= smoke[c] > 0.02f;
+            }
             corner[3 * c] = x;
             corner[3 * c + 1] = y;
             corner[3 * c + 2] = z;
             most = Math.max(most, Math.abs(x) + Math.abs(y) + Math.abs(z));
         }
-        if (most < 0.004f) return false;
-        bent = true;
-        if (entries != null) for (int side = 0; side < 6 && !loose; side++) {
-            BlockState there = level.getBlockState(next.setWithOffset(pos, Direction.from3DDataValue(side)));
-            if (!there.isAir()) loose = !Strain.joined(entries, probe, pos.getX(), pos.getY(), pos.getZ(), side);
+        bent = most >= 0.004f;
+        if (hurts) {
+            mark = hurt.mark(pos.getX(), pos.getY(), pos.getZ());
+            kind = Wounds.kind(state);
+            if (whole(level, state, pos)) cells = Wear.carve(hurt, pos.getX(), pos.getY(), pos.getZ(), kind);
         }
+        if (entries == null && !hurts) return;
+        for (int side = 0; side < 6; side++) {
+            hidden[side] = false;
+            BlockState there = level.getBlockState(next.setWithOffset(pos, Direction.from3DDataValue(side)));
+            if (there.isAir()) continue;
+            boolean joined = entries == null || !bent || Strain.joined(entries, probe, pos.getX(), pos.getY(), pos.getZ(), side);
+            if (joined && hurts && whole(level, there, next)) joined = !Wear.open(Wear.carve(hurt, next.getX(), next.getY(), next.getZ(), Wounds.kind(there)), side ^ 1);
+            if (!joined) loose = true;
+            hidden[side] = joined && there.isSolidRender(level, next);
+        }
+        if (cells != Wear.WHOLE) loose = true;
+    }
+
+    /** Si el bloque es un cubo entero: a los demas no se les puede arrancar un trozo asi como asi. */
+    private static boolean whole(BlockGetter level, BlockState state, BlockPos pos) {
+        return !state.hasBlockEntity() && state.isCollisionShapeFullBlock(level, pos) && !state.liquid();
+    }
+
+    /** Si a este bloque le faltan trozos: cada una de sus caras se dibuja a pedazos, con cut. */
+    public boolean carved() {
+        return cells != Wear.WHOLE;
+    }
+
+    /** Si la cara da a un vecino que la tapa y no hace falta dibujarla. */
+    public boolean skip(BakedQuad quad) {
+        return loose && hidden[quad.getDirection().get3DDataValue()] && !carved() && outer(quad);
+    }
+
+    /** Si esta en la piel del bloque, y no por dentro. */
+    private static boolean outer(BakedQuad quad) {
+        int[] data = quad.getVertices();
+        int stride = data.length / 4, side = quad.getDirection().get3DDataValue(), axis = side < 2 ? 1 : side < 4 ? 2 : 0;
+        for (int i = 0; i < 4; i++) if (Math.abs(Float.intBitsToFloat(data[i * stride + axis]) - (side & 1)) > 0.01f) return false;
         return true;
+    }
+
+    // ---------------------------------------------------------------- la luz de dentro de un roto
+
+    private int open = -1;
+
+    /** Una cara que da a un bloque macizo no recibe luz; si se ve por un roto, le llega la del lado que esta abierto. */
+    public int light(BlockAndTintGetter level, BakedQuad quad, int own) {
+        if (!loose || !level.getBlockState(next.setWithOffset(here, quad.getDirection())).isSolidRender(level, next)) return own;
+        if (open < 0) {
+            int sky = 0, block = 0;
+            for (int side = 0; side < 6; side++) {
+                next.setWithOffset(here, Direction.from3DDataValue(side));
+                if (level.getBlockState(next).isSolidRender(level, next)) continue;
+                int l = LevelRenderer.getLightColor(level, next);
+                sky = Math.max(sky, l >> 16);
+                block = Math.max(block, l & 0xFFFF);
+            }
+            open = sky << 16 | block;
+        }
+        return Math.max(own >> 16, open >> 16) << 16 | Math.max(own & 0xFFFF, open & 0xFFFF);
+    }
+
+    /** Si esa cara da a un bloque macizo, y por eso el juego la da casi negra. */
+    public boolean buried(BlockAndTintGetter level, BakedQuad quad) {
+        return loose && level.getBlockState(next.setWithOffset(here, quad.getDirection())).isSolidRender(level, next);
     }
 
     public boolean bent() {
@@ -158,10 +261,20 @@ public final class Warp {
         }
         veiled = null;
         drained = null;
+        extras.clear();
+        if (inner > 0) {
+            glow *= 0.92f - 0.1f * inner;
+            if (sooty) for (int i = 0; i < 4; i++) data[i * stride + 3] = times(data[i * stride + 3], Wear.smoke(0xFFFFFF, sootAt(i)));
+            return new BakedQuad(data, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
+        }
+        int own = mark == 0 ? 0 : Patina.average(quad.getSprite());
+        if (sooty) for (int i = 0; i < 4; i++) data[i * stride + 3] = times(data[i * stride + 3], Wear.smoke(0xFFFFFF, sootAt(i)));
+        if (mark != 0 && (!aged || look.ripe() < 0.6)) scar(quad, data, own);
         if (aged) {
             look.face(quad.getDirection(), quad.getSprite());
             for (int i = 0; i < 4; i++) {
                 tints[i] = look.tint(before[3 * i], before[3 * i + 1], before[3 * i + 2]);
+                if (sooty) tints[i] = Wear.smoke(tints[i], sootAt(i) * (1 - 0.7 * look.ripe()));
                 if (look.washed()) data[i * stride + 3] = times(data[i * stride + 3], look.wash(tints[i]));
             }
             if (look.veil != null) {
@@ -173,6 +286,147 @@ public final class Warp {
             }
         }
         return new BakedQuad(data, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
+    }
+
+    /** El hollin que le toca a una esquina de la cara que se esta doblando. */
+    private double sootAt(int i) {
+        float x = Math.max(0, Math.min(1, before[3 * i])), y = Math.max(0, Math.min(1, before[3 * i + 1])), z = Math.max(0, Math.min(1, before[3 * i + 2]));
+        double out = 0;
+        for (int c = 0; c < 8; c++) out += ((c & 1) == 0 ? 1 - x : x) * ((c & 2) == 0 ? 1 - y : y) * ((c & 4) == 0 ? 1 - z : z) * smoke[c];
+        return out;
+    }
+
+    // ---------------------------------------------------------------- aranazos, pintura saltada y grietas
+
+    private final List<BakedQuad> extras = new ArrayList<>();
+
+    /** Las marcas del golpe que lleva encima la ultima cara que ha pasado por bend. */
+    public List<BakedQuad> extras() {
+        return extras;
+    }
+
+    /** Las marcas de un golpe en la cara que lo ha recibido: pintura rozada, surcos hasta el metal y desconchones; en un cristal, la estrella de grietas. */
+    private void scar(BakedQuad quad, int[] data, int own) {
+        int side = quad.getDirection().get3DDataValue(), way = Wear.way(mark), level = Wear.level(mark), axis = side < 2 ? 1 : side < 4 ? 2 : 0;
+        Marks art = Marks.get();
+        double luck = Strain.hash(here.getX(), here.getY(), here.getZ());
+        if (kind == Wear.GLASS) {
+            if (level >= 8) extras.add(paint(quad, data, art.stars()[(int) (luck * 2.99)][Math.min(3, level / 22)], 0.004f, Wear.bare(kind, 0), axis == 0 ? 2 : 0, axis == 1 ? 2 : 1, false));
+            return;
+        }
+        if (way > 5 || side != (way ^ 1)) return;
+        int bare = Wear.bare(kind, Wear.age(mark)), scrape = Wear.scrape(mark), along = Wear.axis(mark) - 1;
+        if (level >= 12) extras.add(paint(quad, data, art.chips()[(int) (luck * 5.99)][level < 28 ? 0 : level < 50 ? 1 : 2], 0.004f, bare, axis == 0 ? 2 : 0, axis == 1 ? 2 : 1, false));
+        if (scrape == 0 || along < 0 || along == axis) return;
+        // Los surcos siguen de un bloque a otro: la fila la decide lo que no cambia a lo largo del roce.
+        int across = 3 - along - axis, x = along == 0 ? 0 : here.getX(), y = along == 1 ? 0 : here.getY(), z = along == 2 ? 0 : here.getZ(), row = (int) (7.99 * Strain.hash(x, y, z + 31L * axis)), much = scrape < 3 ? 0 : scrape < 6 ? 1 : 2;
+        boolean start = Wear.scrape(hurt.mark(here.getX() - (along == 0 ? 1 : 0), here.getY() - (along == 1 ? 1 : 0), here.getZ() - (along == 2 ? 1 : 0))) == 0,
+                end = Wear.scrape(hurt.mark(here.getX() + (along == 0 ? 1 : 0), here.getY() + (along == 1 ? 1 : 0), here.getZ() + (along == 2 ? 1 : 0))) == 0;
+        extras.add(paint(quad, data, art.rubs()[row][much], 0.005f, Wear.scuffed(own, kind, Wear.age(mark)), along, across, end));
+        extras.add(paint(quad, data, (start || end ? art.tips() : art.lines())[row][much], 0.006f, bare, along, across, end && !start));
+    }
+
+    /** La misma cara con un dibujo encima. u y v son los ejes del bloque que siguen el ancho y el alto del dibujo. */
+    private BakedQuad paint(BakedQuad quad, int[] shape, TextureAtlasSprite to, float lift, int color, int u, int v, boolean flip) {
+        int[] data = shape.clone();
+        int stride = data.length / 4;
+        float[] n = normal(after);
+        for (int i = 0; i < 4; i++) {
+            int at = i * stride;
+            for (int k = 0; k < 3 && n != null; k++) data[at + k] = Float.floatToRawIntBits(after[3 * i + k] + lift * n[k]);
+            data[at + 3] = flip(sooty ? Wear.smoke(color, sootAt(i)) : color);
+            float a = Math.max(0, Math.min(1, before[3 * i + u])), b = Math.max(0, Math.min(1, before[3 * i + v]));
+            data[at + 4] = Float.floatToRawIntBits(to.getU(flip ? 1 - a : a));
+            data[at + 5] = Float.floatToRawIntBits(to.getV(1 - b));
+        }
+        return new BakedQuad(data, -1, quad.getDirection(), to, quad.isShade(), quad.hasAmbientOcclusion());
+    }
+
+    // ---------------------------------------------------------------- bloques a los que les falta un trozo
+
+    /** Lo hondo que esta la carita que se va a doblar, en cuartos de bloque: por dentro no lleva ni pintura ni manchas. */
+    private int inner;
+
+    public void depth(int layer) {
+        inner = layer;
+    }
+
+    /** Las caritas en las que se queda una cara del bloque, con lo hondo que esta cada una en depths. */
+    public BakedQuad[] cut(BakedQuad quad) {
+        int side = quad.getDirection().get3DDataValue(), axis = side < 2 ? 1 : side < 4 ? 2 : 0, ua = axis == 0 ? 1 : 0, va = axis == 2 ? 1 : 2;
+        if (!outer(quad)) return NOTHING;
+        int[] data = quad.getVertices();
+        int stride = data.length / 4;
+        // Que esquina de la cara es cada una. Lo que no ocupa la cara entera es un adorno, y se queda sin dibujar.
+        int c00 = -1, c10 = -1, c01 = -1;
+        int[] a = new int[4], b = new int[4];
+        for (int i = 0; i < 4; i++) {
+            float u = Float.intBitsToFloat(data[i * stride + ua]), v = Float.intBitsToFloat(data[i * stride + va]);
+            a[i] = Math.round(u);
+            b[i] = Math.round(v);
+            if (Math.abs(u - a[i]) > 0.02f || Math.abs(v - b[i]) > 0.02f) return NOTHING;
+            if (a[i] == 0 && b[i] == 0) c00 = i;
+            if (a[i] == 1 && b[i] == 0) c10 = i;
+            if (a[i] == 0 && b[i] == 1) c01 = i;
+        }
+        if (c00 < 0 || c10 < 0 || c01 < 0) return NOTHING;
+        float u0 = Float.intBitsToFloat(data[c00 * stride + 4]), v0 = Float.intBitsToFloat(data[c00 * stride + 5]), uu = Float.intBitsToFloat(data[c10 * stride + 4]) - u0, uv = Float.intBitsToFloat(data[c10 * stride + 5]) - v0,
+                vu = Float.intBitsToFloat(data[c01 * stride + 4]) - u0, vv = Float.intBitsToFloat(data[c01 * stride + 5]) - v0;
+        boolean covered = hidden[side];
+        if (!covered && !Wear.open(cells, side)) {
+            int[] faces = Wear.faces(cells, side);
+            boolean plain = true;
+            for (int f : faces) plain &= (f & 3) == 0;
+            if (plain) {
+                depths[0] = 0;
+                return new BakedQuad[]{quad};
+            }
+        }
+        int[] faces = Wear.faces(cells, side), grid = new int[3];
+        BakedQuad[] out = new BakedQuad[faces.length];
+        if (depths.length < faces.length) depths = new int[64];
+        Marks art = Marks.get();
+        TextureAtlasSprite torn = (kind == Wear.WOOD ? art.split() : art.torn())[here.getX() + here.getY() + here.getZ() & 3];
+        int own = Patina.average(quad.getSprite()), color = flip(kind == Wear.WOOD || kind == Wear.STONE ? lighter(own) : Wear.bare(kind, Math.max(Wear.age(mark), aged ? 7 : 0)));
+        int n = 0;
+        for (int f : faces) {
+            int layer = f & 3, fa = f >> 2 & 3, fb = f >> 4;
+            if (layer == 0 && covered) continue;
+            int[] cell = data.clone();
+            for (int i = 0; i < 4; i++) {
+                int at = i * stride;
+                grid[axis] = (side & 1) == 1 ? 4 - layer : layer;
+                grid[ua] = fa + a[i];
+                grid[va] = fb + b[i];
+                for (int k = 0; k < 3; k++) cell[at + k] = Float.floatToRawIntBits((float) (grid[k] / 4.0 + Wear.jag(here.getX(), here.getY(), here.getZ(), grid[0], grid[1], grid[2], k)));
+                float u = Float.intBitsToFloat(cell[at + ua]), v = Float.intBitsToFloat(cell[at + va]);
+                if (layer == 0) {
+                    cell[at + 4] = Float.floatToRawIntBits(u0 + u * uu + v * vu);
+                    cell[at + 5] = Float.floatToRawIntBits(v0 + u * uv + v * vv);
+                } else {
+                    cell[at + 3] = color;
+                    cell[at + 4] = Float.floatToRawIntBits(torn.getU(u));
+                    cell[at + 5] = Float.floatToRawIntBits(torn.getV(1 - v));
+                }
+            }
+            depths[n] = layer;
+            out[n++] = layer == 0 ? new BakedQuad(cell, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion())
+                    : new BakedQuad(cell, -1, quad.getDirection(), torn, quad.isShade(), quad.hasAmbientOcclusion());
+        }
+        return n == out.length ? out : Arrays.copyOf(out, n);
+    }
+
+    private static final BakedQuad[] NOTHING = {};
+    private int[] depths = new int[64];
+
+    public int depthOf(int i) {
+        return depths[i];
+    }
+
+    private static int lighter(int rgb) {
+        int out = 0;
+        for (int s = 0; s < 24; s += 8) out |= Math.min(255, (int) ((rgb >> s & 255) * 1.24 + 8)) << s;
+        return out;
     }
 
     /** Los colores van en rojo, verde, azul y opacidad, de menos a mas; by, en cambio, con el rojo arriba. */
@@ -219,7 +473,7 @@ public final class Warp {
 
     /** Los carambanos de oxido que cuelgan del bloque, cuando pasa su cara de abajo; null si no le tocan. Dos planos cruzados, vistos por los dos lados. */
     public BakedQuad[] drips(BakedQuad quad) {
-        if (!aged || quad.getDirection() != look.up().getOpposite()) return null;
+        if (!aged || carved() || quad.getDirection() != look.up().getOpposite()) return null;
         TextureAtlasSprite sprite = look.drip();
         if (sprite == null) return null;
         Direction down = quad.getDirection();

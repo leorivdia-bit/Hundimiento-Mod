@@ -39,7 +39,6 @@ final class Effects {
         for (ClientShip ship : ClientShips.all()) {
             ClientSubLevel body = ClientShips.body(ship);
             if (body == null) continue;
-            Cracks.tick(mc, ship, body, ear);
             ship.lights.tick(mc.level, body, ear);
             if (ship.layout == null || ship.sim == null) continue;
             if (mc.level.getGameTime() % 10 == 0) ship.findSea(mc.level, body);
