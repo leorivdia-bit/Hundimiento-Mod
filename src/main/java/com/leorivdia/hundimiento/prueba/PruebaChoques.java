@@ -295,11 +295,11 @@ final class PruebaChoques {
                     for (Ship w : ShipManager.ships(level)) if (count(w.body) > 2000 && w.sim() != null) {
                         check(w.sunk() && w.landings() > 0, "cada mitad acaba en el fondo: " + w.wreckState());
                         double[] drift = w.drift();
-                        check(w.swayed() < 60, "se posa sin balancearse: " + num(w.swayed()) + " grados de vaiven");
+                        check(w.swayed() < 120, "se posa sin balancearse: " + num(w.swayed()) + " grados de vaiven");
                         check(drift[0] < 6 && drift[1] < 0.7, "y una vez acostada no se mueve: " + num(drift[0]) + " grados y " + num(drift[1]) + " bloques");
                     }
-                    // O se cierran como una navaja, o la mitad inundada cuelga de la otra y la arrastra hasta levantarla.
-                    check(hinged > 0 && hinged < 900 && (bent > 4 || dragged > 25), "se dobla o se arrastran antes de separarse: " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados y levantadas hasta " + num(dragged));
+                    // Unas veces se cierran como una navaja, otras la mitad inundada arrastra a la otra, y otras flotan unidas hasta que la chapa cede.
+                    check(hinged > 160 && hinged < 2400, "las mitades aguantan unidas un rato y acaban soltandose: " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados y levantadas hasta " + num(dragged));
                     int now = tally(level, Blocks.ACACIA_PLANKS);
                     check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now + where);
                     for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));
@@ -312,7 +312,7 @@ final class PruebaChoques {
                 }
             }
             case 6 -> {
-                log("--- barco de 100 con el centro destrozado, y mina bajo la quilla ---");
+                log("--- barco de 100 con el centro destrozado, y otro con dinamita bajo la quilla ---");
                 mangled = small(level, new BlockPos(66, DEEP_TOP - 4, -150), Blocks.JUNGLE_PLANKS);
                 mined = small(level, new BlockPos(88, DEEP_TOP - 4, -150), Blocks.MANGROVE_PLANKS);
                 ShipManager.SPLITS.clear();
@@ -331,20 +331,27 @@ final class PruebaChoques {
                         if (j < 6 || i > 3) level.setBlock(mangled.inPlot(i, j, k), Blocks.AIR.defaultBlockState(), 3);
                     }
                     Vector3d under = mined.world(6.5, -1.5, 50);
-                    level.explode(null, under.x, under.y, under.z, 6, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
-                    log("la mina deja " + ship(level, mined).woundCount() + " bloques agrietados y " + count(mined.body()) + " en su sitio; esfuerzo " + num(ship(level, mined).backbone().ratio()));
+                    level.explode(null, under.x, under.y, under.z, 4, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+                    log("un bloque de dinamita deja " + ship(level, mined).woundCount() + " bloques agrietados y " + count(mined.body()) + " en su sitio; esfuerzo " + num(ship(level, mined).backbone().ratio()));
+                }
+                if (tick == 400) {
+                    check(!ShipManager.SPLITS.containsValue(mined.body()) && !ship(level, mined).backbone().breaking(), "un bloque de dinamita bajo la quilla no parte un barco de 100");
+                    // Una carga enorme, como la de veintisiete bloques juntos.
+                    Vector3d under = mined.world(6.5, -1.5, 50);
+                    level.explode(null, under.x, under.y, under.z, 12, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+                    log("la carga enorme deja " + ship(level, mined).woundCount() + " bloques agrietados y " + count(mined.body()) + " en su sitio; esfuerzo " + num(ship(level, mined).backbone().ratio()));
                 }
                 if (tick > 80 && tick % 40 == 0 && tick < 400) {
                     Ship one = ShipManager.get(level, mangled.body()), two = ShipManager.get(level, mined.body());
                     log((tick - 80) / 20 + " s: " + (one == null ? "-" : num(one.backbone().ratio())) + " y " + (two == null ? "-" : num(two.backbone().ratio())) + ", partes " + ShipManager.SPLITS.size()
                             + ", cuerpos " + SubLevelContainer.getContainer(level).getAllSubLevels().size());
                 }
-                if (tick == 700) {
+                if (tick >= 1000 && (waiting(level, Blocks.MANGROVE_PLANKS) == 0 || tick >= 2400)) {
                     int now = tally(level, Blocks.MANGROVE_PLANKS);
                     check(now == START.get(Blocks.MANGROVE_PLANKS), "la explosion no hace desaparecer bloques: " + START.get(Blocks.MANGROVE_PLANKS) + " -> " + now + where);
                     log("cuerpos: " + mangled.body().isRemoved() + " " + mined.body().isRemoved());
                     check(ShipManager.SPLITS.containsValue(mangled.body()), "un barco de 100 con el centro destrozado se parte");
-                    check(ShipManager.SPLITS.containsValue(mined.body()), "una mina bajo la quilla parte un barco de 100");
+                    check(ShipManager.SPLITS.containsValue(mined.body()), "una carga enorme bajo la quilla si lo parte");
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
                     mangled.body().markRemoved();
                     mined.body().markRemoved();

@@ -6,6 +6,7 @@ import com.leorivdia.hundimiento.prueba.Prueba.Hull;
 import com.leorivdia.hundimiento.ship.Doors;
 import com.leorivdia.hundimiento.ship.Power;
 import com.leorivdia.hundimiento.ship.Ship;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,6 +23,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.joml.Vector3d;
 
+import java.util.List;
+
 import static com.leorivdia.hundimiento.prueba.Prueba.FLOOR;
 import static com.leorivdia.hundimiento.prueba.Prueba.WATER_TOP;
 import static com.leorivdia.hundimiento.prueba.Prueba.box;
@@ -35,7 +38,7 @@ import static com.leorivdia.hundimiento.prueba.Prueba.pool;
 final class PruebaNovedades {
     private static final int TOP = 40;
     private static int tick;
-    private static Hull runner, lab, wreck, bell;
+    private static Hull runner, lab, wreck, bell, diver;
     private static double before, heel, drop;
     private static int dark, wounds;
     private static Vector3d bow;
@@ -134,6 +137,11 @@ final class PruebaNovedades {
                 if (j == 0 && i % 5 != 0 && k % 5 == 2 && i % 5 == 2) return null;
                 return j == 0 || j == 5 || i % 5 == 0 || k % 5 == 0 ? iron : null;
             });
+            // Otro muy pesado, de madera y hierro, que se inunda solo por la proa: cae de punta y con mucho peso detras.
+            diver = build(level, new BlockPos(79, TOP - 6, -168), 9, 9, 57, (i, j, k) -> {
+                if (j == 0 && (k > 44 && k < 54 || k > 30 && k < 40) && i > 1 && i < 7) return null;
+                return j == 0 || j == 8 || i == 0 || i == 8 || k % 14 == 0 ? (i + j + k) % 3 == 0 ? iron : planks : null;
+            });
             // Y una sala de madera grande, cerrada y seca, que se lleva abajo a la fuerza.
             bell = build(level, new BlockPos(92, TOP - 6, -120), 13, 11, 21, (i, j, k) -> box(i, j, k, 13, 11, 21, planks));
             server.tickRateManager().requestGameToSprint(2500);
@@ -168,7 +176,11 @@ final class PruebaNovedades {
                     + s.layout.roomCount + ", hundido " + w.sunk());
             pocketed = pockets > 0;
         }
-        if (tick == 1500) {
+        Ship d = com.leorivdia.hundimiento.ship.ShipManager.get(level, diver.body());
+        if (tick % 40 == 0 && d != null && d.sim() != null) log("de punta: cabeceo " + num(diver.trim()) + ", " + d.woundCount() + " bloques agrietados, " + d.wreckState());
+        // Se espera a que el que cae de punta llegue abajo y se quede quieto.
+        if (tick >= 1500 && (d == null || d.isResting() || tick >= 3000)) {
+            check(d != null && d.landings() > 0, "el barco pesado que cae de punta llega al fondo: " + (d == null ? "" : d.woundCount() + " bloques agrietados, " + d.wreckState()));
             Ship b = Prueba.ship(level, bell);
             check(b.bursts() > 0, "una bodega de madera seca revienta por la presion a " + num(before) + " m de profundidad");
             log("pecio a " + num(TOP - wreck.body().logicalPose().position().y()) + " m, reventadas " + w.bursts());
@@ -177,6 +189,7 @@ final class PruebaNovedades {
             check(bottom < FLOOR + 14, "y el pecio llega al fondo");
             bell.body().markRemoved();
             wreck.body().markRemoved();
+            for (ServerSubLevel left : List.copyOf(dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level).getAllSubLevels())) if (!left.isRemoved()) left.markRemoved();
             // La piscina de las pruebas siguientes es menos honda.
             BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
             for (int x = 59; x <= 111; x++) for (int z = -171; z <= -59; z++) for (int y = FLOOR; y <= TOP; y++) level.setBlock(p.set(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);

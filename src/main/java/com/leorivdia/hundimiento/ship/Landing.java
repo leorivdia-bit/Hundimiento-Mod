@@ -173,7 +173,8 @@ final class Landing {
             }
             if (total <= 0) l.slices = null;
             else for (int i = 0; i < l.slices.length; i++) l.slices[i] /= total;
-            l.blow = 2 * energy / Math.max(0.5, speed) / 0.4;
+            // La energia se gasta en lo que se clava, contando el agua que arrastra, y el empujon mas fuerte llega al final.
+            l.blow = 3 * energy / Math.max(0.6, depth);
         }
         Map<Long, Integer> where = new HashMap<>();
         double sx = Furrow.x(column[start]), sz = Furrow.z(column[start]);

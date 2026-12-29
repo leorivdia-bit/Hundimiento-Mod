@@ -106,6 +106,26 @@ public final class Backbone {
         double blow = b.ratio() / Config.RESISTENCIA.get();
         Hundimiento.LOG.info("El golpe contra el fondo dobla el casco {} al {}% de lo que aguanta", ship.body.getUniqueId(), Math.round(100 * blow));
         if (blow > 1) start(b.slice(), sim.alongX, b.fromTop());
+        else if (blow > 0.45) buckle(b.slice(), sim.alongX, blow);
+    }
+
+    /** No llega a partirse, pero el casco queda rajado de arriba abajo por donde mas ha sufrido, como la proa del Titanic. */
+    private void buckle(int slice, boolean alongX, double blow) {
+        var l = ship.sim().layout;
+        ServerLevel level = ship.level();
+        RandomSource random = level.random;
+        int at = slice + (alongX ? l.ox : l.oz), c0 = alongX ? l.oz : l.ox, c1 = c0 + (alongX ? l.nz : l.nx);
+        double wave = random.nextDouble() * 6;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int y = l.oy; y < l.oy + l.ny; y++) for (int c = c0; c < c1; c++) {
+            int a = at + (int) Math.round(1.6 * Math.sin(0.7 * y + wave) + 0.8 * Math.sin(0.5 * c));
+            p.set(alongX ? a : c, y, alongX ? c : a);
+            if (level.getBlockState(p).isAir() || random.nextDouble() > 0.4 + 0.6 * blow) continue;
+            ship.setWound(p.immutable(), Math.max(ship.woundAt(p), (float) (0.45 + 0.5 * random.nextDouble())));
+        }
+        Vector3d q = ship.somewhere(random);
+        level.playSound(null, q.x, q.y, q.z, ship.isMetal() ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 2.5f, 0.5f);
+        ship.hurt();
     }
 
     /**

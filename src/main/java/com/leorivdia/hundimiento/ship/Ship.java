@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento.ship;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.core.Balance;
+import com.leorivdia.hundimiento.core.Blast;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.Forecast;
 import com.leorivdia.hundimiento.core.Girder;
@@ -297,9 +298,9 @@ public final class Ship {
         return sim != null && span() >= 45 && breaks.size() < 3 && hung == 0 && level.getGameTime() - lastBreak > 200 && kin() < 6;
     }
 
-    /** Dentro de unos segundos soltara otro trozo por el extremo roto. */
+    /** A veces, dentro de unos segundos, suelta otro trozo por el extremo roto. Lo normal es que un barco se parta en dos y nada mas. */
     void shedLater() {
-        if (sim != null && span() >= 24 && !scrap() && level.random.nextFloat() < 0.8f) shedAt = level.getGameTime() + 60 + level.random.nextInt(160);
+        if (sim != null && span() >= 24 && !scrap() && level.random.nextFloat() < (span() >= 60 ? 0.12f : 0.06f)) shedAt = level.getGameTime() + 60 + level.random.nextInt(160);
     }
 
     /** Centro de la ultima seccion por la que se ha roto y hacia donde mira, en el mundo. Null si esta entero. */
@@ -1279,11 +1280,19 @@ public final class Ship {
         double keel = weight * (1 - fall);
         // Hundido, lo pesado de un barco sigue abajo: tiende a caer derecho.
         double low = solids && fall > 0 ? (aground ? 0.3 : 1) * fall * weight * Math.min(1.5, 0.012 * Math.max(l.nx, l.nz) + 0.02 * Math.min(l.nx, l.nz)) : 0;
+        // Lo que decide al hundirse no cambia en el fondo: solo se olvida si lo reflotan.
+        if (fall <= 0 && !flooding()) lean = Double.NaN;
+        else if (fall > 0.3 && Double.isNaN(lean) && hung == 0 && landings == 0 && !scrap) poise();
+        // En el fondo descansa sobre la cara que tenga mas cerca: la quilla, un costado o la cubierta.
+        if (aground && !Double.isNaN(lean)) lean = Math.round(roll() / (Math.PI / 2)) * (Math.PI / 2);
+        double tilt = Double.isNaN(lean) ? 0 : lean, across = low * Math.sin(tilt);
+        low *= Math.cos(tilt);
         // La madera casi flota y mantendria el pecio de pie sobre su extremo mas pesado; a un casco inundado de verdad apenas le pasa.
         double hold = solids ? 1 - (aground ? 0.97 : 0.85) * fall : 1;
         // Si el empuje esta recortado, su giro se recorta igual: si no, un casco posado y ligero acabaria volcando poco a poco.
         if (sim.lift > lift && sim.lift > 0) hold *= Math.max(0, lift) / sim.lift;
-        torque.set((sim.momentX - sim.lift * cx) * hold - keel * ballast[0], (sim.momentY - sim.lift * cy) * hold - keel * ballast[1] + low, (sim.momentZ - sim.lift * cz) * hold - keel * ballast[2]);
+        torque.set((sim.momentX - sim.lift * cx) * hold - keel * ballast[0] + (sim.alongX ? 0 : across), (sim.momentY - sim.lift * cy) * hold - keel * ballast[1] + low,
+                (sim.momentZ - sim.lift * cz) * hold - keel * ballast[2] + (sim.alongX ? across : 0));
         torque.cross(up).mul(dt);
         if (aground && !bedded && ashore < 1200) topple(weight, dt);
         if (solids && fall > 0.05) planing(dt);
@@ -1453,6 +1462,27 @@ public final class Ship {
 
     /** Ticks que lleva en el fondo sin haberse acostado todavia. */
     private int ashore;
+
+    /** Escora hacia la que tiende mientras cae, en radianes; NaN si no se esta hundiendo. */
+    private double lean = Double.NaN;
+
+    /** Escora que tiene ahora, en radianes. */
+    private double roll() {
+        return Math.atan2(sim.alongX ? up.z : up.x, up.y);
+    }
+
+    /**
+     * Como va a caer, decidido al quedar bajo el agua. El que se hundio volcado sigue volcado; a alguno se le corre la carga y se tumba por el
+     * camino; los demas bajan casi derechos. Por eso en el fondo del mar hay pecios de pie, de costado y boca abajo.
+     */
+    private void poise() {
+        RandomSource random = level.random;
+        double roll = roll(), side = Math.abs(roll) > 0.05 ? Math.signum(roll) : random.nextBoolean() ? 1 : -1;
+        if (Math.abs(roll) > 0.9) lean = side * Math.min(Math.PI, Math.max(Math.abs(roll), 1.3 + 0.5 * random.nextDouble()));
+        else if (random.nextFloat() < (broken ? 0.25f : 0.15f)) lean = side * (1.3 + 0.5 * random.nextDouble());
+        else lean = 0.4 * roll + 0.15 * (2 * random.nextDouble() - 1);
+        Hundimiento.LOG.info("El casco {} cae con una escora de {} grados hacia {}", body.getUniqueId(), Math.round(Math.toDegrees(roll)), Math.round(Math.toDegrees(lean)));
+    }
 
     /** Un barco de pie sobre un extremo no se aguanta: lo que tiene en alto pesa y lo tumba, a poder ser sobre la quilla. */
     private void topple(double weight, double dt) {
@@ -1827,6 +1857,21 @@ public final class Ship {
             bend(slices, force * push.y, force * (sim.alongX ? push.z : push.x));
         }
         if (broke && change > 1 && !sunk) collapse(energy, point);
+    }
+
+    private double jolted, joltAt;
+    private long joltTime = -100;
+
+    /** El empujon de una explosion. Las que revientan casi a la vez y en el mismo sitio empujan juntas. */
+    void jolt(double[] slices, double force) {
+        double center = 0;
+        for (int i = 0; i < slices.length; i++) center += i * slices[i];
+        long now = level.getGameTime();
+        boolean same = now - joltTime <= 10 && Math.abs(center - joltAt) < 12;
+        jolted = same ? Blast.together(jolted, force) : force;
+        joltAt = center;
+        joltTime = now;
+        bend(slices, jolted, 0);
     }
 
     /** Reparte una fuerza por las rebanadas y comprueba si el casco aguanta. */

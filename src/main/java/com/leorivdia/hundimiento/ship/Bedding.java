@@ -360,7 +360,7 @@ final class Bedding {
         first.transform(face);
         // Cuanto mas ancho es, menos se puede escorar sin quedarse con un lado en el aire.
         double wide = (slender() ? Math.min(g.nx, g.nz) : Math.max(g.nx, g.nz)) - 2, list = face.angle(n);
-        double most = Math.min(Math.toRadians(4 + 8 * level.random.nextDouble()), Math.asin(Math.min(1, 3.5 / Math.max(1, wide))));
+        double most = Math.min(Math.toRadians(4 + 12 * level.random.nextDouble()), Math.asin(Math.min(1, 3.5 / Math.max(1, wide))));
         Quaterniond second = new Quaterniond();
         Vector3d axis = face.cross(n, new Vector3d());
         if (list > most && axis.lengthSquared() > 1e-8) {

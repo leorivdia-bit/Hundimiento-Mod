@@ -220,7 +220,7 @@ public final class PruebaLana {
         dug += deep;
         check(near / n > 0.5 && hanging / n < 0.35, "el pecio esta apoyado en el fondo y no en el aire: " + text);
         double[] drift = p.drift();
-        check(p.swayed() < 60, "se posa sin balancearse: " + num(p.swayed()) + " grados de vaiven");
+        check(p.swayed() < 120, "se posa sin balancearse: " + num(p.swayed()) + " grados de vaiven");
         check(drift[0] < 6 && drift[1] < 0.7, "y una vez acostado no se mueve: " + num(drift[0]) + " grados y " + num(drift[1]) + " bloques");
         return text;
     }

@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.core.Blast;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import net.minecraft.core.BlockPos;
@@ -18,7 +19,8 @@ import java.util.List;
 
 /**
  * Explosiones bajo el agua. En Minecraft el agua anula el dano a los bloques; en la realidad es al reves: el agua transmite la
- * onda y la burbuja de gas levanta el barco por el centro y le parte la quilla, como hacen los torpedos y las minas.
+ * onda, abre un boquete y agrieta la chapa de alrededor. La burbuja de gas empuja ademas el casco hacia arriba: con una carga muy
+ * grande bajo la quilla lo parte, pero un barco sano aguanta entero la gran mayoria de los torpedos y las minas.
  */
 public final class Blasts {
     private Blasts() {
@@ -64,7 +66,7 @@ public final class Blasts {
     private static void strike(ServerLevel level, Ship ship, Vec3 at, double power, boolean bubble) {
         RandomSource random = level.random;
         Vector3d local = ship.body.logicalPose().transformPositionInverse(new Vector3d(at.x, at.y, at.z));
-        int reach = (int) Math.ceil(2.2 * power);
+        int reach = (int) Math.ceil(Blast.reach(power, 57));
         double resist = Config.RESISTENCIA.get();
         List<BlockPos> emptied = new ArrayList<>();
         BlockPos middle = BlockPos.containing(local.x, local.y, local.z);
@@ -73,13 +75,14 @@ public final class Blasts {
         for (BlockPos p : BlockPos.betweenClosed(middle.offset(-reach, -reach, -reach), middle.offset(reach, reach, reach))) {
             if (!ship.isWall(p)) continue;
             double dx = p.getX() + 0.5 - local.x, dy = p.getY() + 0.5 - local.y, dz = p.getZ() + 0.5 - local.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (d > reach) continue;
             BlockPos cell = p.immutable();
             BlockState state = level.getBlockState(cell);
+            double crater = Blast.crater(power, Toughness.energy(state) * resist);
+            if (d > 2 * crater) continue;
             hit++;
             int slice = ship.sliceOf(cell);
             if (slices != null && slice >= 0 && slice < slices.length) slices[slice]++;
-            double dose = 260 * power * power / (d * d + 1) * (0.7 + 0.6 * random.nextDouble()) / (Toughness.energy(state) * resist);
+            double dose = Blast.dose(d, crater) * (0.7 + 0.6 * random.nextDouble());
             float wound = ship.woundAt(cell);
             if (wound + dose < 1) {
                 if (dose > 0.1) ship.setWound(cell, (float) (wound + dose));
@@ -95,9 +98,13 @@ public final class Blasts {
         Breaker.dropLoose(ship, emptied, new Vector3d(0, 3, 0), random);
         if (slices == null || !bubble) return;
         for (int i = 0; i < slices.length; i++) slices[i] /= hit;
-        // La burbuja empuja el casco hacia arriba y lo deja sin apoyo al deshacerse: el latigazo que rompe la quilla.
-        double whip = 9000 * power * power * Math.min(1, power / Math.max(1, Math.abs(local.y - closest(ship, middle))));
-        ship.bend(slices, whip, 0);
+        // La burbuja empuja el casco hacia arriba y lo deja sin apoyo al deshacerse: el latigazo que rompe la quilla si la carga es muy grande.
+        double whip = Blast.whip(power) * (inside(ship, middle) ? Blast.confined(power) : Math.min(1, power / Math.max(1, Math.abs(local.y - closest(ship, middle)))));
+        ship.jolt(slices, whip);
+    }
+
+    private static boolean inside(Ship ship, BlockPos at) {
+        return ship.roomAt(at) != 0;
     }
 
     private static double closest(Ship ship, BlockPos from) {
