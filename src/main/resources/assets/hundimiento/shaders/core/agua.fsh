@@ -5,6 +5,7 @@
 uniform sampler2D Sampler0;
 uniform vec4 SpriteRect;
 uniform vec3 SkyTint;
+uniform vec3 WaterTint;
 uniform float Seconds;
 uniform float FogStart;
 uniform float FogEnd;
@@ -50,7 +51,7 @@ vec4 curtain(vec3 face, float rough) {
     vec4 texel = textureGrad(Sampler0, SpriteRect.xy + fract(p) * SpriteRect.zw, dx, dy);
     float strand = noise(vec2(cell.x * 3.1, cell.y * 0.7)) * 0.6 + noise(vec2(cell.x * 8.0 + 5.0, cell.y * 1.7)) * 0.4;
     float foam = step(0.74 - 0.16 * rough, strand) * 0.32 + step(0.86 - 0.14 * rough, strand) * 0.4;
-    vec3 color = mix(texel.rgb * tint.rgb * light, light * vec3(0.88, 0.94, 1.0), foam);
+    vec3 color = mix(texel.rgb * WaterTint * light, light * vec3(0.88, 0.94, 1.0), foam);
     return vec4(color, min(0.96, 0.74 + foam * 0.25));
 }
 
@@ -61,21 +62,30 @@ void main() {
         fragColor = linear_fog(curtain(face, rough), fogDistance, FogStart, FogEnd, FogColor);
         return;
     }
+    // La corriente: rojo y verde a lo largo de x y de z, y azul lo honda que es el agua. El dibujo viaja con ella en dos copias que se relevan.
+    vec2 flow = (tint.rg - 128.0 / 255.0) * 15.9375;
+    float rapid = length(flow), deep = tint.b;
+    if (rapid < 0.12) flow = vec2(0.0);
+    float turn = fract(Seconds * 0.8), other = fract(Seconds * 0.8 + 0.5), blend = abs(1.0 - 2.0 * turn);
+    vec2 one = uv - flow * (turn - 0.5) * 1.25, two = uv - flow * (other - 0.5) * 1.25 + vec2(0.37, 0.61);
+
     // Las ondas tambien van en pixeles, para que brillos y reflejos no desentonen.
-    vec2 ripple = slope(floor(uv * 16.0) / 16.0, Seconds, rough);
+    vec2 ripple = slope(floor(one * 16.0) / 16.0, Seconds, rough);
+    if (rapid > 0.12) ripple = mix(ripple, slope(floor(two * 16.0) / 16.0, Seconds, rough), blend);
     vec3 normal = normalize(vec3(-ripple.x, 1.0, -ripple.y));
     vec3 view = normalize(fromCamera);
     if (view.y > 0.0) normal.y = -normal.y;
 
     vec2 dx = dFdx(uv) * SpriteRect.zw, dy = dFdy(uv) * SpriteRect.zw;
-    vec4 texel = textureGrad(Sampler0, SpriteRect.xy + fract(uv + ripple * 0.8) * SpriteRect.zw, dx, dy);
-    vec3 water = texel.rgb * tint.rgb * light;
+    vec4 texel = textureGrad(Sampler0, SpriteRect.xy + fract(one + ripple * 0.8) * SpriteRect.zw, dx, dy);
+    if (rapid > 0.12) texel = mix(texel, textureGrad(Sampler0, SpriteRect.xy + fract(two + ripple * 0.8) * SpriteRect.zw, dx, dy), blend);
+    vec3 water = texel.rgb * WaterTint * light;
 
     // Reflejo: casi nada mirando hacia abajo, casi un espejo a ras del agua.
     float facing = clamp(-dot(view, normal), 0.0, 1.0);
     float fresnel = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
     float open = smoothstep(0.25, 0.95, skyLight);
-    vec3 mirror = mix(light * tint.rgb * 0.55, SkyTint * light, open);
+    vec3 mirror = mix(light * WaterTint * 0.55, SkyTint * light, open);
     vec3 color = mix(water, mirror, clamp(fresnel * 0.8, 0.0, 0.85));
 
     vec3 sun = normalize(vec3(0.35, 0.8, 0.25));
@@ -83,13 +93,21 @@ void main() {
     color += light * glint * (0.08 + 0.35 * open);
 
     // Espuma en los bordes y donde cae el agua, dibujada en la rejilla de 16 pixeles por bloque del juego.
-    vec2 cell = floor(uv * 16.0) / 16.0;
     float beat = floor(Seconds * 6.0) / 6.0;
+    vec2 cell = floor(one * 16.0) / 16.0;
     float pattern = noise(cell * 4.2 + vec2(beat * 0.22, -beat * 0.16)) * 0.55 + noise(cell * 11.0 - vec2(beat * 0.35, beat * 0.2)) * 0.45;
+    if (rapid > 0.12) {
+        // Donde corre deprisa la espuma se estira en hebras a lo largo de la corriente.
+        vec2 cell2 = floor(two * 16.0) / 16.0, way = flow / rapid, side = vec2(-way.y, way.x);
+        float still = mix(pattern, noise(cell2 * 4.2) * 0.55 + noise(cell2 * 11.0) * 0.45, blend);
+        float strands = mix(noise(vec2(dot(cell, way) * 0.9, dot(cell, side) * 5.5)), noise(vec2(dot(cell2, way) * 0.9, dot(cell2, side) * 5.5)), blend);
+        pattern = mix(still, strands, smoothstep(0.4, 2.5, rapid) * 0.75);
+    }
     float cover = pattern + rough * 0.95;
     float foam = step(0.94, cover) * 0.34 + step(1.06, cover) * 0.38;
     color = mix(color, light * vec3(0.88, 0.94, 1.0), foam);
 
-    float alpha = clamp(max(texel.a, 0.72) + fresnel * 0.2 + foam * 0.3, 0.0, 0.97);
+    // Una lamina fina deja ver el suelo mojado que tiene debajo.
+    float alpha = clamp(max(texel.a, 0.72) * mix(0.42, 1.0, smoothstep(0.0, 0.6, deep)) + fresnel * 0.2 + foam * 0.3, 0.0, 0.97);
     fragColor = linear_fog(vec4(color, alpha), fogDistance, FogStart, FogEnd, FogColor);
 }

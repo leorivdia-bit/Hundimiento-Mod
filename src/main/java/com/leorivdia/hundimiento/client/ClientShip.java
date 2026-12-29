@@ -27,6 +27,8 @@ final class ClientShip {
     LongOpenHashSet fullBricks = new LongOpenHashSet();
     float[] target = new float[0];
     WaterPayload.Jet[] jets = new WaterPayload.Jet[0];
+    /** El agua que corre por las salas cercanas al jugador. */
+    final RoomWater running = new RoomWater(this);
     /** El agua que se ve caer por cada hueco. */
     final java.util.Map<Long, Stream> streams = new java.util.LinkedHashMap<>();
     /** Agitacion de cada sala segun el agua que le cae. */
@@ -79,6 +81,7 @@ final class ClientShip {
         this.boxes = boxes;
         this.profile = profile;
         if (this.mask != null) this.mask.close();
+        running.reshape();
         this.version = version;
         this.layout = layout;
         this.sim = new FloodSim(layout);
@@ -145,6 +148,24 @@ final class ClientShip {
         double water = sim.water[room];
         return water < 0.02 ? -1e9 : water >= layout.roomCells[room] * 0.999 ? 1e9 : sim.level[room];
     }
+
+    /** Lo mismo, pero justo al lado de un hueco: puede que el agua de la sala todavia no haya llegado hasta el. */
+    double surfaceBeside(int room, int opening) {
+        double here = room == 0 || opening < 0 ? Double.NaN : running.surfaceBeside(room, opening);
+        return Double.isNaN(here) ? surface(room) : here;
+    }
+
+    /** Hacia donde nota el agua que se mueve el barco. */
+    Vector3d sway() {
+        return sway;
+    }
+
+    /** Si el barco lleva un rato casi quieto. */
+    boolean steady() {
+        return sway.lengthSquared() < 0.01 && Math.abs(up.dot(lastUp)) > 0.999999;
+    }
+
+    private final Vector3d lastUp = new Vector3d(0, 1, 0);
 
     /** Si el agua llega a un bloque, sea macizo o no: mira las celdas de alrededor. */
     boolean soaked(ClientSubLevel body, net.minecraft.core.BlockPos pos, double part) {
@@ -244,6 +265,7 @@ final class ClientShip {
         if (pull.length() > 5) pull.normalize(5);
         pose.orientation().transformInverse(pull);
         sway.lerp(pull, 0.2);
+        lastUp.lerp(up, 0.1);
     }
 
     void updatePose(Pose3dc pose) {

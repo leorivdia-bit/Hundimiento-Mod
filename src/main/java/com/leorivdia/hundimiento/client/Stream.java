@@ -35,6 +35,8 @@ final class Stream {
     final boolean[] wet = new boolean[COLUMNS + 1];
     final Vector3d side = new Vector3d();
     double width;
+    /** Donde esta, en la rejilla del barco, y la sala que recibe: ahi el agua puede no estar igual de alta en todas partes. */
+    private ClientShip ship;
     /** Lo que cae, en bloques: si las dos aguas estan casi a la misma altura no hay cascada que valga. */
     double drop;
     long drawn;
@@ -93,7 +95,8 @@ final class Stream {
         if (flow < (crack ? 0.004f : 0.015f)) return false;
         HullLayout l = ship.layout;
         boolean outside = jet.room() == 0;
-        double top = ship.surface(jet.from()), low = outside ? ship.sea : ship.surface(jet.room());
+        this.ship = ship;
+        double top = ship.surfaceBeside(jet.from(), ship.running.openingOf(jet.from(), jet)), low = outside ? ship.sea : ship.surfaceBeside(jet.room(), ship.running.openingOf(jet.room(), jet));
         if (low > 1e8 || top < -1e8) return false;
         int axis = jet.axis(), n = WaterRenderer.corners(ship, pose, axis, jet.x(), jet.y(), jet.z(), jet.ex(), jet.ey(), jet.ez());
         double sign = jet.dir();
@@ -237,8 +240,9 @@ final class Stream {
                     }
                     if (last[i] < 0) {
                         P.fma(dt, v);
-                        if (P.y <= low) {
-                            P.y = low;
+                        double here = outside ? low : under(l, pose, low);
+                        if (P.y <= here) {
+                            P.y = here;
                             wet[i] = true;
                             last[i] = k;
                         }
@@ -253,6 +257,22 @@ final class Stream {
         smooth(x);
         smooth(y);
         smooth(z);
+    }
+
+    /** Altura del agua que hay justo debajo de P. */
+    private double under(HullLayout l, Pose3dc pose, double low) {
+        if (ship.running.pool(jet.room()) == null) return low;
+        pose.transformPositionInverse(TMP.set(P)).sub(l.ox, l.oy, l.oz);
+        double here = ship.running.surfaceAt(jet.room(), TMP.x, TMP.y, TMP.z);
+        return Double.isNaN(here) ? low : here;
+    }
+
+    /** Hacia donde va el agua al final de una columna, en bloques por segundo. */
+    Vector3d heading(int column, Vector3d out) {
+        int at = column * ROWS + last[column];
+        if (last[column] == 0) return out.set(0, 0, 0);
+        double dt = Math.max(1e-3, time[last[column]] - time[last[column] - 1]);
+        return out.set(x[at] - x[at - 1], y[at] - y[at - 1], z[at] - z[at - 1]).div(dt);
     }
 
     private void put(int i, int k, double px, double py, double pz) {

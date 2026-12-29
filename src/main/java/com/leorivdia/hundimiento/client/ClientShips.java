@@ -175,6 +175,9 @@ public final class ClientShips {
             if (SHIPS.isEmpty() || !Minecraft.getInstance().isSameThread()) return ShipWater.OUTSIDE;
             ClientShip ship = containing(world, x, y, z);
             if (ship == null) return ShipWater.OUTSIDE;
+            double running = ship.running.surfaceAt(found, TMP.x - ship.layout.ox, TMP.y - ship.layout.oy, TMP.z - ship.layout.oz);
+            // Donde todavia no ha llegado el agua, el suelo esta seco.
+            if (!Double.isNaN(running)) return running < -1e8 ? ShipWater.DRY : running;
             return ship.sim.water[found] > 0.01 ? ship.sim.surfaceOver(found, TMP.x - ship.layout.ox, TMP.y - ship.layout.oy, TMP.z - ship.layout.oz) : ShipWater.DRY;
         }
 
@@ -182,6 +185,16 @@ public final class ClientShips {
         public Vec3 currentAt(Level world, double x, double y, double z) {
             ClientShip ship = SHIPS.isEmpty() ? null : containing(world, x, y, z);
             ClientSubLevel body = ship == null ? null : body(ship);
+            Vector3d flow = body == null ? null : ship.running.flowAt(found, TMP.x - ship.layout.ox, TMP.y - ship.layout.oy, TMP.z - ship.layout.oz);
+            if (flow != null) {
+                body.logicalPose().orientation().transform(flow);
+                double size = flow.length();
+                // Una corriente floja apenas se nota; una fuerte se lleva por delante a cualquiera.
+                double force = Math.min(0.13, 0.006 * size + 0.0065 * size * size);
+                // Y si ademas le da de lleno lo que entra por un hueco, se suma.
+                Vec3 jet = ship.jets.length == 0 ? Vec3.ZERO : ShipWater.current(ship.layout, body.logicalPose(), ship.jets, x, y, z);
+                return size < 0.15 ? jet : jet.add(flow.x / size * force, Math.min(0, flow.y / size * force), flow.z / size * force);
+            }
             return body == null || ship.jets.length == 0 ? Vec3.ZERO : ShipWater.current(ship.layout, body.logicalPose(), ship.jets, x, y, z);
         }
 

@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.core.Fluid;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.net.WaterPayload;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -115,6 +116,7 @@ public final class WaterRenderer {
             if (!ship.watched) continue;
             if (Config.SUPERFICIE.get()) {
                 buildSurfaces(water, mc, ship, body, pose, camera, range);
+                for (RoomWater.Pool pool : ship.running.all()) buildPool(water, mc, ship, body, pose, camera, pool, partial, range);
                 buildWalls(water, mc, ship, body, pose, camera);
             }
             if (Config.CHORROS.get()) buildJets(jets, ship, body, pose, camera, seconds);
@@ -218,11 +220,10 @@ public final class WaterRenderer {
 
     private static void buildSurfaces(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, int range) {
         HullLayout l = ship.layout;
-        int tint = BiomeColors.getAverageWaterColor(mc.level, BlockPos.containing(pose.position().x(), pose.position().y(), pose.position().z()));
         int size = HullLayout.BRICK;
         for (int r = 1; r <= l.roomCount; r++) {
             double water = ship.sim.water[r];
-            if (water < 0.02 || water >= l.roomCells[r] * 0.999) continue;
+            if (water < 0.02 || water >= l.roomCells[r] * 0.999 || ship.running.pool(r) != null) continue;
             // Cada sala tiene su propia superficie: el agua suelta va y viene.
             ship.sim.plane(r, PLANE);
             double ux = PLANE[0], uy = PLANE[1], uz = PLANE[2], d = PLANE[3], reach = size * (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2, cellReach = (Math.abs(ux) + Math.abs(uy) + Math.abs(uz)) / 2;
@@ -237,7 +238,7 @@ public final class WaterRenderer {
                 if (TMP.distanceSquared(camera.x, camera.y, camera.z) > (double) range * range) continue;
                 if (isOpenWater(ship, r, bx, by, bz)) {
                     int n = CLIP.clip(ux, uy, uz, d, bx * size, by * size, bz * size, (bx + 1) * size, (by + 1) * size, (bz + 1) * size);
-                    if (n > 0) fan(out, mc, body, pose, l, camera, tint, churn, n, -1, 0, 0, 0);
+                    if (n > 0) fan(out, mc, body, pose, l, camera, churn, n, -1, 0, 0, 0);
                     continue;
                 }
                 int x1 = Math.min(l.nx, (bx + 1) * size), y1 = Math.min(l.ny, (by + 1) * size), z1 = Math.min(l.nz, (bz + 1) * size);
@@ -248,12 +249,155 @@ public final class WaterRenderer {
                             if ((l.labels[i] & 0xFFFF) != r) continue;
                             if (Math.abs(ux * (x + 0.5) + uy * (y + 0.5) + uz * (z + 0.5) - d) >= cellReach) continue;
                             int n = CLIP.clip(ux, uy, uz, d, x, y, z, x + 1, y + 1, z + 1);
-                            if (n > 0) fan(out, mc, body, pose, l, camera, tint, churn, n, i, x, y, z);
+                            if (n > 0) fan(out, mc, body, pose, l, camera, churn, n, i, x, y, z);
                         }
                     }
                 }
             }
         }
+    }
+
+    /** Color de un punto de agua: rojo y verde, la corriente a lo largo de x y de z del mundo; azul, lo honda que es; opaco, la espuma. */
+    private static final int STILL = 0x8080FF;
+    private static final double SWIFT = 16;
+
+    private static int current(double foam, double vx, double vz, double deep) {
+        return channel((float) foam) << 24 | (int) Math.round(Math.max(0, Math.min(255, 128 + vx / SWIFT * 256))) << 16 | (int) Math.round(Math.max(0, Math.min(255, 128 + vz / SWIFT * 256))) << 8 | channel((float) (deep / 0.5));
+    }
+
+    private static float[] shownDepth = new float[0], shownHeight = new float[0];
+    /** Esquinas de la superficie de una columna: a lo largo de los dos ejes, altura, hondura, espuma y corriente. */
+    private static double[][] corner = new double[10][7], cut = new double[10][7];
+
+    /**
+     * El agua que corre por una sala. Cada columna tiene su propia altura; en las esquinas se junta con la de sus vecinas, asi que la superficie es
+     * continua. Un charco queda plano y horizontal, y una lamina que baja por el suelo se le pega y acaba en punta.
+     */
+    private static void buildPool(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, RoomWater.Pool pool, float partial, int range) {
+        Fluid f = pool.fluid;
+        HullLayout l = ship.layout;
+        if (shownDepth.length < f.count) {
+            shownDepth = new float[f.count];
+            shownHeight = new float[f.count];
+        }
+        float[] d = shownDepth, h = shownHeight;
+        for (int i = 0; i < f.count; i++) {
+            d[i] = Math.min(f.cap[i], f.before[i] + (f.depth[i] - f.before[i]) * partial);
+            h[i] = (float) f.height(f.u[i] + 0.5, f.v[i] + 0.5, f.floor[i] + d[i]);
+        }
+        double steep = 0.7 * (Math.abs(f.along(1, 0, 0)) + Math.abs(f.along(0, 1, 0))) + 0.03, baseX = Math.floor(camera.x / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
+        for (int i = 0; i < f.count; i++) {
+            boolean wet = d[i] > 0.015f;
+            int touching = 0;
+            double level = 0, deep = 0;
+            for (int w = 0; w < 4; w++) {
+                int j = f.neighbor(i, w);
+                if (j < 0 || d[j] <= 0.015f) continue;
+                touching++;
+                level += h[j];
+                deep += d[j];
+            }
+            if (!wet && touching == 0) continue;
+            // Llena hasta el techo y rodeada de columnas llenas: no hay superficie que ver.
+            if (d[i] > f.cap[i] - 0.02f && (touching == 0 || deep / touching > f.cap[i] - 0.05)) continue;
+            if (wet) {
+                level += h[i];
+                deep += d[i];
+                touching++;
+            }
+            level /= touching;
+            deep /= touching;
+            for (int c = 0; c < 4; c++) {
+                int cu = c == 1 || c == 2 ? 1 : 0, cv = c > 1 ? 1 : 0;
+                int a = f.neighbor(i, cu == 1 ? 0 : 2), b = f.neighbor(i, cv == 1 ? 1 : 3), e = a >= 0 ? f.neighbor(a, cv == 1 ? 1 : 3) : -1;
+                if (e < 0 && b >= 0) e = f.neighbor(b, cu == 1 ? 0 : 2);
+                double sumH = 0, sumD = 0, vu = 0, vv = 0;
+                int n = 0, all = 0;
+                for (int m = 0; m < 4; m++) {
+                    int j = m == 0 ? i : m == 1 ? a : m == 2 ? b : e;
+                    if (j < 0) continue;
+                    all++;
+                    if (d[j] <= 0.015f) continue;
+                    n++;
+                    sumH += h[j];
+                    sumD += d[j];
+                    vu += f.su[j];
+                    vv += f.sv[j];
+                }
+                double pu = f.u[i] + cu, pv = f.v[i] + cv, here = n > 0 ? sumD / n : deep;
+                // Honda, busca la horizontal; fina, se pega al suelo.
+                double w = Math.max(0, Math.min(1, here / steep));
+                w = w * w * (3 - 2 * w);
+                // El suelo seco tira de la lamina hacia abajo, cada esquina un poco distinta: el frente avanza en lenguas y no por cuadros.
+                double dry = 0.025 + 0.05 * uneven((int) pu, (int) pv);
+                double flat = f.along(pu, pv, n > 0 ? sumH / n : level), film = f.floor[i] + (sumD - (all - n) * dry) / Math.max(1, all);
+                if (n == 0) flat = Math.min(flat, film);
+                double[] p = corner[c];
+                p[0] = pu;
+                p[1] = pv;
+                p[2] = film + (flat - film) * w;
+                p[3] = n > 0 ? here : 0;
+                if (n > 0) {
+                    vu /= n;
+                    vv /= n;
+                }
+                double fast = Math.hypot(vu, vv);
+                // Espuma donde corre, en el frente que avanza y contra las paredes.
+                p[4] = 0.62 * Math.max(0, Math.min(1, (fast - 0.5) / 3)) + (n < all ? 0.42 * Math.min(1, fast) : 0) + (all < 4 ? 0.10 + 0.25 * Math.min(1, fast / 2) : 0) + 0.22 * pool.churn;
+                p[5] = vu;
+                p[6] = vv;
+            }
+            int n = trim(4, f.floor[i] + 0.008, 1);
+            n = trim(n, f.floor[i] + f.cap[i] - 0.002, -1);
+            if (n < 3) continue;
+            boolean near = false;
+            for (int k = 0; k < n; k++) {
+                double[] p = corner[k];
+                double s = f.sense * p[2], x = f.axis == 0 ? s : p[0], y = f.axis == 1 ? s : p[1], z = f.axis == 0 ? p[0] : f.axis == 1 ? p[1] : s;
+                pose.transformPosition(TMP.set(l.ox + x, l.oy + y, l.oz + z));
+                VX[k] = (float) (TMP.x - camera.x);
+                VY[k] = (float) (TMP.y - camera.y);
+                VZ[k] = (float) (TMP.z - camera.z);
+                near |= VX[k] * VX[k] + VY[k] * VY[k] + VZ[k] * VZ[k] < (float) range * range;
+                VU[k] = (float) (TMP.x - baseX);
+                VV[k] = (float) (TMP.z - baseZ);
+                pose.orientation().transform(f.axis == 0 ? TMP2.set(0, p[6], p[5]) : f.axis == 1 ? TMP2.set(p[5], 0, p[6]) : TMP2.set(p[5], p[6], 0));
+                VC[k] = current(Math.min(1, p[4]), TMP2.x, TMP2.z, p[3]);
+                VL[k] = light(mc, body, l, x, y, z);
+            }
+            if (!near) continue;
+            for (int k = 1; k + 1 < n; k++) {
+                vertex(out, 0);
+                vertex(out, k);
+                vertex(out, k + 1);
+            }
+        }
+    }
+
+    /** Un numero de 0 a 1 siempre igual para la misma esquina. */
+    private static double uneven(int u, int v) {
+        int k = u * 0x27D4EB2D ^ v * 0x165667B1;
+        k = (k ^ k >>> 15) * 0x2C1B3C6D;
+        return ((k ^ k >>> 13) & 1023) / 1023.0;
+    }
+
+    /** Recorta la superficie de una columna por su suelo o por su techo. */
+    private static int trim(int count, double limit, int sign) {
+        int n = 0;
+        for (int i = 0; i < count; i++) {
+            double[] p = corner[i], q = corner[i + 1 == count ? 0 : i + 1];
+            double di = (p[2] - limit) * sign, dj = (q[2] - limit) * sign;
+            if (di >= 0) System.arraycopy(p, 0, cut[n++], 0, 7);
+            if (di >= 0 != dj >= 0) {
+                double t = di / (di - dj);
+                for (int k = 0; k < 7; k++) cut[n][k] = p[k] + (q[k] - p[k]) * t;
+                n++;
+            }
+        }
+        double[][] swap = corner;
+        corner = cut;
+        cut = swap;
+        return n;
     }
 
     /** Capas de humo colgadas del techo de cada sala: cuanto mas espeso, mas bajan. */
@@ -323,11 +467,10 @@ public final class WaterRenderer {
      */
     private static void buildWalls(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera) {
         HullLayout l = ship.layout;
-        int tint = BiomeColors.getAverageWaterColor(mc.level, BlockPos.containing(pose.position().x(), pose.position().y(), pose.position().z()));
         for (int o = 0; o < l.openingCount; o++) {
             if (l.crack[o]) continue;
-            if ((l.oa[o] == 0 || l.ob[o] == 0) && seam(out, mc, ship, body, pose, camera, tint, o)) continue;
-            double a = ship.surface(l.oa[o]), b = ship.surface(l.ob[o]), low = Math.min(a, b), high = Math.max(a, b);
+            if ((l.oa[o] == 0 || l.ob[o] == 0) && seam(out, mc, ship, body, pose, camera, o)) continue;
+            double a = ship.surfaceBeside(l.oa[o], o), b = ship.surfaceBeside(l.ob[o], o), low = Math.min(a, b), high = Math.max(a, b);
             if (high - low < 0.002) continue;
             pose.transformPosition(TMP.set(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]));
             if (TMP.distanceSquared(camera.x, camera.y, camera.z) > 96 * 96) continue;
@@ -348,7 +491,7 @@ public final class WaterRenderer {
             pose.orientation().transform(TMP2.set(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0));
             boolean flat = Math.abs(TMP2.y) > 0.6;
             double hx = -TMP2.z, hz = TMP2.x, size = Math.max(1e-6, Math.hypot(hx, hz));
-            int rough = (int) (255 * Math.min(1, 0.25 + 0.25 * Math.min(3, high - low))) << 24 | tint & 0xFFFFFF;
+            int rough = (int) (255 * Math.min(1, 0.25 + 0.25 * Math.min(3, high - low))) << 24 | STILL;
             double baseX = Math.floor(camera.x / 256) * 256, baseY = Math.floor(camera.y / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
             for (int k = 0; k < n; k++) {
                 VX[k] = (float) (PX[k] - camera.x);
@@ -373,7 +516,7 @@ public final class WaterRenderer {
      * Donde el mar y el agua de cubierta se juntan por una boca tumbada, el mar se corta un pelo antes y el agua de dentro empieza un pelo despues:
      * con el barco poco inclinado, ese pelo es una raya de cubierta seca de medio bloque. Se cosen las dos orillas.
      */
-    private static boolean seam(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, int tint, int o) {
+    private static boolean seam(BufferBuilder out, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, int o) {
         HullLayout l = ship.layout;
         int axis = l.axis[o], room = l.oa[o] + l.ob[o];
         if (ship.sea < -1e8 || ship.sim.water[room] < 0.02) return false;
@@ -383,9 +526,15 @@ public final class WaterRenderer {
         pose.transformPosition(TMP.set(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]));
         double reach = l.ex[o] + l.ey[o] + l.ez[o];
         if (TMP.y + reach < shore || TMP.distanceSquared(camera.x, camera.y, camera.z) > 96 * 96) return false;
-        ship.sim.plane(room, PLANE);
+        double beside = ship.running.surfaceBeside(room, o);
+        boolean running = !Double.isNaN(beside);
+        if (!running) ship.sim.plane(room, PLANE);
         int n = corners(ship, pose, axis, l.px[o], l.py[o], l.pz[o], l.ex[o], l.ey[o], l.ez[o]);
         for (int k = 0; k < n; k++) {
+            if (running) {
+                UNDER[k] = beside - PY[k];
+                continue;
+            }
             pose.transformPositionInverse(TMP.set(PX[k], PY[k], PZ[k]));
             UNDER[k] = PLANE[3] - PLANE[0] * (TMP.x - l.ox) - PLANE[1] * (TMP.y - l.oy) - PLANE[2] * (TMP.z - l.oz);
         }
@@ -393,7 +542,7 @@ public final class WaterRenderer {
         if (n < 3) return false;
         double tall = 0, baseX = Math.floor(camera.x / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
         for (int k = 0; k < n; k++) tall = Math.max(tall, PY[k] - ship.sea);
-        int color = (int) (255 * Math.min(0.6, tall < 0.15 ? 0 : tall * 0.5)) << 24 | tint & 0xFFFFFF;
+        int color = (int) (255 * Math.min(0.6, tall < 0.15 ? 0 : tall * 0.5)) << 24 | STILL;
         for (int k = 0; k < n; k++) {
             double under = Math.max(0, UNDER[k]), over = Math.max(0, PY[k] - shore), y = PY[k] + rise * (under + over < 1e-6 ? 0.5 : under / (under + over));
             pose.transformPositionInverse(TMP.set(PX[k], y, PZ[k]));
@@ -488,7 +637,7 @@ public final class WaterRenderer {
     private static final float[] VX = new float[16], VY = new float[16], VZ = new float[16], VU = new float[16], VV = new float[16];
     private static final int[] VC = new int[16], VL = new int[16];
 
-    private static void fan(BufferBuilder out, Minecraft mc, ClientSubLevel body, Pose3dc pose, HullLayout l, Vec3 camera, int tint, float churn,
+    private static void fan(BufferBuilder out, Minecraft mc, ClientSubLevel body, Pose3dc pose, HullLayout l, Vec3 camera, float churn,
                             int n, int cell, int cx, int cy, int cz) {
         double baseX = Math.floor(camera.x / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
         for (int k = 0; k < n; k++) {
@@ -501,7 +650,7 @@ public final class WaterRenderer {
             VV[k] = (float) (TMP.z - baseZ);
             float foam = churn * 0.24f;
             if (cell >= 0) foam = Math.max(foam, 0.24f * edge(l, cell, x - cx, z - cz) + churn * 0.24f);
-            VC[k] = (int) (Math.min(1, foam) * 255) << 24 | tint & 0xFFFFFF;
+            VC[k] = (int) (Math.min(1, foam) * 255) << 24 | STILL;
             VL[k] = light(mc, body, l, x, y, z);
         }
         for (int k = 1; k + 1 < n; k++) {

@@ -1140,7 +1140,8 @@ public final class Ship {
             sim.dischargeCoefficient = Config.CAUDAL.get();
             // Un casco partido tiene las costuras abiertas por todas partes: el aire atrapado se le escapa mucho antes.
             sim.airLeakTime = Config.FUGA_DE_AIRE.get() * (piece ? 0.2 : 1);
-            sim.seepTime = broken && !sunk ? SEEP : 0;
+            // El agua solo entra por huecos y grietas que se ven: un casco partido abre las suyas.
+            if (broken && !sunk && !tower && splitting == null && landing == null && now % 10 == 4) sprout();
             sim.step(Config.VELOCIDAD.get() / 20);
             if (splitting == null) updateFloodWeight();
         } else {
@@ -1866,6 +1867,46 @@ public final class Ship {
         if (i < 0) return;
         Float old = grid.cracks.put(i, area);
         if (old == null || Math.abs(old - area) > 0.008f) dirty = true;
+    }
+
+    /**
+     * Un casco partido hace agua por las costuras: remaches saltados, chapas torcidas. En las salas que siguen secas por debajo del mar se van abriendo
+     * grietas en el costado, y por ellas se ve entrar el agua. Nunca se llena una sala sin que haya por donde.
+     */
+    private void sprout() {
+        HullLayout l = sim.layout;
+        if (grid == null || scan != null || l.roomCount == 0) return;
+        RandomSource random = level.random;
+        int left = 1 + Math.min(5, l.roomCount / 12);
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int k = 0; k < 40 && left > 0; k++) {
+            int r = 1 + random.nextInt(l.roomCount);
+            if (l.roomCells[r] < 12 || sim.water[r] > 0.75 * l.roomCells[r] || l.brickStart[r + 1] == l.brickStart[r]) continue;
+            // Las que ya hacen agua por un hueco o por bastantes grietas no necesitan mas.
+            double open = 0;
+            for (int o = 0; o < l.openingCount && l.oa[o] == 0; o++) if (l.ob[o] == r && sim.openingSea[o] > sim.heightOf(l.px[o], l.py[o], l.pz[o])) open += l.area[o];
+            if (open > 0.3 + l.roomCells[r] / 260.0) continue;
+            int b = l.brickStart[r] + random.nextInt(l.brickStart[r + 1] - l.brickStart[r]);
+            at.set(l.ox + (int) (l.bx[b] + random.nextGaussian() * 2), l.oy + (int) (l.by[b] + random.nextGaussian() * 2), l.oz + (int) (l.bz[b] + random.nextGaussian() * 2));
+            if (roomAt(at) != r) continue;
+            Direction way = Direction.from3DDataValue(random.nextInt(6));
+            if (way == Direction.UP) continue;
+            for (int step = 0; step < 48; step++) {
+                at.move(way);
+                int i = grid.indexOfBlock(at.getX(), at.getY(), at.getZ());
+                if (i < 0) break;
+                if (grid.mask[i] != 0) continue;
+                BlockPos beyond = at.relative(way);
+                int j = grid.indexOfBlock(beyond.getX(), beyond.getY(), beyond.getZ());
+                if (roomAt(at.relative(way.getOpposite())) != r || roomAt(beyond) != 0 || j >= 0 && grid.solid[j] != 0 || woundAt(at) > 0.25f) break;
+                Vector3d p = body.logicalPose().transformPosition(new Vector3d(beyond.getX() + 0.5, beyond.getY() + 0.5, beyond.getZ() + 0.5));
+                if (seaAt(p) < p.y + 0.6) break;
+                setWound(at.immutable(), 0.45f + 0.4f * random.nextFloat());
+                leak(at.immutable(), 0.12f + 0.16f * random.nextFloat());
+                left--;
+                break;
+            }
+        }
     }
 
     /** Repara un bloque agrietado. */

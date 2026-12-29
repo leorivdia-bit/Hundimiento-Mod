@@ -317,6 +317,11 @@ public final class FloodSim {
         sh = h0 + (ux - sx) * midX[r] + (uy - sy) * midY[r] + (uz - sz) * midZ[r];
     }
 
+    /** Altura en el mundo del origen de la rejilla. */
+    public double origin() {
+        return h0;
+    }
+
     /** Altura del agua de una sala sobre un punto de la rejilla. */
     public double surfaceOver(int r, double x, double y, double z) {
         if (!loose[r]) return level[r];

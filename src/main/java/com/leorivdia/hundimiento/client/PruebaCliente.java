@@ -101,6 +101,10 @@ final class PruebaCliente {
             if (PruebaCascadas.tick(mc, tick)) mc.stop();
             return;
         }
+        if (System.getProperty("hundimiento.guion", "todo").equals("fluido")) {
+            if (PruebaFluido.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (System.getProperty("hundimiento.guion", "todo").equals("helice")) {
             if (PruebaHelice.tick(mc, tick)) mc.stop();
             return;

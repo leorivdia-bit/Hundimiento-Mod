@@ -6,6 +6,7 @@ Mod para Minecraft 1.21.1 (NeoForge) que hace que los barcos de Sable y Create A
 
 - **Navegar**: el casco corta el agua de proa, no resbala de lado, conserva la arrancada y se tumba un poco en las curvas. Las helices muerden mas dentro del agua y casi no empujan si la popa las levanta.
 - **Inundarse**: el agua solo entra por los huecos, pasa de sala en sala y se mueve de banda a banda con el balanceo. Las puertas aguantan un rato y ceden, y con agua detras no se pueden abrir.
+- **Agua que corre**: por dentro el agua se porta como un fluido. Pasa por la escotilla, se extiende por el suelo, choca contra la pared y se amontona en la banda baja; donde no ha llegado, el suelo sigue seco. Y empuja: una corriente fuerte arrastra al jugador y hace temblar la camara.
 - **Averias**: choques, explosiones bajo el agua, caidas al agua desde alto, incendios con humo, calderas que revientan con el agua fria y polvora que estalla si le llega el fuego.
 - **Hundirse**: se apagan las maquinas y despues las luces, todo acaba en el fondo y las salas cerradas revientan por la presion.
 - **Partirse**: es raro, como en la realidad. Un barco sano se hunde entero; solo se parte si es larguisimo, si ha perdido casi toda una seccion o si le estalla debajo una carga enorme o el panol de polvora. Si es mas largo que el fondo y toca de proa con la popa todavia fuera del agua, la proa se raja y se queda colgando, como la del Britannic.

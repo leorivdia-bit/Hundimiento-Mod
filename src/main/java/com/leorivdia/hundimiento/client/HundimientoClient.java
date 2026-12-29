@@ -48,6 +48,7 @@ public final class HundimientoClient {
             ClientShips.tick();
             Effects.tick();
             Flotsam.tick();
+            Tremble.tick();
             LocalPlayer player = Minecraft.getInstance().player;
             while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");
         });
@@ -56,6 +57,7 @@ public final class HundimientoClient {
         NeoForge.EVENT_BUS.addListener(Drawn::onFrame);
         NeoForge.EVENT_BUS.addListener(Haze::onFog);
         NeoForge.EVENT_BUS.addListener(Haze::onFogColor);
+        NeoForge.EVENT_BUS.addListener(Tremble::onCamera);
         if ("cliente".equals(System.getProperty("hundimiento.prueba"))) PruebaCliente.start();
     }
 

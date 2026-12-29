@@ -22,7 +22,8 @@ import org.joml.Vector3d;
 
 /** Salpicaduras, burbujas de aire que escapa, ruido del agua y crujidos del casco. */
 final class Effects {
-    private static final SoundEvent FLOW = sound("agua_entrando"), BUBBLES = sound("burbujas"), WOOD = sound("madera_cruje"), METAL = sound("metal_cruje");
+    static final SoundEvent FLOW = sound("agua_entrando");
+    private static final SoundEvent BUBBLES = sound("burbujas"), WOOD = sound("madera_cruje"), METAL = sound("metal_cruje");
 
     private static SoundEvent sound(String name) {
         return SoundEvent.createVariableRangeEvent(Hundimiento.id(name));
@@ -45,6 +46,8 @@ final class Effects {
             Pose3dc pose = body.logicalPose();
             ship.wake.tick(mc.level, ship, body, ear);
             ship.feel(body);
+            ship.updatePose(pose);
+            ship.running.tick(mc.level, pose, ear);
             slap(mc.level, ship, pose, ear);
             if (ship.smoke.length > 0 && Config.PARTICULAS.get()) Haze.plumes(mc.level, ship, pose, ear);
             if (ship.jets.length > 0) {
