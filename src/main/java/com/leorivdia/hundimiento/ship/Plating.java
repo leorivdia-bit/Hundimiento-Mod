@@ -97,6 +97,13 @@ final class Plating {
         depth = Math.min(1.4, depth * Math.min(1.5, Config.DEFORMACION.get()));
         double[] t = along(toward);
         List<Strain.Entry> all = new ArrayList<>();
+        Vector3d down = ship.body.logicalPose().orientation().transformInverse(new Vector3d(0, -1, 0));
+        if (toward.dot(down) > 0.7 * toward.length()) {
+            // Un techo o una cubierta no se abolla: ceden los baos y se hunde en dos planos.
+            all.add(new Strain.Dent(Strain.SAG, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1], t[2], radius * (0.9 + 0.5 * r.nextDouble()), radius, 2.5, 1.7 * depth));
+            keep(all);
+            return;
+        }
         all.add(new Strain.Dent(Strain.DISH, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1], t[2], radius * (1 + 0.4 * r.nextDouble()), radius, 2.5, depth));
         // La chapa que se hunde tira de la de alrededor, que se arruga.
         if (radius > 2.4) all.add(new Strain.Dent(Strain.WRINKLE, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1] + 0.6 * (r.nextDouble() - 0.5), t[2], 1.7 * radius, 1.2 * radius, 2.2, 0.45 * depth));

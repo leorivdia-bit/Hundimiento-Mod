@@ -108,7 +108,7 @@ public final class Strain {
             apply(entries, p.at(bx, by, bz, bx + c[0], by + c[1], bz + c[2]));
             double dx = p.dx, dy = p.dy, dz = p.dz;
             apply(entries, p.at(nx, ny, nz, bx + c[0], by + c[1], bz + c[2]));
-            if (Math.abs(p.dx - dx) + Math.abs(p.dy - dy) + Math.abs(p.dz - dz) > 0.03) return false;
+            if (Math.abs(p.dx - dx) + Math.abs(p.dy - dy) + Math.abs(p.dz - dz) > 0.006) return false;
         }
         return true;
     }
@@ -336,10 +336,15 @@ public final class Strain {
                     // Solo la chapa: las cubiertas de detras no se doblan con ella.
                     double deep = (p.bx + 0.5 - cx) * nx + (p.by + 0.5 - cy) * ny + (p.bz + 0.5 - cz) * nz;
                     if (Math.abs(deep) > 1.2) return;
-                    double angle = Math.atan2(v / b, u / a), edge = Math.max(0, 1 - Math.max(0, r - 0.95) / 0.9);
-                    // Lenguas de chapa en pico: unas se doblan mucho y entre ellas la chapa se queda.
-                    double petal = 0.15 + 1.35 * tongue(angle, 4 + (int) (4 * unit(0)));
-                    double f = depth * edge * petal, out = 0.35 * Math.abs(f);
+                    // Lenguas de chapa: cada bloque del borde es de una, y entre una y otra queda un corte. Unas se doblan mucho y otras casi nada.
+                    double mx = p.bx + 0.5 - cx, my = p.by + 0.5 - cy, mz = p.bz + 0.5 - cz, mu = mx * tx + my * ty + mz * tz, mv = mx * sx + my * sy + mz * sz;
+                    double angle = Math.atan2(mv / b, mu / a);
+                    int tongues = Math.max(5, (int) Math.round(Math.PI * (a + b) / 2.1));
+                    double q = (angle / (2 * Math.PI) + 0.5) * tongues + 0.3 * unit(0);
+                    int i = Math.floorMod((int) Math.floor(q), tongues);
+                    double bent = hash(i, seed, 21) < 0.25 ? 0.12 : 0.45 + 0.9 * hash(i, seed, 22), reach = 0.5 + 0.9 * hash(i, seed, 23);
+                    double edge = Math.max(0, 1 - Math.max(0, r - 0.95) / reach), twist = (hash(i, seed, 24) - 0.5) * (q - Math.floor(q) - 0.5);
+                    double f = depth * edge * bent * (1 + twist), out = 0.55 * Math.abs(f);
                     push(p, f, out * Math.cos(angle), out * Math.sin(angle));
                 }
                 case CRACK -> crack(p, u, v, thick);
@@ -384,13 +389,6 @@ public final class Strain {
 
         private double unit(int k) {
             return hash(seed, k, 11);
-        }
-
-        /** Lenguas alrededor de un hueco: cada una sube recta hasta su punta y baja recta. */
-        private double tongue(double angle, int petals) {
-            double q = (angle / (2 * Math.PI) + 0.5) * petals;
-            int i = (int) Math.floor(q);
-            return (1 - Math.abs(2 * (q - i) - 1)) * hash(i % petals, seed, 21);
         }
 
         /** Lo que hay que sumar para que las costillas caigan justo entre bloque y bloque. */

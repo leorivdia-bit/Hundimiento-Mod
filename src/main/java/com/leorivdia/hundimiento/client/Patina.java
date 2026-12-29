@@ -242,7 +242,8 @@ public final class Patina {
             full = false;
             int c = own(sprite);
             own = c & 0xFFFFFF;
-            top = side == up && coat != Tint.GLASS;
+            // Por una grieta se ve el canto de la chapa: ahi no llega el lodo.
+            top = side == up && coat != Tint.GLASS && open(at.setWithOffset(pos, up));
             // Lo que tiene huecos, y lo que ya es claro y con dibujo propio, no se tapa: se tine.
             wash = c >>> 24 != 0 || Tint.cover(coat, 1) == 0 && !top;
             if (wash) return;
@@ -297,11 +298,14 @@ public final class Patina {
 
         /** Los carambanos que cuelgan de este bloque, o null. */
         TextureAtlasSprite drip() {
-            if (ripe < 0.45 || coat == Tint.GLASS || coat == Tint.CLOTH || (hash(pos.getX(), pos.getY(), pos.getZ()) >>> 7 & 7) > 4) return null;
+            int luck = hash(pos.getX(), pos.getY(), pos.getZ()) >>> 7 & 7;
+            if (ripe < 0.45 || coat == Tint.GLASS || coat == Tint.CLOTH || luck > 4) return null;
             Direction down = up.getOpposite();
             if (!open(at.setWithOffset(pos, down)) || open(at.set(pos))) return null;
             boolean edge = false;
             for (Direction d : Direction.values()) if (d.getAxis() != up.getAxis() && !edge) edge = open(at.setWithOffset(pos, d));
+            // De un simple escalon del casco cuelgan pocos: donde se ven es en las bordas, las cornisas y los bordes rotos.
+            if (edge && luck > 1) for (Direction d : Direction.values()) if (d.getAxis() != up.getAxis() && edge) edge = open(at.setWithOffset(pos, down).move(d));
             return edge ? art.drips[hash(pos.getX(), pos.getY(), pos.getZ()) >>> 11 & 3] : null;
         }
 

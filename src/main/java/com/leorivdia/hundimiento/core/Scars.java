@@ -162,8 +162,8 @@ public final class Scars {
                 add(Strain.DISH, a + 0.5, h + 0.5, skin, way(0, 0, -side), way(1, 0, 0), range(5, 10), range(3, 5), 3, range(0.5, 1.2) * Math.min(1, 0.4 + 0.6 * force));
             }
         }
-        // Cubiertas que se comban y se arrugan de lado a lado.
-        int waves = (int) Math.round(length / 14 * Math.min(1, sag / 2) * force);
+        // Cubiertas que ceden entre dos mamparos y se hunden en dos planos hasta una arista.
+        int waves = (int) Math.round(length / 26 * Math.min(1, sag / 2) * force);
         for (int k = 0; k < 10 * waves && waves > 0; k++) {
             int a = first + random.nextInt((int) length), b = random.nextInt(size[across]);
             if (random.nextDouble() * sag > down[a]) continue;
@@ -171,7 +171,7 @@ public final class Scars {
             while (h > 0 && !solid(a, h, b)) h--;
             if (h < 0.4 * c.height) continue;
             waves--;
-            add(random.nextBoolean() ? Strain.WRINKLE : Strain.DISH, a + 0.5, h + 1, b + 0.5, way(0, -1, 0), way(1, 0, range(-0.3, 0.3)), range(4, 8), range(4, 8), 2, range(0.35, 0.8));
+            add(Strain.SAG, a + 0.5, h + 1, b + 0.5, way(0, -1, 0), way(1, 0, range(-0.25, 0.25)), range(5, 9), range(5, 9), 2, range(0.9, 2));
         }
     }
 
