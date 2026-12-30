@@ -1,0 +1,259 @@
+
+> Configure project :
+Creating Minecraft artifacts without recompilation.
+
+> Task :createMinecraftArtifacts
+Loaded 131 artifacts from /home/runner/work/Hundimiento-Mod/Hundimiento-Mod/build/tmp/createMinecraftArtifacts/nfrt_artifact_manifest.properties
+[1m*** Started working on [4mdownloadJson[0m[0m
+ [1m[92m✓[0m Completed [4mdownloadJson[0m in 0.02s
+[1m*** Started working on [4mdownloadServer[0m[0m
+[1m*** Started working on [4mdownloadClientMappings[0m[0m
+[1m*** Started working on [4mdownloadClient[0m[0m
+ [1m[92m✓[0m Completed [4mdownloadClient[0m in 0.03s
+ [1m[92m✓[0m Completed [4mdownloadClientMappings[0m in 0.03s
+ [1m[92m✓[0m Completed [4mdownloadServer[0m in 0.03s
+[1m*** Started working on [4mmergeMappings[0m[0m
+ [1m[92m♻[0m Used cache of [4mmergeMappings[0m in 0.00s
+[1m*** Started working on [4mstripClient[0m[0m
+ [1m[92m♻[0m Used cache of [4mstripClient[0m in 0.00s
+[1m*** Started working on [4mextractServer[0m[0m
+ [1m[92m♻[0m Used cache of [4mextractServer[0m in 0.00s
+[1m*** Started working on [4mstripServer[0m[0m
+ [1m[92m♻[0m Used cache of [4mstripServer[0m in 0.00s
+[1m*** Started working on [4mmerge[0m[0m
+ [1m[92m♻[0m Used cache of [4mmerge[0m in 0.00s
+[1m*** Started working on [4mrename[0m[0m
+ [1m[92m♻[0m Used cache of [4mrename[0m in 0.00s
+[1m*** Started working on [4mbinaryPatch[0m[0m
+ [1m[92m♻[0m Used cache of [4mbinaryPatch[0m in 0.00s
+[1m*** Started working on [4mcopyUnpatchedClasses[0m[0m
+ [1m[92m♻[0m Used cache of [4mcopyUnpatchedClasses[0m in 0.00s
+[1m*** Started working on [4mapplyDevTransforms[0m[0m
+ [1m[92m♻[0m Used cache of [4mapplyDevTransforms[0m in 0.00s
+[1m*** Started working on [4mbinaryWithNeoForge[0m[0m
+ [1m[92m♻[0m Used cache of [4mbinaryWithNeoForge[0m in 0.00s
+Total runtime: 0.76s
+
+
+> Task :compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :processResources
+> Task :classes
+
+> Task :downloadAssets
+Loaded 131 artifacts from /home/runner/work/Hundimiento-Mod/Hundimiento-Mod/build/tmp/downloadAssets/nfrt_artifact_manifest.properties
+Downloading asset index 17
+Using Minecraft asset root: /home/runner/.gradle/caches/neoformruntime/assets
+  ↓ https://piston-meta.mojang.com/v1/packages/c1feca4b523888876f22164a64feb377e463085f/17.json
+100/3890 downloads
+200/3890 downloads
+300/3890 downloads
+400/3890 downloads
+500/3890 downloads
+600/3890 downloads
+700/3890 downloads
+800/3890 downloads
+900/3890 downloads
+1000/3890 downloads
+1100/3890 downloads
+1200/3890 downloads
+1300/3890 downloads
+1400/3890 downloads
+1500/3890 downloads
+1600/3890 downloads
+1700/3890 downloads
+1800/3890 downloads
+1900/3890 downloads
+2000/3890 downloads
+2100/3890 downloads
+2200/3890 downloads
+2300/3890 downloads
+2400/3890 downloads
+2500/3890 downloads
+2600/3890 downloads
+2700/3890 downloads
+2800/3890 downloads
+2900/3890 downloads
+3000/3890 downloads
+3100/3890 downloads
+3200/3890 downloads
+3300/3890 downloads
+3400/3890 downloads
+3500/3890 downloads
+3600/3890 downloads
+3700/3890 downloads
+3800/3890 downloads
+Downloaded 3890 files with a total size of 790 MiB
+
+> Task :writePruebaServidorLegacyClasspath
+> Task :preparePruebaServidorRun
+
+> Task :runPruebaServidor
+WARN StatusConsoleListener Advanced terminal features are not available in this environment
+[06:40:43] [main/INFO] [cp.mo.mo.Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeserverdev, --gameDir, ., --fml.fmlVersion, 4.0.46, --fml.mcVersion, 1.21.1, --fml.neoForgeVersion, 21.1.269, --fml.neoFormVersion, 20240808.144430, --nogui]
+[06:40:43] [main/INFO] [cp.mo.mo.Launcher/MODLAUNCHER]: JVM identified as Eclipse Adoptium OpenJDK 64-Bit Server VM 21.0.13.1+2-LTS
+[06:40:43] [main/INFO] [cp.mo.mo.Launcher/MODLAUNCHER]: ModLauncher 11.0.5+main.901c6ea8 starting: java version 21.0.13.1 by Eclipse Adoptium; OS Linux arch amd64 version 7.0.0-1024-azure
+[06:40:43] [main/INFO] [ne.ne.fm.lo.ImmediateWindowHandler/]: ImmediateWindowProvider not loading because launch target is forgeserverdev
+[06:40:43] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=union:/home/runner/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.16.4+mixin.0.8.7/26d01f0567ab46e9ca0d2ed89d0ecc11aadbd433/sponge-mixin-0.16.4+mixin.0.8.7.jar%2394!/ Service=ModLauncher Env=SERVER
+[06:40:43] [main/INFO] [ne.ne.fm.lo.mo.lo.JarInJarDependencyLocator/]: Found 13 dependencies adding them to mods collection
+[06:40:43] [main/INFO] [ne.ne.fm.lo.mo.ModDiscoverer/]: 
+     Mod List:
+		Name Version (Mod Id)
+
+		Create 6.0.10 (create)
+		Create Aeronautics 1.3.3 (aeronautics)
+		Create Aeronautics 1.3.3 (aeronautics_bundled)
+		Create Offroad 1.3.3 (offroad)
+		Create Simulated 1.3.3 (simulated)
+		Flywheel 1.0.6 (flywheel)
+		Hundimiento 3.0.0 (hundimiento)
+		Minecraft 1.21.1 (minecraft)
+		NeoForge 21.1.269 (neoforge)
+		Ponder 1.0.82+mc1.21.1 (ponder)
+		Sable 2.0.7 (sable)
+		Sable Companion 1.6.0 (sablecompanion)
+		Veil 4.6.0 (veil)
+[06:40:44] [main/INFO] [mixin/]: Compatibility level set to JAVA_21
+[06:40:44] [main/INFO] [cp.mo.mo.LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeserverdev' with arguments [--gameDir, ., --nogui]
+[06:40:44] [main/WARN] [mixin/]: Reference map 'simulated.refmap.json' for simulated.mixins.json could not be read. If this is a development environment you can ignore this message
+[06:40:44] [main/WARN] [mixin/]: Reference map 'aeronautics.refmap.json' for aeronautics.mixins.json could not be read. If this is a development environment you can ignore this message
+[06:40:44] [main/WARN] [mixin/]: Reference map 'ponder.refmap.json' for ponder-common.mixins.json could not be read. If this is a development environment you can ignore this message
+[06:40:44] [main/INFO] [de.ry.sa.mi.AbstractSableMixinPlugin/]: Using Vanilla renderer mixins
+[06:40:44] [main/INFO] [de.ry.sa.mi.AbstractSableMixinPlugin/]: Using Vanilla renderer mixins
+[06:40:44] [main/WARN] [mixin/]: Reference map 'offroad.refmap.json' for offroad.mixins.json could not be read. If this is a development environment you can ignore this message
+[06:40:45] [main/WARN] [mixin/]: Error loading class: org/jetbrains/annotations/ApiStatus$ScheduledForRemoval (java.lang.ClassNotFoundException: org.jetbrains.annotations.ApiStatus$ScheduledForRemoval)
+[06:40:45] [main/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+[06:40:52] [main/WARN] [minecraft/Commands]: Ambiguity between arguments [teleport, location] and [teleport, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[06:40:52] [main/WARN] [minecraft/Commands]: Ambiguity between arguments [teleport, location] and [teleport, targets] with inputs: [0.1 -0.5 .9, 0 0 0]
+[06:40:52] [main/WARN] [minecraft/Commands]: Ambiguity between arguments [teleport, destination] and [teleport, targets] with inputs: [Player, 0123, @e, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[06:40:52] [main/WARN] [minecraft/Commands]: Ambiguity between arguments [teleport, targets] and [teleport, destination] with inputs: [Player, 0123, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[06:40:52] [main/WARN] [minecraft/Commands]: Ambiguity between arguments [teleport, targets, location] and [teleport, targets, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[06:40:52] [modloading-worker-0/INFO] [Veil/]: Veil is initializing.
+[06:40:52] [modloading-worker-0/INFO] [co.si.cr.Create/]: Create 6.0.10 initializing! Commit hash: ac0c444d9828da3453ae8cc65338e8de063286fb
+[06:40:52] [modloading-worker-0/INFO] [ne.ne.ne.co.NeoForgeMod/NEOFORGE-MOD]: NeoForge mod loading, version 21.1.269, for MC 1.21.1
+[06:40:53] [modloading-worker-0/INFO] [de.ry.sa.Sable/]: Sable loaded!
+[06:40:55] [main/INFO] [mojang/YggdrasilAuthenticationService]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[06:40:55] [NeoForge Version Check/INFO] [ne.ne.fm.VersionChecker/]: [create] Starting version check at https://api.modrinth.com/updates/create/forge_updates.json?neoforge=only
+[06:40:55] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/work/Hundimiento-Mod/Hundimiento-Mod/build/moddev/artifacts/neoforge-21.1.269.jar%23128!/assets/.mcassetsroot' uses unexpected schema
+[06:40:55] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/work/Hundimiento-Mod/Hundimiento-Mod/build/moddev/artifacts/neoforge-21.1.269.jar%23128!/data/.mcassetsroot' uses unexpected schema
+[06:40:55] [main/INFO] [co.si.cr.Create/]: Created 157 recipes which will be injected into the game
+[06:40:55] [main/INFO] [co.si.cr.Create/]: Created 0 tags which will be injected into the game
+[06:40:55] [main/INFO] [minecraft/MinecraftServer]: Found new data pack create:dynamic_data, loading it automatically
+[06:40:55] [NeoForge Version Check/INFO] [ne.ne.fm.VersionChecker/]: [create] Found status: OUTDATED Current: 6.0.10 Target: 6.0.10+mc1.21.1
+[06:40:56] [main/INFO] [minecraft/Main]: No existing world data, creating new world
+[06:40:56] [main/ERROR] [minecraft/DedicatedServerProperties]: No key layers in MapLike[{}]
+[06:40:56] [main/INFO] [minecraft/RecipeManager]: Loaded 2957 recipes
+[06:40:57] [main/INFO] [minecraft/AdvancementTree]: Loaded 2660 advancements
+[06:40:57] [Server thread/INFO] [minecraft/DedicatedServer]: Starting minecraft server version 1.21.1
+[06:40:57] [Server thread/INFO] [minecraft/DedicatedServer]: Loading properties
+[06:40:57] [Server thread/INFO] [minecraft/DedicatedServer]: Default game type: SURVIVAL
+[06:40:57] [Server thread/INFO] [minecraft/MinecraftServer]: Generating keypair
+[06:40:58] [Server thread/INFO] [minecraft/DedicatedServer]: Starting Minecraft server on *:25565
+[06:40:58] [Server thread/INFO] [de.ry.sa.Sable/]: Adding UDP server channel future
+[06:40:58] [Netty Epoll Server IO #0/INFO] [de.ry.sa.Sable/]: Server UDP channel active
+[06:40:58] [Server thread/INFO] [minecraft/ServerConnectionListener]: Using epoll channel type
+[06:40:58] [Server thread/WARN] [minecraft/DedicatedServer]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[06:40:58] [Server thread/WARN] [minecraft/DedicatedServer]: The server will make no attempt to authenticate usernames. Beware.
+[06:40:58] [Server thread/WARN] [minecraft/DedicatedServer]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[06:40:58] [Server thread/WARN] [minecraft/DedicatedServer]: To change this, set "online-mode" to "true" in the server.properties file.
+[06:40:58] [Server thread/INFO] [co.le.hu.Hundimiento/]: Flotacion por grupos activada
+[06:40:58] [Server thread/INFO] [minecraft/DedicatedServer]: Preparing level "world"
+[06:40:58] [Server thread/INFO] [de.ry.sa.Sable/]: Creating physics pipeline for ResourceKey[minecraft:dimension / minecraft:overworld] using RapierPhysicsPipelineProvider
+[06:40:58] [Server thread/INFO] [de.ry.sa.Sable/]: Using game directory relative Sable Rapier native directory /home/runner/work/Hundimiento-Mod/Hundimiento-Mod/run/servidor/.sable/natives
+[2026-12-30T06:40:58.269992326Z] [[32mINFO[0m] (sable_rapier) Rapier scene initialized
+[06:40:58] [Server thread/INFO] [de.ry.sa.Sable/]: Creating physics pipeline for ResourceKey[minecraft:dimension / minecraft:the_end] using RapierPhysicsPipelineProvider
+[2026-12-30T06:40:58.678169105Z] [[32mINFO[0m] (sable_rapier) Rapier scene initialized
+[06:40:58] [Server thread/INFO] [de.ry.sa.Sable/]: Creating physics pipeline for ResourceKey[minecraft:dimension / minecraft:the_nether] using RapierPhysicsPipelineProvider
+[2026-12-30T06:40:58.771421469Z] [[32mINFO[0m] (sable_rapier) Rapier scene initialized
+[06:40:58] [Server thread/INFO] [minecraft/MinecraftServer]: Preparing start region for dimension minecraft:overworld
+[06:40:58] [worldgen/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 2%
+[06:40:58] [Server thread/INFO] [minecraft/LoggerChunkProgressListener]: Time elapsed: 199 ms
+[06:40:58] [Server thread/INFO] [minecraft/DedicatedServer]: Done (0.895s)! For help, type "help"
+[06:40:59] [Server thread/INFO] [ne.ne.ne.ga.GameTestHooks/]: Enabled Gametest Namespaces: []
+[06:40:59] [Server thread/INFO] [ne.ne.ne.se.pe.PermissionAPI/]: Successfully initialized permission handler neoforge:default_handler
+[06:41:33] [Server thread/INFO] [minecraft/PlayerList]: Ana[/[::1]:47490] logged in with entity id 1 at (3.5, -60.0, 5.5)
+[06:41:33] [Server thread/INFO] [de.ry.sa.Sable/]: Beginning attempted authentication with player Ana
+[06:41:34] [Server thread/INFO] [minecraft/MinecraftServer]: Ana joined the game
+[06:41:34] [Netty Epoll Server IO #0/INFO] [de.ry.sa.Sable/]: UDP authentication complete with /[0:0:0:0:0:0:0:1%0]:47490, UDP routing to /[0:0:0:0:0:0:0:1%0]:39073
+[06:41:35] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] --- un servidor y un jugador que llega por la red ---
+[06:41:39] [Server thread/WARN] [minecraft/MinecraftServer]: Can't keep up! Is the server overloaded? Running 4214ms or 84 ticks behind
+[06:41:49] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r1-a-flote
+[06:41:49] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r1-a-flote servidor: salas 4, agua 0.00, en 35 56, altura 35.4, v -0.12, lleno 0%, aire 56.5%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 1%, ejes 0 100 0, caja 30 a 41, lastre 0.04 -0.82 0.0, brazo 0.04 -5.19, masa 1102, empuje/peso 96%
+[06:41:50] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] ok    se le puede dar con un torpedo
+[06:41:51] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r2-torpedo
+[06:41:51] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r2-torpedo servidor: salas 4, agua 14.51, en 35 56, altura 35.5, v -0.12, lleno 0%, aire 27.7%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 1%, ejes 0 100 0, caja 30 a 41, lastre 0.04 -0.82 0.0, brazo 0.01 -5.24, masa 1085, empuje/peso 95%
+[06:41:53] [Server thread/WARN] [minecraft/ServerGamePacketListenerImpl]: Ana moved too quickly! -30.973465935994184,-9.535167047362293,-39.00047916882012
+[06:41:54] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r3-dentro-340
+[06:41:54] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r3-dentro-340 servidor: salas 4, agua 150.28, en 36 56, altura 35.2, v -0.2, lleno 2%, aire 27.7%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 3%, ejes -2 100 0, caja 29 a 41, lastre 0.04 -0.82 0.0, brazo 0.15 -5.15, masa 1087, empuje/peso 99%
+[06:41:58] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r3-dentro-420
+[06:41:58] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r3-dentro-420 servidor: salas 4, agua 228.71, en 36 56, altura 35.1, v -0.13, lleno 4%, aire 27.7%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 4%, ejes -5 100 0, caja 29 a 41, lastre 0.04 -0.81 0.0, brazo 0.24 -5.14, masa 1087, empuje/peso 97%
+[06:42:03] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r3-dentro-520
+[06:42:03] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r3-dentro-520 servidor: salas 4, agua 271.09, en 36 56, altura 35.0, v -0.17, lleno 4%, aire 27.7%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 4%, ejes -8 100 -1, caja 28 a 41, lastre 0.04 -0.8 0.0, brazo 0.36 -5.08, masa 1087, empuje/peso 99%
+[06:42:07] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-600
+[06:42:07] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-600 servidor: salas 4, agua 331.67, en 36 56, altura 34.9, v -0.12, lleno 5%, aire 27.7%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 5%, ejes -9 100 -1, caja 28 a 41, lastre 0.04 -0.78 0.0, brazo 0.43 -5.07, masa 1087, empuje/peso 97%
+[06:42:17] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-800
+[06:42:17] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-800 servidor: salas 4, agua 428.59, en 36 56, altura 34.8, v -0.13, lleno 7%, aire 27.7%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 5%, ejes -14 99 -2, caja 27 a 41, lastre 0.04 -0.75 0.0, brazo 0.6 -5.01, masa 1087, empuje/peso 96%
+[06:42:27] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-1000
+[06:42:27] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-1000 servidor: salas 4, agua 714.43, en 36 55, altura 34.3, v -0.36, lleno 11%, aire 24.5%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 2%, ejes -19 98 0, caja 27 a 41, lastre 0.04 -0.7 0.0, brazo 1.06 -4.69, masa 1087, empuje/peso 96%
+[06:42:37] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-1200
+[06:42:37] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-1200 servidor: salas 4, agua 2294.56, en 39 55, altura 31.7, v -0.25, lleno 37%, aire 33.8%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 3%, ejes -64 77 0, caja 22 a 40, lastre 0.04 -0.33 0.0, brazo 2.03 -2.63, masa 1087, empuje/peso 96%
+[06:42:47] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-1400
+[06:42:47] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-1400 servidor: salas 4, agua 4046.55, en 38 55, altura 29.2, v -0.34, lleno 65%, aire 17.9%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 4%, ejes -59 81 0, caja 20 a 38, lastre 0.04 -0.33 0.0, brazo 0.62 -1.98, masa 1087, empuje/peso 91%
+[06:43:08] [Server thread/INFO] [minecraft/PlayerList]: Bea[/[::1]:50082] logged in with entity id 33 at (-1.5, -60.0, 7.5)
+[06:43:08] [Server thread/INFO] [de.ry.sa.Sable/]: Beginning attempted authentication with player Bea
+[06:43:08] [Server thread/INFO] [minecraft/MinecraftServer]: Bea joined the game
+[06:43:09] [Netty Epoll Server IO #0/INFO] [de.ry.sa.Sable/]: UDP authentication complete with /[0:0:0:0:0:0:0:1%0]:50082, UDP routing to /[0:0:0:0:0:0:0:1%0]:53972
+[06:43:13] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-1600
+[06:43:13] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-1600 servidor: salas 4, agua 6003.89, en 41 55, altura 23.5, v -0.47, lleno 96%, aire 4.1%, reventadas 0, arrancados 0, caida 0.0, posado 0, girado 0, hundido false, trozo false, enganche 0+0, esfuerzo 3%, ejes -90 -45 0, caja 14 a 33, lastre 0.04 -0.33 0.0, brazo -1.19 -1.64, masa 1085, empuje/peso 81%
+[06:43:14] [Server thread/INFO] [co.le.hu.Hundimiento/]: El casco 94da8db6-4bec-43ff-8203-774d375082de cae con una escora de -119 grados hacia -119
+[06:43:23] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-1800
+[06:43:23] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-1800 servidor: salas 4, agua 6272.00, en 38 56, altura -17.8, v -6.66, lleno 100%, aire 0.0%, reventadas 1, arrancados 0, caida 0.97, posado 0, girado 0, hundido true, trozo false, enganche 0+0, esfuerzo 0%, ejes -69 -72 0, caja -26 a -8, lastre 0.04 -0.33 0.0, brazo -0.55 -1.7, masa 1072, empuje/peso 67%
+[06:43:25] [Server thread/INFO] [co.le.hu.Hundimiento/]: El casco 94da8db6-4bec-43ff-8203-774d375082de llega a un fondo blando: 11 de alto, 23 kPa, hay que frenar 11.4 veces su peso
+[06:43:27] [Server thread/INFO] [co.le.hu.Hundimiento/]: El casco 94da8db6-4bec-43ff-8203-774d375082de toca fondo a 6.5 m/s: se clava 4.9 bloques, 408 columnas de casco y 0 de terreno
+[06:43:28] [Server thread/INFO] [co.le.hu.Hundimiento/]: La chapa de 94da8db6-4bec-43ff-8203-774d375082de queda con 9 deformaciones, 3 nuevas
+[06:43:30] [Server thread/INFO] [co.le.hu.Hundimiento/]: El casco 94da8db6-4bec-43ff-8203-774d375082de ha tocado fondo: 1063 bloques recolocados, 99 agrietados, 0 de terreno
+[06:43:30] [Server thread/INFO] [co.le.hu.Hundimiento/]: El golpe contra el fondo dobla el casco 94da8db6-4bec-43ff-8203-774d375082de al 11% de lo que aguanta
+[06:43:30] [Server thread/INFO] [co.le.hu.Hundimiento/]: El agua de dentro abre 3 costados de 94da8db6-4bec-43ff-8203-774d375082de
+[06:43:34] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-2000
+[06:43:34] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-2000 servidor: salas 7, agua 4864.00, en 33 55, altura -50.2, v -0.11, lleno 100%, aire 0.0%, reventadas 1, arrancados 11, caida 0.9, posado 1, girado 1, hundido true, trozo false, enganche 0+0, esfuerzo 0%, ejes -36 -93 3, caja -59 a -41, lastre 0.04 -0.33 0.0, brazo -0.72 0.15, masa 1069, empuje/peso 56%
+[06:43:36] [Server thread/INFO] [co.le.hu.Hundimiento/]: El pecio 94da8db6-4bec-43ff-8203-774d375082de se para con 0.7 bloques bajo la arena de media y 5.2 por donde mas, sobre ARENA
+[06:43:43] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-2200
+[06:43:43] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-2200 servidor: salas 7, agua 4864.00, en 34 55, altura -50.3, v -0.15, lleno 100%, aire 0.0%, reventadas 1, arrancados 11, caida 0.9, posado 1, girado 1, hundido true, trozo false, enganche 0+0, esfuerzo 0%, ejes -31 -95 3, caja -58 a -42, lastre 0.04 -0.33 0.0, brazo -0.3 0.11, masa 1069, empuje/peso 59%
+[06:43:53] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r4-hundiendose-2400
+[06:43:53] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r4-hundiendose-2400 servidor: salas 7, agua 4864.00, en 34 55, altura -50.4, v -0.14, lleno 100%, aire 0.0%, reventadas 1, arrancados 11, caida 0.97, posado 1, girado 1, hundido true, trozo false, enganche 0+0, esfuerzo 0%, ejes -25 -97 3, caja -58 a -42, lastre 0.04 -0.33 0.0, brazo 0.04 0.08, masa 1069, empuje/peso 60%
+[06:44:04] [Server thread/INFO] [minecraft/MinecraftServer]: [foto] r5-pecio
+[06:44:04] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] [foto] r5-pecio servidor: salas 7, agua 4864.00, en 34 55, altura -50.5, v -0.14, lleno 100%, aire 0.0%, reventadas 1, arrancados 11, caida 0.97, posado 1, girado 1, hundido true, trozo false, enganche 0+0, esfuerzo 0%, ejes -21 -98 3, caja -58 a -42, lastre 0.04 -0.33 0.0, brazo 0.24 0.12, masa 1069, empuje/peso 63%
+[06:44:04] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] ok    el barco llega al fondo: en 34 55, altura -50.5, v -0.14, lleno 100%, aire 0.0%, reventadas 1, arrancados 11, caida 0.97, posado 1, girado 1, hundido true, trozo false, enganche 0+0, esfuerzo 0%, ejes -21 -98 3, caja -58 a -42, lastre 0.04 -0.33 0.0, brazo 0.24 0.12, masa 1069, empuje/peso 63%
+[06:44:05] [Server thread/INFO] [minecraft/MinecraftServer]: [fin]
+[06:44:05] [Server thread/INFO] [minecraft/ServerGamePacketListenerImpl]: Ana lost connection: Disconnected
+[06:44:05] [Server thread/INFO] [minecraft/MinecraftServer]: Ana left the game
+[06:44:05] [Server thread/INFO] [minecraft/ServerGamePacketListenerImpl]: Bea lost connection: Disconnected
+[06:44:05] [Server thread/INFO] [minecraft/MinecraftServer]: Bea left the game
+[06:44:05] [Server thread/INFO] [co.le.hu.Hundimiento/]: [prueba] PRUEBA SUPERADA
+[06:44:05] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[06:44:05] [Server thread/INFO] [minecraft/MinecraftServer]: Saving players
+[06:44:05] [Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds
+[06:44:05] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[06:44:05] [Server thread/INFO] [de.ry.sa.Sable/]: Saving sub-levels for level 'ServerLevel[world]'/minecraft:overworld
+[06:44:06] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[06:44:06] [Server thread/INFO] [de.ry.sa.Sable/]: Saving sub-levels for level 'ServerLevel[world]'/minecraft:the_end
+[06:44:06] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[06:44:06] [Server thread/INFO] [de.ry.sa.Sable/]: Saving sub-levels for level 'ServerLevel[world]'/minecraft:the_nether
+[06:44:06] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[06:44:06] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[06:44:06] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[06:44:06] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage: All dimensions are saved
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798612829537.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/Hundimiento-Mod/Hundimiento-Mod/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 3m 37s
+7 actionable tasks: 7 executed
