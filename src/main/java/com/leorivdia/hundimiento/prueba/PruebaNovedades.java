@@ -65,6 +65,7 @@ final class PruebaNovedades {
                 if (j == 1 && k == 5 && i == 2) return Blocks.SEA_LANTERN.defaultBlockState();
                 return box(i, j, k, 9, 8, 27, planks);
             });
+            deck = build(level, new BlockPos(30, WATER_TOP + 40, -120), 21, 2, 21, (i, j, k) -> j == 0 || i == 0 || i == 20 || k == 0 || k == 20 ? Blocks.WHITE_WOOL.defaultBlockState() : null);
             PruebaMaquinas.tick(level, tick);
             server.tickRateManager().requestGameToSprint(1500);
             return false;
@@ -73,6 +74,7 @@ final class PruebaNovedades {
         if (tick < 60) return false;
         var physics = SubLevelPhysicsSystem.require(level);
         if (tick > 690 && tick < 700) return false;
+        if (tick <= 325) footing(level, physics);
         if (tick < 700) {
             var handle = physics.getPhysicsHandle(runner.body());
             Vector3d v = handle.getLinearVelocity(new Vector3d()), w = handle.getAngularVelocity(new Vector3d());
@@ -221,6 +223,54 @@ final class PruebaNovedades {
         }
         return false;
     }
+
+    private static Hull deck;
+    private static Vector3d place;
+    private static net.minecraft.world.entity.animal.Pig pig;
+
+    /** Un cerdo en una cubierta: con quince grados se queda donde esta, y con treinta y seis se va cuesta abajo hasta la borda. */
+    private static void footing(ServerLevel level, SubLevelPhysicsSystem physics) {
+        if (tick == 72) {
+            // Un trozo que cae al suelo se queda como chapa rota, y al picarlo vuelve a ser el bloque que era.
+            BlockPos at = new BlockPos(20, WATER_TOP + 30, -100), up = at.above();
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-6, -1, -6), at.offset(6, -1, 6))) level.setBlock(p, Blocks.STONE.defaultBlockState(), 3);
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-7, 0, -7), at.offset(7, 0, 7))) if (Math.abs(p.getX() - at.getX()) == 6 || Math.abs(p.getZ() - at.getZ()) == 6) level.setBlock(p, Blocks.STONE.defaultBlockState(), 3);
+            for (int k = 0; k < 2; k++) com.leorivdia.hundimiento.ship.Rubble.put(level, at, new com.leorivdia.hundimiento.wreck.Debris.Piece(BlockPos.ZERO, Blocks.RED_WOOL.defaultBlockState(), null), level.random);
+            int found = 0;
+            boolean back = true;
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-6, -40, -6), at.offset(6, 4, 6))) {
+                BlockState s = level.getBlockState(p);
+                if (!(s.getBlock() instanceof com.leorivdia.hundimiento.wreck.Scrap)) continue;
+                found++;
+                back &= Block.getDrops(s, level, p, level.getBlockEntity(p)).stream().anyMatch(i -> i.is(Items.RED_WOOL)) && com.leorivdia.hundimiento.wreck.Scrap.origin(level, p, s).is(Blocks.RED_WOOL);
+            }
+            check(found == 2 && back, "los trozos posados quedan como chapa rota y al picarlos vuelven a ser lana: " + found);
+        }
+        if (place == null) place = new Vector3d(deck.body().logicalPose().position());
+        double tilt = tick < 180 ? Math.min(15, (tick - 60) * 0.5) : Math.min(36, 15 + (tick - 180) * 0.5);
+        var handle = physics.getPhysicsHandle(deck.body());
+        handle.addLinearAndAngularVelocity(handle.getLinearVelocity(new Vector3d()).negate(), handle.getAngularVelocity(new Vector3d()).negate());
+        physics.getPipeline().teleport(deck.body(), place, new org.joml.Quaterniond().rotateZ(Math.toRadians(tilt)));
+        if (tick == 70) {
+            Vector3d p = deck.world(10, 1, 10);
+            pig = net.minecraft.world.entity.EntityType.PIG.create(level);
+            pig.goalSelector.removeAllGoals(g -> true);
+            pig.moveTo(p.x, p.y + 0.3, p.z, 0, 0);
+            level.addFreshEntity(pig);
+        }
+        if (pig == null || tick != 110 && tick != 175 && tick != 325) return;
+        Vector3d in = deck.body().logicalPose().transformPositionInverse(new Vector3d(pig.getX(), pig.getY(), pig.getZ()));
+        double x = in.x - deck.inPlot(0, 0, 0).getX();
+        if (tick == 110) heldAt = x;
+        if (tick == 175) check(Math.abs(x - heldAt) < 0.5, "en una cubierta inclinada 15 grados se aguanta de pie: se mueve " + num(x - heldAt));
+        if (tick == 325) {
+            check(Math.abs(x - heldAt) > 5, "y a 36 grados se resbala hasta la borda: " + num(x - heldAt) + " bloques");
+            pig.discard();
+            deck.body().markRemoved();
+        }
+    }
+
+    private static double heldAt;
 
     private static void slope(ServerLevel level) {
         int x0 = 118, x1 = 172, z0 = -165, z1 = -108;

@@ -84,7 +84,9 @@ public final class Rubble {
             if (!moved) break;
         }
         BlockPos place = at.immutable();
-        if (!Debris.place(level, place, piece)) return false;
+        boolean torn = piece.data() == null && com.leorivdia.hundimiento.wreck.Scrap.suits(piece.state());
+        if (!Debris.place(level, place, torn ? new Debris.Piece(BlockPos.ZERO, com.leorivdia.hundimiento.wreck.Scrap.BLOCK.get().defaultBlockState(), null) : piece)) return false;
+        if (torn) com.leorivdia.hundimiento.wreck.Scrap.fill(level, place, piece.state());
         scatter(level, place);
         return true;
     }
@@ -125,7 +127,8 @@ public final class Rubble {
 
     static boolean isLoose(ServerLevel level, BlockPos at) {
         LongOpenHashSet set = LOOSE.get(level);
-        return set != null && set.contains(at.asLong());
+        // Los restos lo son siempre, tambien despues de cerrar y abrir el mundo.
+        return set != null && set.contains(at.asLong()) || level.getBlockState(at).getBlock() instanceof com.leorivdia.hundimiento.wreck.Scrap;
     }
 
     /** Un barco que todavia se mueve no cuenta: lo que cayera encima se quedaria colgado en medio del agua al pasar el casco de largo. */

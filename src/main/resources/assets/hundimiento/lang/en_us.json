@@ -8,6 +8,7 @@
   "hundimiento.puerta_bloqueada": "It won't move: the water is pushing it with %s",
   "hundimiento.humo": "Too much smoke: crouch to breathe",
   "hundimiento.polvora": "The fire has reached the gunpowder!",
+  "block.hundimiento.restos": "Wreckage",
   "entity.hundimiento.escombro": "Debris",
   "key.categories.hundimiento": "Hundimiento",
   "key.hundimiento.panel": "Damage control panel",
@@ -146,5 +147,6 @@
   "subtitles.hundimiento.vapor": "Steam hisses",
   "subtitles.hundimiento.estruendo": "Underwater boom",
   "subtitles.hundimiento.astillas": "Wood splinters",
+  "subtitles.hundimiento.trastos": "Loose items crash",
   "subtitles.hundimiento.madera_gime": "Wood creaks"
 }

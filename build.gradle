@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.leorivdia.hundimiento'
-version = '2.9.0'
+version = '2.10.0'
 base { archivesName = 'hundimiento' }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -55,6 +55,7 @@ neoForge {
             systemProperty 'hundimiento.vez', System.getenv('PRUEBA_VEZ') ?: '1'
             if (System.getenv('PRUEBA_SIN_ARREGLO')) systemProperty 'hundimiento.sinArreglo', 'si'
             programArguments.addAll '--width', '1280', '--height', '720'
+            if (System.getenv('PRUEBA_RED')) programArguments.addAll '--quickPlayMultiplayer', 'localhost:25565'
         }
         configureEach { jvmArgument '-Xmx5G' }
     }

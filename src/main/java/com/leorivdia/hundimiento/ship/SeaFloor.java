@@ -146,7 +146,7 @@ final class SeaFloor {
                 // Lo que se quita de en medio lo vuelve a soltar un barco cuando se queda quieto: sin ninguno a mano, se deja donde esta.
                 Ship owner = working != null ? working : ShipManager.around(level, x + 0.5, y + 0.5, z + 0.5);
                 if (owner == null) continue;
-                owner.litter().add(there);
+                owner.litter().add(com.leorivdia.hundimiento.wreck.Scrap.origin(level, at, there));
                 Rubble.pick(level, at);
             }
             level.setBlock(at, want, SOFT);

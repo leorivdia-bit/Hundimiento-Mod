@@ -570,6 +570,7 @@ final class Landing {
         for (int y = h.top - 1; y >= h.top - h.depth; y--) {
             BlockState state = level.getBlockState(at.set(h.x, y, h.z));
             if (Toughness.energy(state) >= Toughness.UNBREAKABLE) return;
+            state = com.leorivdia.hundimiento.wreck.Scrap.origin(level, at, state);
             if (state.hasBlockEntity()) level.destroyBlock(at, true);
             else if (Rubble.isLoose(level, at) && !state.isAir() && state.getFluidState().isEmpty()) {
                 ship.litter().add(state);

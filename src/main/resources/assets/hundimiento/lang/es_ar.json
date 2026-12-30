@@ -8,6 +8,7 @@
   "hundimiento.puerta_bloqueada": "No se mueve: el agua la empuja con %s",
   "hundimiento.humo": "Hay demasiado humo: agáchate para respirar",
   "hundimiento.polvora": "¡El fuego ha llegado a la pólvora!",
+  "block.hundimiento.restos": "Restos de barco",
   "entity.hundimiento.escombro": "Escombro",
   "key.categories.hundimiento": "Hundimiento",
   "key.hundimiento.panel": "Cuadro de averías",
@@ -146,5 +147,6 @@
   "subtitles.hundimiento.vapor": "Sale vapor",
   "subtitles.hundimiento.estruendo": "Estruendo bajo el agua",
   "subtitles.hundimiento.astillas": "Parte la madera",
+  "subtitles.hundimiento.trastos": "Todo lo suelto se cae",
   "subtitles.hundimiento.madera_gime": "Cruje la madera"
 }

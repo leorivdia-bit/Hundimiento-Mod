@@ -16,6 +16,8 @@ public final class Sounds {
     public static final SoundEvent WHISTLE = of("silbido"), STEAM = of("vapor");
     /** Lo que se oye bajo el agua cuando revienta algo grande. */
     public static final SoundEvent BOOM = of("estruendo");
+    /** Todo lo que habia suelto a bordo, contra el mamparo. */
+    public static final SoundEvent CRASH = of("trastos");
 
     private Sounds() {
     }

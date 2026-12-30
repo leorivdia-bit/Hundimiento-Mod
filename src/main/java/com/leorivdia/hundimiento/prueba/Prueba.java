@@ -57,7 +57,9 @@ public final class Prueba {
                 native_ += (nativeSum / 1e6 - native_) * 0.15;
                 nativeSum = 0;
                 try {
-                    run(e.getServer());
+                    if (GUION.equals("red")) {
+                        if (step != 99 && PruebaRed.run(e.getServer())) finish(e.getServer(), !failed);
+                    } else run(e.getServer());
                 } catch (Throwable t) {
                     Hundimiento.LOG.error("La prueba ha fallado", t);
                     log("FALLO excepcion: " + t);

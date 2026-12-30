@@ -823,6 +823,7 @@ public final class Ship {
         if (scrap() && !tower && landing == null && still > 50 && (sunk || !anySea)) {
             // Lo que ha apartado al caer se queda en el fondo, no se va con el.
             tidy();
+            release();
             Rubble.bake(level, body);
             return true;
         }
@@ -844,6 +845,16 @@ public final class Ship {
         return filling && body.boundingBox().maxY() > seaHeight() + 1;
     }
 
+    /** Si descansa sobre un pecio. */
+    boolean perched() {
+        return perch != null;
+    }
+
+    /** Pasa a ser escombro: la arena que tenia encima y alrededor queda libre de caer, o por donde estuvo quedaria un pozo de paredes rectas. */
+    private void release() {
+        if (mire != null) mire.stop();
+    }
+
     /** El casco se le viene encima a una chimenea que ya estaba en el fondo: la aplasta, y sus chapas quedan como escombros que luego aparta al acostarse. */
     private void crushTowers() {
         BoundingBox3dc a = body.boundingBox();
@@ -856,7 +867,10 @@ public final class Ship {
                 double x = b.minX() + (0.1 + 0.4 * (k % 3)) * (b.maxX() - b.minX()), z = b.minZ() + (0.1 + 0.4 * (k / 3)) * (b.maxZ() - b.minZ());
                 for (double y = (b.minY() + b.maxY()) / 2; y < b.maxY() + 2.5 && !under; y += 0.8) under = fills(x, y, z);
             }
-            if (under) Rubble.bake(level, other.body);
+            if (under) {
+                other.release();
+                Rubble.bake(level, other.body);
+            }
         }
     }
 
@@ -1509,6 +1523,7 @@ public final class Ship {
         if (now % 10 == 0 && (anySea || sim.totalWater() > 0)) fittings.tick(level, this);
         if (now % 10 == 5) power.tick(level, this);
         if (now % 10 == 3) smoke.tick(level, this);
+        if (now % 5 == 2) rattle.tick(level, this, now);
         if (!locked && anySea && splitting == null) {
             if (now % 5 == 0) backbone.check(null, null, 0.25);
             if (now % 10 == 5) pressure.tick(level, this);
@@ -1516,6 +1531,7 @@ public final class Ship {
         if (now % 100 == 0) save();
     }
 
+    private final Rattle rattle = new Rattle();
     private final Vector3d sway = new Vector3d(), lastMotion = new Vector3d();
 
     /** El agua suelta no sigue al barco al momento: se queda atras al girar, al frenar o al chocar, y luego se pasa de largo. */
@@ -1974,6 +1990,9 @@ public final class Ship {
         still = 0;
     }
 
+    private static final boolean WATCH = System.getProperty("hundimiento.prueba") != null;
+    private int watched;
+
     /** Clavado en el barro no lo mueve nada: ni el agua ni su peso. */
     private void anchor(RigidBodyHandle handle, MassData mass, double dt) {
         Pose3dc pose = body.logicalPose();
@@ -1997,6 +2016,8 @@ public final class Ship {
             mooredTurn.set(pose.orientation());
         }
         pose.transformPosition(work.set(mooredAt));
+        // Dormido para el motor de fisicas, los empujones no lo mueven: si su sitio se ha movido, porque el pecio en el que descansa sigue bajando, hay que despertarlo.
+        boolean wake = work.distance(moored) > 0.05 || turn(mooredTurn, pose.orientation()) > 0.4;
         if (level.getGameTime() % 200 == 7 && (work.distance(moored) > 0.4 || turn(mooredTurn, pose.orientation()) > 2)) {
             StringBuilder near = new StringBuilder();
             for (Ship o : ShipManager.ships(level)) {
@@ -2019,7 +2040,12 @@ public final class Ship {
         if (work2.length() > 0.1) work2.normalize(0.1);
         mass.getInertiaTensor().transform(work2);
         torque.add(work2);
-        handle.applyLinearAndAngularImpulse(impulse, torque, false);
+        if (WATCH && watched < 14 && (handle.getLinearVelocity(new Vector3d()).length() > 0.7 || handle.getAngularVelocity(new Vector3d()).length() > 0.4)) {
+            watched++;
+            Hundimiento.LOG.info("[clavado] {} tick {} v {} giro {} masa {} inercia {} empuje {} par {} lejos {} thin {} mired {} perch {} caja {}", body.getUniqueId().toString().substring(0, 8), age, handle.getLinearVelocity(new Vector3d()), handle.getAngularVelocity(new Vector3d()),
+                    mass.getMass(), mass.getInertiaTensor().m11(), impulse, torque, pose.transformPosition(new Vector3d(mooredAt)).distance(moored), thin, mired, perch != null, java.util.Arrays.toString(touchable));
+        }
+        handle.applyLinearAndAngularImpulse(impulse, torque, wake);
     }
 
     // ---------------------------------------------------------------- navegar

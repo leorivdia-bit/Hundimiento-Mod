@@ -7,6 +7,8 @@ uniform vec4 SpriteRect;
 uniform vec3 SkyTint;
 uniform vec3 WaterTint;
 uniform float Seconds;
+// Con un paquete de shaders el agua la dibuja el paquete, y de aqui solo sale lo que lleva encima: la espuma y el aceite.
+uniform float Veil;
 uniform float FogStart;
 uniform float FogEnd;
 uniform vec4 FogColor;
@@ -63,13 +65,7 @@ vec4 curtain(vec3 face, float rough) {
     return vec4(color, min(0.96, 0.74 + foam * 0.25));
 }
 
-void main() {
-    float rough = tint.a;
-    vec3 face = normalize(cross(dFdx(fromCamera), dFdy(fromCamera)));
-    if (abs(face.y) < 0.55) {
-        fragColor = linear_fog(curtain(face, rough), fogDistance, FogStart, FogEnd, FogColor);
-        return;
-    }
+void sheet(float rough) {
     // La corriente: rojo y verde a lo largo de x y de z, y azul lo honda que es el agua. El dibujo viaja con ella en dos copias que se relevan.
     vec2 flow = (tint.rg - 128.0 / 255.0) * 15.9375;
     float rapid = length(flow), deep = tint.b;
@@ -130,5 +126,16 @@ void main() {
 
     // Una lamina fina deja ver el suelo mojado que tiene debajo.
     float alpha = clamp(max(texel.a, 0.72) * mix(0.42, 1.0, smoothstep(0.0, 0.6, deep)) + fresnel * 0.2 + foam * 0.3, 0.0, 0.97);
+    if (Veil > 0.5) {
+        // Un velo del color del agua, para que en una bodega a oscuras tambien se note que esta inundada.
+        alpha = max(0.10 + 0.24 * smoothstep(0.0, 0.6, deep) + slick * 0.30, foam > 0.0 ? foam + 0.12 : 0.0);
+    }
     fragColor = linear_fog(vec4(color, alpha), fogDistance, FogStart, FogEnd, FogColor);
+}
+
+void main() {
+    float rough = tint.a;
+    vec3 face = normalize(cross(dFdx(fromCamera), dFdy(fromCamera)));
+    if (abs(face.y) < 0.55) fragColor = linear_fog(curtain(face, rough), fogDistance, FogStart, FogEnd, FogColor);
+    else sheet(rough);
 }

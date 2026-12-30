@@ -46,6 +46,13 @@ public final class Warp {
     private BlockGetter level;
     private final BlockPos.MutableBlockPos here = new BlockPos.MutableBlockPos();
 
+    /** Otro distinto para los restos sueltos: el de siempre puede estar a medias con un bloque del barco. */
+    private static final ThreadLocal<Warp> SPARE = ThreadLocal.withInitial(Warp::new);
+
+    static Warp spare() {
+        return SPARE.get();
+    }
+
     public static Warp get() {
         return HERE.get();
     }
@@ -72,9 +79,28 @@ public final class Warp {
         aged = look.start(level, state, pos);
         boolean hurts = hurt.start(level, pos);
         shape(level, state, pos, hurts);
+        if (Sway.hangs(state)) hang(level, pos);
         tide = aged ? null : Aboard.tide(pos.getX(), pos.getZ());
         foul = aged ? null : Foul.at(pos.getX(), pos.getZ());
         return bent || loose || sooty || aged || mark != 0 || tide != null || foul != null;
+    }
+
+    /** Un farol colgado, con su cadena, se queda a plomo aunque el barco se incline: todo gira junto alrededor del gancho del techo. */
+    private void hang(BlockGetter level, BlockPos pos) {
+        org.joml.Quaternionfc turn = Sway.at(pos.getX(), pos.getZ());
+        if (turn == null) return;
+        int up = 0;
+        while (up < 24 && Sway.hangs(level.getBlockState(next.setWithOffset(pos, 0, up + 1, 0)))) up++;
+        if (!bent) java.util.Arrays.fill(corner, 0);
+        org.joml.Vector3f p = new org.joml.Vector3f();
+        for (int c = 0; c < 8; c++) {
+            float x = (c & 1) - 0.5f, y = (c >> 1 & 1) - up - 1, z = (c >> 2) - 0.5f;
+            turn.transform(p.set(x, y, z));
+            corner[3 * c] += p.x - x;
+            corner[3 * c + 1] += p.y - y;
+            corner[3 * c + 2] += p.z - z;
+        }
+        bent = true;
     }
 
     private void shape(BlockGetter level, BlockState state, BlockPos pos, boolean hurts) {
@@ -126,6 +152,59 @@ public final class Warp {
             hidden[side] = joined && there.isSolidRender(level, next);
         }
         if (cells != Wear.WHOLE) loose = true;
+    }
+
+    /** Una cara ya terminada de un trozo suelto, y lo que se aclara u oscurece. */
+    public record Shard(BakedQuad quad, float glow) {
+    }
+
+    /**
+     * Un bloque arrancado del casco, con los bordes rotos y la chapa torcida. map dice que bloques forman el trozo y lo castigados que estan; el sitio es
+     * inventado, pero siempre el mismo, para que el dibujo no cambie. Devuelve null si no es un cubo y hay que dibujarlo como siempre.
+     */
+    public List<Shard> shard(BlockState state, BlockPos pos, Wear.Map map, net.minecraft.client.resources.model.BakedModel model, net.minecraft.util.RandomSource random) {
+        return shard(state, pos, map, model, random, 0);
+    }
+
+    /** age es lo que lleva en el fondo, de 0 a 1. */
+    List<Shard> shard(BlockState state, BlockPos pos, Wear.Map map, net.minecraft.client.resources.model.BakedModel model, net.minecraft.util.RandomSource random, float age) {
+        if (!whole(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, state, BlockPos.ZERO)) return null;
+        level = net.minecraft.world.level.EmptyBlockGetter.INSTANCE;
+        here.set(pos);
+        open = -1;
+        aged = age > 0 && look.alone(state, pos, age);
+        tide = null;
+        foul = null;
+        kind = Wounds.kind(state);
+        mark = Math.max(0, map.at(pos.getX(), pos.getY(), pos.getZ()));
+        sooty = false;
+        for (int c = 0; c < 8; c++) {
+            Wear.corner(map, pos.getX() + (c & 1), pos.getY() + (c >> 1 & 1), pos.getZ() + (c >> 2), spot);
+            for (int k = 0; k < 3; k++) corner[3 * c + k] = (float) spot[k];
+            smoke[c] = (float) spot[3];
+            sooty |= smoke[c] > 0.02f;
+        }
+        bent = true;
+        cells = Wear.carve(map, pos.getX(), pos.getY(), pos.getZ(), kind);
+        loose = true;
+        for (int side = 0; side < 6; side++) {
+            Direction d = Direction.from3DDataValue(side);
+            int there = map.at(pos.getX() + d.getStepX(), pos.getY() + d.getStepY(), pos.getZ() + d.getStepZ());
+            hidden[side] = there != Wear.NOTHING && !Wear.open(Wear.carve(map, pos.getX() + d.getStepX(), pos.getY() + d.getStepY(), pos.getZ() + d.getStepZ(), kind), side ^ 1);
+        }
+        List<Shard> out = new ArrayList<>();
+        for (Direction d : Direction.values()) for (BakedQuad quad : model.getQuads(state, d, random)) {
+            BakedQuad[] pieces = carved() ? cut(quad) : hidden[d.get3DDataValue()] ? NOTHING : new BakedQuad[]{quad};
+            for (int i = 0; i < pieces.length; i++) {
+                inner = carved() ? depths[i] : 0;
+                BakedQuad bentQuad = bend(pieces[i]);
+                out.add(new Shard(bentQuad, glow));
+                for (BakedQuad q : extras) out.add(new Shard(q, glow));
+                if (veiled != null) out.add(new Shard(veiled, glow));
+            }
+        }
+        inner = 0;
+        return out;
     }
 
     /** Si el bloque es un cubo entero: a los demas no se les puede arrancar un trozo asi como asi. */
@@ -218,7 +297,7 @@ public final class Warp {
     }
 
     /** Hacia donde mira una cara con esas cuatro esquinas, o null si no tiene superficie. */
-    private static float[] normal(float[] p) {
+    static float[] normal(float[] p) {
         float ax = p[6] - p[0], ay = p[7] - p[1], az = p[8] - p[2], bx = p[9] - p[3], by = p[10] - p[4], bz = p[11] - p[5];
         float x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, n = (float) Math.sqrt(x * x + y * y + z * z);
         return n < 1e-6f ? null : new float[]{x / n, y / n, z / n};

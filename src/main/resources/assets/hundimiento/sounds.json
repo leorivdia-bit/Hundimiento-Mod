@@ -253,5 +253,19 @@
         "name": "hundimiento:madera_gime3"
       }
     ]
+  },
+  "trastos": {
+    "subtitle": "subtitles.hundimiento.trastos",
+    "sounds": [
+      {
+        "name": "hundimiento:trastos0"
+      },
+      {
+        "name": "hundimiento:trastos1"
+      },
+      {
+        "name": "hundimiento:trastos2"
+      }
+    ]
   }
 }

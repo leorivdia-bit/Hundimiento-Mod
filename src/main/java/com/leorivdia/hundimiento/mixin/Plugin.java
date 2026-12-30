@@ -10,11 +10,12 @@ import java.util.Set;
 
 /** Activa los cambios de Sodium, Create y Create Aeronautics solo cuando estan instalados. */
 public final class Plugin implements IMixinConfigPlugin {
-    private boolean sodium, create, simulated, aeronautics;
+    private boolean iris, sodium, create, simulated, aeronautics;
 
     @Override
     public void onLoad(String mixinPackage) {
         sodium = LoadingModList.get().getModFileById("sodium") != null;
+        iris = LoadingModList.get().getModFileById("iris") != null;
         create = LoadingModList.get().getModFileById("create") != null;
         simulated = LoadingModList.get().getModFileById("simulated") != null;
         aeronautics = LoadingModList.get().getModFileById("aeronautics") != null;
@@ -23,7 +24,7 @@ public final class Plugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
         if (mixin.contains(".prueba.")) return System.getProperty("hundimiento.prueba") != null;
-        return (!mixin.contains(".sodium.") || sodium) && (!mixin.contains(".create.") || create) && (!mixin.contains(".simulated.") || simulated && create) && (!mixin.contains(".aeronautics.") || aeronautics && create);
+        return (!mixin.contains(".iris.") || iris) && (!mixin.contains(".sodium.") || sodium) && (!mixin.contains(".create.") || create) && (!mixin.contains(".simulated.") || simulated && create) && (!mixin.contains(".aeronautics.") || aeronautics && create);
     }
 
     @Override

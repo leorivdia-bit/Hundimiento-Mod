@@ -20,7 +20,7 @@ import static com.leorivdia.hundimiento.client.PruebaCliente.shot;
 
 /** Un barco de lana, como el del jugador, llega de punta a un fondo de arena: se clava, se dobla y se entierra. */
 final class PruebaPecio {
-    private static final int LX = 13, LY = 12, LZ = 92, TOP = 30;
+    static final int LX = 13, LY = 12, LZ = 92, TOP = 30;
     private static volatile Prueba.Hull hull;
     private static volatile int landed;
     private static volatile boolean afloat, resting, buried;
@@ -37,7 +37,7 @@ final class PruebaPecio {
         return Math.min(6, Math.min((bow + y / 4) / 2 + (y > 5 ? 1 : 0), z / 2 + 2));
     }
 
-    private static BlockState shape(int x, int y, int z) {
+    static BlockState shape(int x, int y, int z) {
         int off = Math.abs(x - 6), w = y < 8 ? half(y, z) : half(7, z);
         if (y < 8) {
             if (off > w) return null;

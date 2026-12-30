@@ -58,12 +58,7 @@ vec4 strip(float reach, float strength) {
     return vec4(max(light, vec3(0.10)) * vec3(0.88, 0.94, 1.0), amount > 0.50 ? 0.85 : 0.42);
 }
 
-void main() {
-    if (SeaSplit.y > 1.5 || SeaSplit.y * (fromCamera.y - SeaSplit.x) < 0.0) discard;
-    if (tint.a > 0.99) {
-        fragColor = linear_fog(tint.b > 0.5 ? strip(tint.g * 10.0, tint.r) : splash(tint.g * 10.0, tint.r), fogDistance, FogStart, FogEnd, FogColor);
-        return;
-    }
+void stream() {
     // uv.x va a lo ancho y uv.y a lo largo, en metros. tint.r es la velocidad, tint.g el ancho y tint.b el tiempo de caida.
     float speed = max(tint.r * 25.0, 0.3), size = max(tint.g * tint.g * 32.0, 0.05), fallen = tint.b * 5.0;
     // Al aparecer y al apagarse no se transparenta entera: se va deshaciendo en hebras.
@@ -92,4 +87,10 @@ void main() {
     vec3 lit = max(light, vec3(0.10));
     vec3 color = mix(texel.rgb * WaterTint * lit * 1.18, lit * vec3(0.88, 0.94, 1.0), foam);
     fragColor = linear_fog(vec4(color, min(0.97, tint.a * 1.1) * (0.78 + 0.22 * foam)), fogDistance, FogStart, FogEnd, FogColor);
+}
+
+void main() {
+    if (SeaSplit.y > 1.5 || SeaSplit.y * (fromCamera.y - SeaSplit.x) < 0.0) discard;
+    if (tint.a > 0.99) fragColor = linear_fog(tint.b > 0.5 ? strip(tint.g * 10.0, tint.r) : splash(tint.g * 10.0, tint.r), fogDistance, FogStart, FogEnd, FogColor);
+    else stream();
 }

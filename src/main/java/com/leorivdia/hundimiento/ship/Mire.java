@@ -397,7 +397,7 @@ final class Mire {
     private void clear(int x, int z, double top, double until) {
         for (int y = (int) Math.floor(top + 0.01); y < until; y++) {
             if (!Rubble.isLoose(level, at.set(x, y, z))) continue;
-            BlockState state = level.getBlockState(at);
+            BlockState state = com.leorivdia.hundimiento.wreck.Scrap.origin(level, at, level.getBlockState(at));
             Rubble.pick(level, at);
             if (state.isAir() || !state.getFluidState().isEmpty()) continue;
             ship.litter().add(state);

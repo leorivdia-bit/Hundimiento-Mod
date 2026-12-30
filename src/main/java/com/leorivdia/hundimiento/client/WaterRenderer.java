@@ -68,10 +68,11 @@ public final class WaterRenderer {
     }
 
     static void onRenderStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) shaded();
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS && above) {
             above = false;
             split(1);
-            draw(null, jetBuffer, jetShader, event, event.getCamera().getPosition());
+            Shaders.own(() -> draw(null, jetBuffer, jetShader, event, event.getCamera().getPosition()));
         }
         // Antes del agua del mundo: asi los cristales del barco se dibujan encima del agua que tienen detras.
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
@@ -93,6 +94,15 @@ public final class WaterRenderer {
         BufferBuilder jets = new BufferBuilder(JET_BYTES, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP);
         BufferBuilder smoke = null;
         LIGHT.clear();
+        boolean shaded = Shaders.on();
+        pack = null;
+        have = 0;
+        if (shaded) {
+            pack = new BufferBuilder(PACK_BYTES, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.BLOCK);
+            Shaders.asWater(pack);
+            still = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(ResourceLocation.withDefaultNamespace("block/water_still"));
+            packTint = 0xFF000000 | BiomeColors.getAverageWaterColor(mc.level, BlockPos.containing(camera));
+        }
 
         for (ClientShip ship : ClientShips.all()) {
             if (ship.layout == null || ship.layout.roomCount == 0) continue;
@@ -127,17 +137,95 @@ public final class WaterRenderer {
         }
 
         SeaMask.render(masks, cameraInside, section.build(), event.getModelViewMatrix(), event.getProjectionMatrix());
-        waterBuffer = draw(water.build(), waterBuffer, waterShader, event, camera);
-        MeshData falling = jets.build();
+        MeshData pool = water.build(), falling = jets.build(), fumes = smoke == null ? null : smoke.build(), packed = pack == null ? null : pack.build();
+        pack = null;
         above = falling != null;
-        if (above) {
+        if (!shaded) {
+            finish(pool, falling, fumes, event, camera);
+            return;
+        }
+        // Con shaders se dibuja un poco mas tarde, cuando el paquete ya ha terminado con lo opaco: el agua, como si fuera del mar, y encima lo nuestro.
+        later = () -> {
+            // Primero el agua del paquete, que borra lo que haya debajo para poner su refraccion, y encima la espuma y el aceite.
+            if (packed != null) packBuffer = drawPacked(packed, packBuffer, event);
+            if (waterShader != null) waterShader.safeGetUniform("Veil").set(1f);
+            Shaders.own(() -> waterBuffer = draw(pool, waterBuffer, waterShader, event, camera));
+            if (waterShader != null) waterShader.safeGetUniform("Veil").set(0f);
+            Shaders.own(() -> finish(null, falling, fumes, event, camera));
+        };
+    }
+
+    private static @Nullable Runnable later;
+    private static final ByteBufferBuilder PACK_BYTES = new ByteBufferBuilder(1 << 16);
+    private static @Nullable VertexBuffer packBuffer;
+    /** Con un paquete de shaders, la misma agua otra vez, para que la dibuje el. */
+    private static @Nullable BufferBuilder pack;
+    private static TextureAtlasSprite still;
+    private static int packTint, have;
+    private static final int[] TRIANGLE = new int[3];
+
+    /** Lo llama el juego justo antes de dibujar el agua del mundo. */
+    public static void shaded() {
+        Runnable work = later;
+        later = null;
+        if (work != null && !Shaders.shadows()) work.run();
+    }
+
+    private static VertexBuffer drawPacked(MeshData mesh, @Nullable VertexBuffer buffer, RenderLevelStageEvent event) {
+        if (buffer == null) buffer = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        Minecraft mc = Minecraft.getInstance();
+        mc.gameRenderer.lightTexture().turnOnLightLayer();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableCull();
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
+        RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getRendertypeTranslucentShader);
+        buffer.bind();
+        buffer.upload(mesh);
+        RenderSystem.enablePolygonOffset();
+        RenderSystem.polygonOffset(-1, -4);
+        buffer.drawWithShader(event.getModelViewMatrix(), event.getProjectionMatrix(), RenderSystem.getShader());
+        RenderSystem.polygonOffset(0, 0);
+        RenderSystem.disablePolygonOffset();
+        VertexBuffer.unbind();
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+        mc.gameRenderer.lightTexture().turnOffLightLayer();
+        return buffer;
+    }
+
+    /** Un vertice mas para el paquete de shaders. De cada tres sale un triangulo, con su direccion y con el dibujo del agua del juego. */
+    private static void gather(int k) {
+        TRIANGLE[have++] = k;
+        if (have < 3) return;
+        have = 0;
+        int a = TRIANGLE[0], b = TRIANGLE[1], c = TRIANGLE[2];
+        float ax = VX[b] - VX[a], ay = VY[b] - VY[a], az = VZ[b] - VZ[a], bx = VX[c] - VX[a], by = VY[c] - VY[a], bz = VZ[c] - VZ[a];
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, size = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (size < 1e-7f) return;
+        // Mirando siempre hacia quien la ve.
+        if (nx * VX[a] + ny * VY[a] + nz * VZ[a] > 0) size = -size;
+        float u0 = Math.min(VU[a], Math.min(VU[b], VU[c])), v0 = Math.min(VV[a], Math.min(VV[b], VV[c])), wide = Math.max(VU[a], Math.max(VU[b], VU[c])) - u0, tall = Math.max(VV[a], Math.max(VV[b], VV[c])) - v0;
+        float fu = u0 - (float) Math.floor(u0), fv = v0 - (float) Math.floor(v0), su = fu + wide <= 1 ? 1 : 0, sv = fv + tall <= 1 ? 1 : 0;
+        for (int i : TRIANGLE) {
+            float u = su == 1 ? VU[i] - u0 + fu : (VU[i] - u0) / Math.max(1, wide), v = sv == 1 ? VV[i] - v0 + fv : (VV[i] - v0) / Math.max(1, tall);
+            pack.addVertex(VX[i], VY[i], VZ[i]).setColor(packTint).setUv(still.getU(u), still.getV(v)).setLight(VL[i]).setNormal(nx / size, ny / size, nz / size);
+        }
+    }
+
+    private static void finish(@Nullable MeshData pool, @Nullable MeshData falling, @Nullable MeshData fumes, RenderLevelStageEvent event, Vec3 camera) {
+        waterBuffer = draw(pool, waterBuffer, waterShader, event, camera);
+        if (falling != null) {
             double line = -1e9;
             for (ClientShip ship : ClientShips.all()) line = Math.max(line, ship.sea);
             seaLine = (float) Math.max(-1e6, line - camera.y);
             split(-1);
             jetBuffer = draw(falling, jetBuffer, jetShader, event, camera);
         }
-        if (smoke != null) smokeBuffer = draw(smoke.build(), smokeBuffer, smokeShader, event, camera);
+        if (fumes != null) smokeBuffer = draw(fumes, smokeBuffer, smokeShader, event, camera);
     }
 
     private static Matrix4f shipMatrix(Matrix4f view, Pose3dc pose, HullLayout l, Vec3 camera) {
@@ -164,7 +252,7 @@ public final class WaterRenderer {
         RenderSystem.defaultBlendFunc();
         RenderSystem.enableDepthTest();
         // El humo y el agua que cae no tapan lo que se dibuja despues.
-        RenderSystem.depthMask(shader == waterShader);
+        RenderSystem.depthMask(shader == waterShader && !Shaders.isOwn());
         RenderSystem.disableCull();
         RenderSystem.setShaderColor(1, 1, 1, 1);
         RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
@@ -746,6 +834,7 @@ public final class WaterRenderer {
 
     private static void vertex(BufferBuilder out, int k) {
         out.addVertex(VX[k], VY[k], VZ[k]).setColor(VC[k]).setUv(VU[k], VV[k]).setLight(VL[k]);
+        if (pack != null) gather(k);
     }
 
     /** Espuma junto a las paredes: 1 en el borde de la celda que toca un bloque. */

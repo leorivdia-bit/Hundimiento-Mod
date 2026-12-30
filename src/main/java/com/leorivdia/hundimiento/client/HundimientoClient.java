@@ -42,6 +42,12 @@ public final class HundimientoClient {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PANEL));
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("panel"), Panel::render));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult event) -> event.getModels().replaceAll((id, model) -> id.id().equals(com.leorivdia.hundimiento.wreck.Scrap.BLOCK.getId()) ? new ScrapModel(model) : model));
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Block event) -> event.register((state, level, pos, index) -> {
+            net.minecraft.world.level.block.state.BlockState origin = level == null || pos == null ? state : com.leorivdia.hundimiento.wreck.Scrap.origin(level, pos, state);
+            return origin == state ? -1 : event.getBlockColors().getColor(origin, level, pos, index);
+        }, com.leorivdia.hundimiento.wreck.Scrap.BLOCK.get()));
+        ScrapModel.listen();
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> WaterRenderer.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Flotsam.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Aboard.onRenderStage(event)));
@@ -56,6 +62,8 @@ public final class HundimientoClient {
             guard(Foul::tick);
             guard(Wounds::tick);
             guard(Patina::tick);
+            guard(ScrapModel::tick);
+            guard(Sway::tick);
             LocalPlayer player = Minecraft.getInstance().player;
             while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");
         });

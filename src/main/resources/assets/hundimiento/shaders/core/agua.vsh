@@ -11,6 +11,9 @@ uniform sampler2D Sampler2;
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform int FogShape;
+// Con un paquete de shaders puesto, lo claro que esta el dia, de 0 a 1, y 2 mas si se ve en la oscuridad; sin el, 0.
+uniform float Shaded;
+uniform float Veil;
 
 out vec4 tint;
 out vec3 light;
@@ -21,7 +24,13 @@ out float fogDistance;
 out float oil;
 
 void main() {
-    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+    vec3 at = Position;
+    if (Veil > 0.5) {
+        // El paquete de shaders mueve su agua con las olas: la espuma se acerca un poco al que mira para quedar siempre por encima.
+        float far = max(length(Position), 0.001);
+        at *= 1.0 - min(0.45, min(0.5, 0.06 / max(0.08, abs(Position.y) / far)) / far);
+    }
+    gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
     // Las posiciones ya vienen respecto a la camara, en ejes del mundo.
     fromCamera = Position;
     fogDistance = fog_distance(Position, FogShape);
@@ -32,4 +41,9 @@ void main() {
     vec2 lightUv = clamp(vec2(UV2) / 256.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
     light = texture(Sampler2, lightUv).rgb;
     skyLight = lightUv.y;
+    // Los paquetes dejan los interiores mucho mas oscuros que el juego: si no, el agua de una bodega pareceria encendida.
+    if (Shaded > 0.0) {
+        float cat = step(1.5, Shaded), day = Shaded - 2.0 * cat;
+        light = min(light, vec3(0.07) + cat * vec3(0.16, 0.18, 0.22) + lightUv.x * lightUv.x * vec3(0.95, 0.78, 0.55) + lightUv.y * lightUv.y * lightUv.y * vec3(0.92 * day));
+    }
 }

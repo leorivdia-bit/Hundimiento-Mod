@@ -116,6 +116,14 @@ final class PruebaGolpes {
         }
         if (tick > 540 && tick < 690 && tick % 15 == 0) push(tick < 630 ? 0.35 : 0.9, tick < 630 ? 3 : 5);
         if (tick == 600 || tick == 640 || tick == 680) shot(mc, "h" + (tick - 540) / 40 + "-rozando");
+        // De cerca, justo donde toca: chispas y trozos que saltan.
+        if (tick == 682) follow = false;
+        if (tick >= 682 && tick < 700) server(level -> {
+            Vector3d p = hull.world(18, 9, 50);
+            look = new Vector3d(p.x, TOP + 4, p.z + 4);
+            eye = new Vector3d(p.x + 5, TOP + 9, p.z + 13);
+        });
+        if (tick == 688 || tick == 692 || tick == 696) shot(mc, "h4-de-cerca-" + (tick - 684) / 4);
         if (tick == 700) push(-3.5, 0);
         if (tick == 760) {
             follow = false;

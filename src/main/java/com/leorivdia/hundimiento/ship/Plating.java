@@ -213,7 +213,8 @@ final class Plating {
     /** Un pecio envejece desde que toca fondo, tambien con el mundo lejos o cerrado; si se reflota, se queda como estaba. */
     void weather(long now) {
         double hours = Config.VEJEZ.get();
-        boolean down = hours > 0 && ship.landings() > 0 && ship.sunk();
+        // Una chimenea caida sobre la cubierta envejece con el pecio en el que descansa.
+        boolean down = hours > 0 && (ship.landings() > 0 && ship.sunk() || ship.perched());
         if (down) {
             if (counted < 0) turn++;
             else aged = Math.min(1, aged + Math.max(0, now - counted) / (hours * 72000));

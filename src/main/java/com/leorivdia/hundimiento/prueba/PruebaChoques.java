@@ -491,6 +491,8 @@ final class PruebaChoques {
         }
         items = n - aboard - flying;
         for (int cx = -2; cx <= 9; cx++) for (int cz = -13; cz <= 1; cz++) {
+            // Los que han quedado hechos chapa rota siguen siendo ese bloque.
+            for (var entity : level.getChunk(cx, cz).getBlockEntities().values()) if (entity instanceof com.leorivdia.hundimiento.wreck.Scrap.Piece piece && piece.look().state.is(block)) n++;
             for (LevelChunkSection section : level.getChunk(cx, cz).getSections()) {
                 if (section == null || section.hasOnlyAir() || !section.maybeHas(s -> s.is(block))) continue;
                 for (int i = 0; i < 4096; i++) if (section.getBlockState(i & 15, i >> 8, i >> 4 & 15).is(block)) n++;

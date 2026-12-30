@@ -221,6 +221,20 @@ public final class Patina {
             return false;
         }
 
+        /** Para un trozo suelto, sin barco: con su propia edad y derecho. */
+        boolean alone(BlockState state, BlockPos where, float age) {
+            coat = COATS.computeIfAbsent(state.getBlock(), b -> classify(b, state));
+            if (coat == NONE) return false;
+            this.age = age;
+            up = Direction.UP;
+            shallow = 0;
+            level = net.minecraft.world.level.EmptyBlockGetter.INSTANCE;
+            pos.set(where);
+            art = art();
+            ripe = Tint.ripe(coat, age, along(0.5, 0.5, 0.5), high(0.5, 0.5, 0.5), across(0.5, 0.5, 0.5));
+            return true;
+        }
+
         // El barco puede haber quedado tumbado: las cuentas van con la vertical de verdad.
         private double high(double x, double y, double z) {
             double h = switch (up.getAxis()) {

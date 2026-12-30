@@ -48,7 +48,9 @@ public final class Hundimiento {
         ShipWater.server = ShipManager.WATER;
         modBus.addListener(Hundimiento::registerPayloads);
         Debris.TYPES.register(modBus);
+        com.leorivdia.hundimiento.wreck.Scrap.BLOCK.getId();
         Sediment.BLOCKS.register(modBus);
+        com.leorivdia.hundimiento.wreck.Scrap.ENTITIES.register(modBus);
         com.leorivdia.hundimiento.ship.Vigil.register();
         NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
@@ -57,6 +59,7 @@ public final class Hundimiento {
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopped);
         NeoForge.EVENT_BUS.addListener(Commands::register);
         NeoForge.EVENT_BUS.addListener(Commands::tickPanel);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Footing::onTick);
         NeoForge.EVENT_BUS.addListener(Buckets::onUse);
         NeoForge.EVENT_BUS.addListener(Repairs::onUse);
         NeoForge.EVENT_BUS.addListener(Doors::onUse);
