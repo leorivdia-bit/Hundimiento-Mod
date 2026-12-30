@@ -147,7 +147,40 @@ final class PruebaPecio {
             }
             return false;
         }
-        if (since == 38) shot(mc, "p3-enterrado");
+        if (stage == 4 && since == 38) shot(mc, "p3-enterrado");
+        if (stage == 4 && since == 39) {
+            // Unos cuantos dias de golpe: peces, plantas, arena por el lado de la corriente y color.
+            stage = 5;
+            since = 0;
+            server(level -> {
+                Config.VIDA.set(20.0);
+                level.getServer().tickRateManager().setTickRate(150);
+                ShipManager.get(level, hull.body()).grow(0.55);
+                Vector3d p = hull.world(6, 5, 56);
+                eye = new Vector3d(p.x - 26, p.y + 9, p.z - 24);
+                look = p;
+            });
+        }
+        if (stage == 5) {
+            if (since == 3000) shot(mc, "q1-con-vida");
+            if (since == 3005) server(level -> {
+                Vector3d p = hull.world(6, 6, 70);
+                eye = new Vector3d(p.x - 14, p.y + 5, p.z + 16);
+                look = p;
+            });
+            if (since == 3300) shot(mc, "q2-con-vida-cerca");
+            if (since == 3305) server(level -> {
+                Vector3d p = hull.world(6, 4, 40);
+                eye = new Vector3d(p.x + 30, p.y + 20, p.z + 10);
+                look = p;
+            });
+            if (since == 3600) shot(mc, "q3-por-el-otro-lado");
+            if (since < 3610) return false;
+            server(level -> level.getServer().tickRateManager().setTickRate(20));
+            stage = 6;
+            since = 39;
+            return false;
+        }
         if (since == 40) server(level -> {
             Prueba.deep(level, 0, 0, 90, 190, TOP, false);
             Vector3d p = hull.world(6, 5, 46);

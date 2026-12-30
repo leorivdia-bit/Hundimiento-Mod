@@ -206,7 +206,12 @@ public final class Lights {
             Lamp lamp = lamps.get(cursor++);
             boolean out = mine.contains(lamp.pos.asLong()), wet = ship.layout != null && ship.sim != null && ship.soaked(body, lamp.pos, out ? 0.1 : 0.4), want = lamp.kind == FLAME ? wet : wet && out;
             // Una lampara electrica aguanta un rato bajo el agua, parpadeando, y luego se funde.
-            if (lamp.kind == ELECTRIC && wet && !out && level.random.nextInt(9) == 0) want = true;
+            if (lamp.kind == ELECTRIC && wet && !out && level.random.nextInt(9) == 0) {
+                want = true;
+                Vector3d p = body.logicalPose().transformPosition(new Vector3d(lamp.pos.getX() + 0.5, lamp.pos.getY() + 0.5, lamp.pos.getZ() + 0.5));
+                for (int n = 0; n < 7; n++) level.addParticle(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, level.random.nextGaussian() * 0.25, level.random.nextGaussian() * 0.25, level.random.nextGaussian() * 0.25);
+                level.playLocalSound(p.x, p.y, p.z, SoundEvents.REDSTONE_TORCH_BURNOUT, SoundSource.BLOCKS, 0.4f, 1.3f, false);
+            }
             if (want == out) continue;
             turn(level, lamp.pos, want);
             changed++;

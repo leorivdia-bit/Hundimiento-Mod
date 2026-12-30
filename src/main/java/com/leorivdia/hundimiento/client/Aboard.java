@@ -188,7 +188,7 @@ final class Aboard {
         HullLayout l = ship.layout;
         RandomSource random = level.random;
         Vector3d p = new Vector3d();
-        if (adrift.size() < MOST && level.getGameTime() % 4 == 0) {
+        if (adrift.size() < MOST && level.getGameTime() % 2 == 0) {
             int r = 1 + random.nextInt(l.roomCount);
             double fill = ship.sim.water[r] / Math.max(1, l.roomCells[r]);
             if (fill > 0.06 && fill < 0.97 && l.roomCells[r] >= 20 && ship.sim.water[r] > 4) spawn(level, pose, ear, r, random);
@@ -235,7 +235,7 @@ final class Aboard {
         HullLayout l = ship.layout;
         int here = 0;
         for (Loose q : adrift) if (q.room == r) here++;
-        if (here >= Math.min(9, 1 + l.roomCells[r] / 40)) return;
+        if (here >= Math.min(16, 2 + l.roomCells[r] / 25)) return;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         for (int k = 0; k < 6; k++) {
             if (!cell(l, r, random, at)) continue;
@@ -274,7 +274,7 @@ final class Aboard {
             if (s.is(BlockTags.WOODEN_STAIRS) || s.is(BlockTags.WOODEN_SLABS) || s.is(BlockTags.WOODEN_DOORS) || s.is(BlockTags.WOODEN_FENCES) || s.is(BlockTags.PLANKS)) {
                 if (s.getRenderShape() != RenderShape.MODEL) continue;
                 BlockState wood = s.is(BlockTags.PLANKS) ? s : Blocks.SPRUCE_PLANKS.defaultBlockState();
-                return new Loose(wood, 0.5f + 0.7f * random.nextFloat(), 0.08f, 0.18f + 0.15f * random.nextFloat(), random);
+                return new Loose(wood, 0.6f + 0.8f * random.nextFloat(), 0.09f, 0.2f + 0.2f * random.nextFloat(), random);
             }
         }
         return null;

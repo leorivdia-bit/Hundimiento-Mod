@@ -98,10 +98,24 @@ final class Effects {
         }
     }
 
+    /** Una burbuja. Dentro de una sala solo sube hasta la superficie del agua de esa sala: para el juego, lo que hay ahi sigue siendo mar. */
+    private static void bubble(ClientShip ship, Pose3dc pose, net.minecraft.core.particles.ParticleOptions kind, double x, double y, double z, double vx, double vy, double vz) {
+        Minecraft mc = Minecraft.getInstance();
+        int room = ship.roomAt(null, pose, x, y, z, new Vector3d());
+        double left = room == 0 ? 1e9 : ship.sim.level[room] - y;
+        if (room != 0 && (ship.sim.water[room] < 0.05 || left < 0.1)) return;
+        var p = mc.particleEngine.createParticle(kind, x, y, z, vx, vy, vz);
+        if (p != null && room != 0) p.setLifetime((int) Math.max(1, Math.min(p.getLifetime(), left / (kind == ParticleTypes.BUBBLE ? 0.035 : 0.1))));
+    }
+
     private static void particles(ClientLevel level, ClientShip ship, Pose3dc pose, Vec3 ear) {
         RandomSource random = level.random;
         int budget = 160;
         Vector3d p = new Vector3d(), n = new Vector3d();
+        // Un pecio lleno ya no tiene aire que soltar, aunque el agua se siga moviendo por dentro.
+        double water = 0;
+        for (float w : ship.target) water += w;
+        boolean full = water > 0.95 * ship.layout.totalRoomCells();
         for (WaterPayload.Jet jet : ship.jets) {
             if (budget <= 0) return;
             pose.transformPosition(p.set(ship.layout.ox + jet.x(), ship.layout.oy + jet.y(), ship.layout.oz + jet.z()));
@@ -109,7 +123,7 @@ final class Effects {
             if (distance > 80) continue;
             float detail = distance < 24 ? 1 : 0.4f;
             if (!ship.watched) {
-                budget -= bubbles(level, random, jet, p, detail);
+                budget -= bubbles(level, random, jet, p, detail, full);
                 continue;
             }
             Stream fall = ship.streams.get(Stream.key(jet));
@@ -130,7 +144,7 @@ final class Effects {
                     int plunge = Math.min(5, 1 + (int) (jet.flow() * fall.speed * 0.15f));
                     for (int i = 0; i < plunge; i++) {
                         fall.end(random.nextInt(fall.columns + 1), end);
-                        level.addParticle(ParticleTypes.BUBBLE, end.x + (random.nextDouble() - 0.5) * 0.8, end.y - 0.3 - random.nextDouble() * 1.4, end.z + (random.nextDouble() - 0.5) * 0.8, 0, -0.1, 0);
+                        bubble(ship, pose, ParticleTypes.BUBBLE, end.x + (random.nextDouble() - 0.5) * 0.8, end.y - 0.3 - random.nextDouble() * 1.4, end.z + (random.nextDouble() - 0.5) * 0.8, 0, -0.1, 0);
                     }
                     budget -= plunge;
                 }
@@ -152,7 +166,7 @@ final class Effects {
                 double x = p.x + n.x * out + (random.nextDouble() - 0.5) * (jet.ex() * 2 + 0.3);
                 double y = p.y + n.y * out + (random.nextDouble() - 0.5) * (jet.ey() * 2 + 0.3);
                 double z = p.z + n.z * out + (random.nextDouble() - 0.5) * (jet.ez() * 2 + 0.3);
-                level.addParticle(air ? ParticleTypes.BUBBLE_COLUMN_UP : ParticleTypes.BUBBLE, x, y, z, 0, air ? 0.12 : 0, 0);
+                bubble(ship, pose, air ? ParticleTypes.BUBBLE_COLUMN_UP : ParticleTypes.BUBBLE, x, y, z, 0, air ? 0.12 : 0, 0);
             }
             if (air && random.nextInt(2) == 0) {
                 BlockPos.MutableBlockPos top = BlockPos.containing(p.x, p.y, p.z).mutable();
@@ -165,8 +179,8 @@ final class Effects {
     }
 
     /** Un barco bajo el agua visto desde fuera: por los huecos solo sale aire, en burbujas sueltas que suben. Devuelve cuantas. */
-    private static int bubbles(ClientLevel level, RandomSource random, WaterPayload.Jet jet, Vector3d p, float detail) {
-        double air = jet.air() * 1.5 + (jet.crack() ? 0 : 0.12 * jet.flow());
+    private static int bubbles(ClientLevel level, RandomSource random, WaterPayload.Jet jet, Vector3d p, float detail, boolean full) {
+        double air = jet.air() * 1.5 + (jet.crack() || full ? 0 : 0.12 * jet.flow());
         int count = (int) Math.min(6, air * detail) + (random.nextDouble() < air * detail % 1 ? 1 : 0);
         for (int i = 0; i < count; i++) {
             level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP, p.x + (random.nextDouble() - 0.5) * (jet.ex() * 2 + 0.3), p.y + (random.nextDouble() - 0.5) * (jet.ey() * 2 + 0.3),

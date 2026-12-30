@@ -489,8 +489,11 @@ public final class Prueba {
                     waited = 0;
                     perfil.stop().forEach(Prueba::log);
                     check(!ShipManager.SPLITS.isEmpty(), "el barco de " + size[2] + " se parte en dos; el tick mas largo ha tardado " + timer / 1_000_000 + " ms");
+                    // El agua puede haberse ido casi toda con la otra mitad: cuentan las dos.
+                    double water = sim(level, big).totalWater();
+                    for (ServerSubLevel half : ShipManager.SPLITS.keySet()) if (ShipManager.get(level, half) != null && ShipManager.get(level, half).sim() != null) water += ShipManager.get(level, half).sim().totalWater();
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
-                    check(sim(level, big).totalWater() > 1000, "el barco grande se inunda");
+                    check(water > 1000, "el barco grande se inunda: " + num(water) + " m3");
                     check(usual < 8, "el mod gasta poco: " + num(usual) + " ms por tick, y " + num(ShipManager.averageMillis()) + " recien partido");
                     if (++round < SIZES.length && !(GUION.equals("corta") || GUION.equals("grandes") && round > 1)) {
                         toggleLock(level, big);

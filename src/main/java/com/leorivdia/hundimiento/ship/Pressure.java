@@ -111,10 +111,21 @@ final class Pressure {
     private void strain(ServerLevel level, Ship ship, Wall w, RandomSource random) {
         if (seams >= SEAMS || random.nextInt(3) != 0) return;
         seams++;
+        rivets(level, ship, w, random);
         ship.setWound(w.at, Math.max(0.35f, Math.min(0.8f, ship.woundAt(w.at) + 0.2f)));
         boolean metal = Toughness.isPlating(w.state);
         level.playSound(null, w.x, w.y, w.z, metal ? Sounds.GROAN : Sounds.WOOD_GROAN, SoundSource.BLOCKS, 1.2f, 0.9f + 0.3f * random.nextFloat());
         level.playSound(null, w.x, w.y, w.z, w.state.getSoundType().getHitSound(), SoundSource.BLOCKS, 0.9f, 0.5f);
+    }
+
+    /** Antes de ceder saltan los remaches: salen como balas hacia dentro y repican por la sala. */
+    private static void rivets(ServerLevel level, Ship ship, Wall w, RandomSource random) {
+        if (!Toughness.isPlating(w.state)) return;
+        Vector3d in = ship.body.logicalPose().orientation().transform(new Vector3d(-w.out.getStepX(), -w.out.getStepY(), -w.out.getStepZ()));
+        for (int k = 2 + random.nextInt(4); k > 0; k--) {
+            level.sendParticles(ParticleTypes.CRIT, w.x + in.x * 0.6 + random.nextDouble() - 0.5, w.y + in.y * 0.6 + random.nextDouble() - 0.5, w.z + in.z * 0.6 + random.nextDouble() - 0.5, 0, in.x, in.y + 0.1, in.z, 0.8);
+            level.playSound(null, w.x + in.x, w.y + in.y, w.z + in.z, SoundEvents.CHAIN_HIT, SoundSource.BLOCKS, 0.9f, 1.5f + 0.5f * random.nextFloat());
+        }
     }
 
     /** Una sala seca cede: la pared se mete hacia dentro y el mar entra de golpe con toda la presion que tenia detras. */

@@ -132,9 +132,9 @@ final class PruebaGolpes {
             follow = true;
             push(0, 8);
         }
-        if (tick > 885 && tick < 1010 && tick % 20 == 5) server(level -> {
+        if (tick > 885 && tick < 1100 && tick % 5 == 0) server(level -> {
             // Solo hasta que llega: despues, lo que haga el choque.
-            if (hull.world(9, 8, 83).z < 180) {
+            if (hull.world(9, 8, 83).z < 187.5) {
                 var handle = SubLevelPhysicsSystem.require(level).getPhysicsHandle(hull.body());
                 Vector3d v = handle.getLinearVelocity(new Vector3d());
                 handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, 8 - v.z), new Vector3d());

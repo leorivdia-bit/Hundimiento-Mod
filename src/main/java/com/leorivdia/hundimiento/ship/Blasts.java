@@ -103,7 +103,7 @@ public final class Blasts {
     /** Metralla: trozos que salen en todas direcciones y se clavan en lo primero que encuentran. */
     private static void scatter(ServerLevel level, Ship ship, Vector3d from, double power) {
         RandomSource random = level.random;
-        int pieces = (int) Math.min(90, 8 + 11 * power);
+        int pieces = (int) Math.min(70, 6 + 8 * power);
         double far = 9 + 3 * power;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         for (int k = 0; k < pieces; k++) {
@@ -120,7 +120,7 @@ public final class Blasts {
                 float dose = (float) ((0.55 - 0.4 * d / far) * Math.min(1.6, Math.sqrt(300 / Math.max(20, Toughness.energy(state)))) * (0.6 + 0.8 * random.nextDouble()));
                 ship.trace(hit, Direction.getNearest(x, y, z).get3DDataValue(), 0, 0, d < 5 ? 2 : 0);
                 // Clavarse no es arrancar: por muchas que le den, el bloque sigue ahi. Las maquinas llevan su carcasa.
-                float most = state.hasBlockEntity() ? 0.4f : 0.85f;
+                float most = state.hasBlockEntity() ? 0.3f : 0.52f;
                 if (ship.woundAt(hit) < most) ship.setWound(hit, Math.min(most, ship.woundAt(hit) + dose));
                 break;
             }

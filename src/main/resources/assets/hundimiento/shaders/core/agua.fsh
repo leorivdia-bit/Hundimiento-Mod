@@ -111,7 +111,7 @@ void main() {
     float glint = pow(max(dot(reflect(view, normal), sun), 0.0), 120.0);
     color += light * glint * (0.08 + 0.35 * open);
 
-    color = mix(color, light * (vec3(0.05, 0.045, 0.04) + 0.30 * sheen * clamp(0.35 + fresnel * 2.0, 0.0, 1.0)), slick * 0.72);
+    color = mix(color, light * (vec3(0.05, 0.045, 0.04) + 0.20 * sheen * clamp(0.35 + fresnel * 2.0, 0.0, 1.0)), slick * 0.6);
 
     // Espuma en los bordes y donde cae el agua, dibujada en la rejilla de 16 pixeles por bloque del juego.
     float beat = floor(Seconds * 6.0) / 6.0;

@@ -67,6 +67,13 @@ final class Masts {
         this.ship = ship;
     }
 
+    /** Las bocas de las chimeneas que siguen en pie, en el mundo. */
+    List<Vector3d> mouths() {
+        List<Vector3d> out = new ArrayList<>();
+        if (standing != null) for (Tower t : standing) if (t.hollow) out.add(ship.body.logicalPose().transformPosition(new Vector3d(t.base).add(0, t.height + 0.5, 0)));
+        return out;
+    }
+
     /** Las que se han caido ya. */
     int felled() {
         return felled;

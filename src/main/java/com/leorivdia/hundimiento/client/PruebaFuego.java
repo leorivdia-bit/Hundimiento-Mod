@@ -93,22 +93,19 @@ final class PruebaFuego {
         });
         if (tick == 766) view(9, 16, 52, 18, 9, 10);
         if (tick == 850) shot(mc, "f7-bomba-en-la-caseta");
-        // Y al fondo, ardiendo.
+        // Y al fondo, ardiendo: se le quita media cubierta para que no guarde aire y se abre por debajo.
         if (tick == 860) {
             light(24, 58);
             server(level -> {
-                Ship s = ShipManager.get(level, hull.body());
-                Vector3d p = hull.world(40, 6, 40);
-                for (int k = 0; k < 4 && s != null; k++) Damage.strike(s, Damage.Kind.TORPEDO, new Vec3(p.x, p.y, p.z));
-                for (int z = 8; z < 76; z += 5) for (int x = 7; x < 12; x++) level.setBlock(hull.inPlot(x, 0, z), Blocks.AIR.defaultBlockState(), 3);
+                for (int z = 4; z < 80; z++) for (int x = 6; x < 13; x++) for (int y : new int[]{0, 5, 9, 13}) if ((x + z) % 3 != 0) level.setBlock(hull.inPlot(x, y, z), Blocks.AIR.defaultBlockState(), 2);
             });
         }
-        if (tick > 860 && tick < 1300 && tick % 40 == 0) light(24, 58);
+        if (tick > 860 && tick < 1500 && tick % 40 == 0) light(24, 58);
         if (tick == 862) {
-            eye = new Vector3d(84, TOP + 16, 112);
+            eye = new Vector3d(80, TOP + 14, 104);
             look = new Vector3d(46, TOP, 82);
         }
-        if (tick > 860 && tick % 400 == 0) shot(mc, "f8-hundiendose-" + (tick - 860) / 400);
-        return tick > 4100;
+        if (tick > 860 && tick % 200 == 0) shot(mc, "f8-hundiendose-" + (tick - 860) / 200);
+        return tick > 2900;
     }
 }

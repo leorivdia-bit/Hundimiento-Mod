@@ -64,6 +64,8 @@ public final class Patina {
     private static final int NONE = -1;
     private static volatile Art art;
     private static int cursor;
+    /** Trozos que se han quedado atras. */
+    private static int late;
 
     private Patina() {
     }
@@ -96,8 +98,8 @@ public final class Patina {
             all = WRECKS.values().toArray(new Wreck[0]);
         }
         if (all.length == 0) return;
-        // Un trozo cada vez, y cada uno a su hora.
-        int budget = 2;
+        // Un trozo cada vez, y cada uno a su hora. Al volver a entrar en el mundo van todos atrasados: entonces se da prisa, que no se vea medio barco nuevo.
+        int budget = late > 12 ? 9 : 2, behind = 0;
         for (var e : WRECKS.entrySet()) {
             ClientShip ship = ClientShips.byId(e.getKey());
             ClientSubLevel body = ship == null ? null : ClientShips.body(ship);
@@ -108,14 +110,16 @@ public final class Patina {
             if (w.drawn.length != n) w.drawn = new int[n];
             w.shallow = (float) Math.max(0, Math.min(1, (45 - (mc.level.getSeaLevel() - body.logicalPose().position().y())) / 30));
             float age = w.now(time);
-            for (int k = 0; k < Math.min(n, 40) && budget > 0; k++) {
+            for (int i = 0; i < n; i++) if (age > 0 && (int) (age * STEPS) - w.drawn[i] > 2) behind++;
+            for (int k = 0; k < (late > 12 ? n : Math.min(n, 40)) && budget > 0; k++) {
                 int i = Math.floorMod(cursor++, n), step = age <= 0 ? 0 : (int) (age * STEPS + (hash(i, n, 7) & 255) / 256f);
-                if (w.drawn[i] == step) continue;
+                if (w.drawn[i] == step || late > 12 && step - w.drawn[i] <= 2) continue;
                 w.drawn[i] = step;
                 budget--;
                 mc.levelRenderer.setSectionDirty(x0 + i % nx, y0 + i / nx % ny, z0 + i / nx / ny);
             }
         }
+        late = behind;
     }
 
     static void clear() {

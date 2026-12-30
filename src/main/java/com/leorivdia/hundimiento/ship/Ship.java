@@ -250,6 +250,10 @@ public final class Ship {
         return plating;
     }
 
+    List<Vector3d> funnels() {
+        return masts.mouths();
+    }
+
     Fittings fittings() {
         return fittings;
     }
@@ -1456,7 +1460,7 @@ public final class Ship {
             Vector3d mid = body.logicalPose().transformPosition(new Vector3d(c.getX() + 0.5, c.getY() + 0.5, c.getZ() + 0.5));
             plating.soak(linear.length(), body.logicalPose().orientation().transformInverse(new Vector3d(0, 1, 0)), seaHeight() - mid.y);
         }
-        int pause = isResting() && sunk && mire == null ? Overgrowth.pause() : 0;
+        int pause = isResting() && sunk && (mire == null || mire.stopped()) ? Overgrowth.pause() : 0;
         if (shedAt > 0 && now >= shedAt && hung == 0 && splitting == null && landing == null && (mire == null || !mire.touched() || mire.sinceHit() > 200) && !breaks.isEmpty()) {
             shedAt = 0;
             if (kin() < 6) backbone.shed(breaks.getLast()[0] == 1, breaks.getLast()[1]);
