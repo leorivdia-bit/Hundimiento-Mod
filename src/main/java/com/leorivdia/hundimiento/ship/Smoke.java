@@ -1,5 +1,11 @@
 package com.leorivdia.hundimiento.ship;
 
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.HullLayout;
@@ -26,7 +32,7 @@ import java.util.List;
  * arriba, y lo que llega a una abertura sale al aire. Se acumula contra el techo: en un barco ardiendo se escapa agachado. Mientras
  * tanto el calor va abriendo las costuras de alrededor, comba los mamparos y lo deja todo negro. En una sala cerrada el fuego se queda sin aire y se apaga.
  */
-final class Smoke {
+public final class Smoke {
     private static final int FIRES = 160;
 
     private final LongOpenHashSet fires = new LongOpenHashSet();
@@ -38,6 +44,9 @@ final class Smoke {
     private float[] fresh = new float[0];
     private double[] draught = new double[0];
     private boolean smoky, choked;
+    /** Segundos que lleva cada sala ahogada y cerrada, y cuando ardio por ultima vez algo dentro. */
+    private float[] sealed = new float[0];
+    private long[] ember = new long[0];
     /** Cuando ha ardido por ultima vez, para saber si el aceite que suelte va encendido. */
     private long lastFlame = Long.MIN_VALUE / 2, nextWarp;
     private final List<BlockPos> warped = new ArrayList<>();
@@ -96,6 +105,7 @@ final class Smoke {
         RandomSource random = level.random;
         burn(level, ship, dt, random);
         spread(sim, dt);
+        relight(level, ship, sim, dt);
         stain(ship, sim, random);
         smoky = choked = false;
         double keep = Math.exp(-dt / 90);
@@ -127,6 +137,7 @@ final class Smoke {
                 // Y gasta un metro cubico de aire cada tres segundos y medio. Con la sala cerrada se ahoga sola.
                 draught[room] -= 0.28 * weight * dt / layout.roomCells[room];
                 if (fresh[room] < 0.22f && random.nextInt(6) == 0) out.add(key);
+                ember[room] = level.getGameTime();
             }
             soot(ship, pos, random);
             if (random.nextInt(24) != 0) continue;
@@ -221,20 +232,118 @@ final class Smoke {
         }
     }
 
+    /**
+     * Un fuego encerrado se queda sin aire y parece apagado, pero todo sigue ardiendo por dentro y la sala se llena de gases que no han podido quemarse. Si
+     * entonces se abre una puerta, entra aire de golpe y todo prende a la vez: la llamarada sale por la puerta (backdraft).
+     */
+    private void relight(ServerLevel level, Ship ship, FloodSim sim, double dt) {
+        HullLayout l = layout;
+        double[] open = new double[thick.length];
+        int[] door = new int[thick.length];
+        for (int o = 0; o < l.openingCount; o++) {
+            if (l.crack[o] || sim.isDrowned(o)) continue;
+            int a = l.oa[o], b = l.ob[o];
+            float fa = a == 0 ? 1 : fresh[a], fb = fresh[b];
+            int r = fa < fb ? a : b;
+            if (r != 0 && Math.max(fa, fb) > 0.65f && l.area[o] > open[r]) {
+                open[r] = l.area[o];
+                door[r] = o;
+            }
+        }
+        long now = level.getGameTime();
+        for (int r = 1; r < thick.length; r++) {
+            if (fresh[r] > 0.45f || now - ember[r] > 1200 || l.roomCells[r] < 12) sealed[r] = 0;
+            else if (open[r] < 0.5) sealed[r] += (float) dt;
+            else {
+                boolean blast = sealed[r] > 5;
+                sealed[r] = 0;
+                if (blast) flare(level, ship, r, door[r]);
+            }
+        }
+    }
+
+    private void flare(ServerLevel level, Ship ship, int room, int o) {
+        HullLayout l = layout;
+        Pose3dc pose = ship.body.logicalPose();
+        RandomSource random = level.random;
+        // De dentro hacia fuera: desde el medio de la sala hacia la puerta.
+        Vector3d mid = new Vector3d();
+        int n = 0;
+        for (int b = l.brickStart[room]; b < l.brickStart[room + 1]; b++, n++) mid.add(l.bx[b], l.by[b], l.bz[b]);
+        mid.div(Math.max(1, n)).add(l.ox, l.oy, l.oz);
+        Vector3d local = new Vector3d(l.ox + l.px[o], l.oy + l.py[o], l.oz + l.pz[o]), at = pose.transformPosition(new Vector3d(local)), way = pose.transformPosition(mid).sub(at).negate();
+        // Sale recta por el hueco, no en diagonal: se queda con el eje de la puerta.
+        Vector3d axis = pose.orientation().transform(new Vector3d(l.axis[o] == 0 ? 1 : 0, l.axis[o] == 1 ? 1 : 0, l.axis[o] == 2 ? 1 : 0));
+        if (axis.dot(way) < 0) axis.negate();
+        way.set(axis);
+        double force = Math.min(1.6, 0.5 + Math.cbrt(l.roomCells[room]) / 9);
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(level, null, at.x, at.y, at.z, 160, new com.leorivdia.hundimiento.net.FlarePayload(at.x, at.y, at.z, (float) way.x, (float) way.y, (float) way.z, (float) (1.3 * force)));
+        for (int k = 0; k < 30; k++) {
+            double v = force * (0.25 + 0.75 * random.nextDouble()), s = 0.45;
+            level.sendParticles(k % 5 == 0 ? ParticleTypes.LAVA : k % 3 == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.FLAME, at.x + (random.nextDouble() - 0.5), at.y + (random.nextDouble() - 0.5) * 1.4, at.z + (random.nextDouble() - 0.5), 0,
+                    way.x + (random.nextDouble() - 0.5) * s, way.y + (random.nextDouble() - 0.3) * s, way.z + (random.nextDouble() - 0.5) * s, 0.6 * v);
+        }
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2.2f, 0.55f);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 2, 0.6f);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(at.x - 7, at.y - 5, at.z - 7, at.x + 7, at.y + 5, at.z + 7))) {
+            Vector3d to = new Vector3d(e.getX() - at.x, e.getY(0.5) - at.y, e.getZ() - at.z);
+            double d = Math.max(0.3, to.length());
+            if (d > 7 || d > 1.6 && to.dot(way) / d < 0.6) continue;
+            e.hurt(level.damageSources().inFire(), (float) (9 * force * (1 - d / 8)));
+            e.setRemainingFireTicks(100);
+            e.push(way.x * force * 0.9, 0.25, way.z * force * 0.9);
+            e.hurtMarked = true;
+        }
+        int lit = 0;
+        for (int k = 0; k < 160 && lit < 8; k++) {
+            int b = l.brickStart[room] + random.nextInt(Math.max(1, l.brickStart[room + 1] - l.brickStart[room]));
+            BlockPos p = BlockPos.containing(l.ox + l.bx[b] + random.nextGaussian() * 1.5, l.oy + l.by[b] + random.nextGaussian() * 1.5, l.oz + l.bz[b] + random.nextGaussian() * 1.5);
+            if (l.roomAtBlock(p.getX(), p.getY(), p.getZ()) != room || !level.getBlockState(p).isAir()) continue;
+            BlockState flame = BaseFireBlock.getState(level, p);
+            if (!flame.canSurvive(level, p)) continue;
+            level.setBlock(p, flame, 3);
+            lit++;
+        }
+        ship.fittings().shatter(level, ship, local, 5);
+        fresh[room] = 0.6f;
+        thick[room] *= 0.6f;
+        ember[room] = level.getGameTime();
+        flares++;
+        Hundimiento.LOG.info("Llamarada al abrir una sala de {} ahogada en humo", ship.body.getUniqueId());
+    }
+
+    public String report() {
+        StringBuilder s = new StringBuilder(fires.size() + " llamas");
+        for (int r = 1; r < Math.min(5, fresh.length); r++) s.append("; sala ").append(r).append(": aire ").append(Math.round(100 * fresh[r])).append("%, humo ").append(Math.round(100 * thick[r])).append("%, cerrada ").append(Math.round(sealed[r])).append(" s");
+        return s.toString();
+    }
+
+    /** Las que ha habido, para las pruebas. */
+    public int flares;
+
     /** La forma de las salas ha cambiado: cada una se queda con el humo que habia en ese sitio. */
     private void adopt(HullLayout now) {
         float[] next = new float[now.roomCount + 1], air = new float[now.roomCount + 1];
         Arrays.fill(air, 1);
+        float[] shut = new float[next.length];
+        long[] last = new long[next.length];
+        Arrays.fill(last, Long.MIN_VALUE / 2);
         if (layout != null) for (int r = 1; r < next.length; r++) {
             int i = now.sample[r], layer = now.nx * now.nz, rest = i % layer;
             int old = layout.roomAtBlock(now.ox + rest % now.nx, now.oy + i / layer, now.oz + rest / now.nx);
+            // Esa celda puede ser justo la puerta que se acaba de abrir: entonces se pregunta por otra de la misma sala.
+            for (int b = now.brickStart[r]; b < now.brickStart[r + 1] && old <= 0; b++) old = layout.roomAtBlock((int) Math.floor(now.ox + now.bx[b]), (int) Math.floor(now.oy + now.by[b]), (int) Math.floor(now.oz + now.bz[b]));
             if (old <= 0 || old >= thick.length) continue;
             next[r] = thick[old];
             air[r] = fresh[old];
+            shut[r] = sealed[old];
+            last[r] = ember[old];
         }
         layout = now;
         thick = next;
         fresh = air;
+        sealed = shut;
+        ember = last;
         change = new double[next.length];
         draught = new double[next.length];
     }

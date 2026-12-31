@@ -267,5 +267,31 @@
         "name": "hundimiento:trastos2"
       }
     ]
+  },
+  "telegrafo": {
+    "subtitle": "subtitles.hundimiento.telegrafo",
+    "sounds": [
+      {
+        "name": "hundimiento:telegrafo"
+      }
+    ]
+  },
+  "bocina": {
+    "subtitle": "subtitles.hundimiento.bocina",
+    "sounds": [
+      {
+        "name": "hundimiento:bocina",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "maquinas": {
+    "subtitle": "subtitles.hundimiento.maquinas",
+    "sounds": [
+      {
+        "name": "hundimiento:maquinas",
+        "attenuation_distance": 28
+      }
+    ]
   }
 }

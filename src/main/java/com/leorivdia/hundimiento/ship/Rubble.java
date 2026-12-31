@@ -11,7 +11,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
@@ -50,8 +49,7 @@ public final class Rubble {
         bits.sort(Comparator.comparingDouble(Bit::y));
         for (Bit b : bits) {
             if (put(level, BlockPos.containing(b.x, b.y, b.z), new Debris.Piece(BlockPos.ZERO, b.state, b.data), level.random)) continue;
-            ItemStack item = new ItemStack(b.state.getBlock());
-            if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(b.x, b.y, b.z), item);
+            Spill.leave(level, BlockPos.containing(b.x, b.y, b.z), b.state);
         }
     }
 

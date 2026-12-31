@@ -6,6 +6,7 @@ in vec3 Position;
 in vec4 Color;
 in vec2 UV0;
 in ivec2 UV2;
+in vec3 Normal;
 
 uniform sampler2D Sampler2;
 uniform mat4 ModelViewMat;
@@ -22,6 +23,8 @@ out vec2 uv;
 out vec3 fromCamera;
 out float fogDistance;
 out float oil;
+// Hacia donde mira la superficie, en ejes del mundo. Cero en las paredes de agua.
+out vec3 rise;
 
 void main() {
     vec3 at = Position;
@@ -35,6 +38,7 @@ void main() {
     fromCamera = Position;
     fogDistance = fog_distance(Position, FogShape);
     tint = Color;
+    rise = Normal;
     // Con 4096 de mas en la primera coordenada, es agua con aceite.
     oil = step(2048.0, UV0.x);
     uv = vec2(UV0.x - 4096.0 * oil, UV0.y);

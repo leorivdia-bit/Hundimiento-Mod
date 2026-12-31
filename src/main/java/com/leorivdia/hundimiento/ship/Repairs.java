@@ -18,18 +18,6 @@ public final class Repairs {
 
     public static void onUse(PlayerInteractEvent.RightClickBlock event) {
         ItemStack stack = event.getItemStack();
-        if (stack.is(Items.BRUSH) && event.getLevel() instanceof ServerLevel water) {
-            // Rascar los fondos con un cepillo, como en los diques secos.
-            Ship hull = ShipManager.at(water, event.getPos());
-            if (hull == null || hull.plating().foul() <= 0) return;
-            hull.plating().scrub(0.02);
-            stack.hurtAndBreak(1, event.getEntity(), net.minecraft.world.entity.LivingEntity.getSlotForHand(event.getHand()));
-            Vector3d q = hull.body.logicalPose().transformPosition(new Vector3d(event.getPos().getX() + 0.5, event.getPos().getY() + 0.5, event.getPos().getZ() + 0.5));
-            water.playSound(null, q.x, q.y, q.z, SoundEvents.BRUSH_GENERIC, SoundSource.BLOCKS, 0.8f, 0.8f);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-            event.setCanceled(true);
-            return;
-        }
         if (!stack.is(Items.HONEYCOMB) && !stack.is(Items.SLIME_BALL) || !(event.getLevel() instanceof ServerLevel level)) return;
         BlockPos pos = event.getPos();
         Ship ship = ShipManager.at(level, pos);

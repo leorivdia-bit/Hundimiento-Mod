@@ -102,6 +102,8 @@ public final class Impacts {
             if (rub && (heavy || slide.length() < RUB)) continue;
             BlockPos cellA = cell(level, a, pointA, normalA), cellB = cell(level, b, pointB, normalB);
             if (cellA == null || cellB == null) continue;
+            // De un barco varado en la arena se encarga Strand.
+            if (b == null && a.stranded() && Toughness.isSoil(level.getBlockState(cellB)) || a == null && b.stranded() && Toughness.isSoil(level.getBlockState(cellA))) continue;
             double weight = Math.max(Math.max(0, closing), 0.25 * total);
             list.add(new Contact(a, b, cellA, cellB, normalA.negate(), normalB.negate(), world, weight * weight, slide, closing, rub));
             if (rub) continue;
@@ -121,7 +123,7 @@ public final class Impacts {
     private static void probe(ServerLevel level, Ship ship, List<Contact> list) {
         HullGrid g = ship.grid();
         long now = level.getGameTime();
-        if (g == null || ship.lost <= 0 || ship.isLocked()) return;
+        if (g == null || ship.lost <= 0 || ship.isLocked() || ship.stranded()) return;
         Pose3dc pose = ship.body.logicalPose();
         Vector3d way = ship.speedBefore(pose.position(), new Vector3d());
         double speed = way.length();
@@ -371,9 +373,13 @@ public final class Impacts {
     }
 
     private static void damage(ServerLevel level, Ship ship, List<Failure> list, double spare, RandomSource random) {
-        List<BlockPos> emptied = new ArrayList<>();
-        Vector3d velocity = new Vector3d(), kick = new Vector3d();
-        int budget = 260, flying = 9;
+        List<BlockPos> emptied = new ArrayList<>(), torn = new ArrayList<>();
+        Vector3d velocity = new Vector3d(), kick = new Vector3d(), middle = new Vector3d();
+        for (Failure f : list) middle.add(f.cell.getX() + 0.5, f.cell.getY() + 0.5, f.cell.getZ() + 0.5);
+        middle.div(list.size());
+        // Donde pega de lleno la chapa revienta, en un solo boquete; de ahi hacia fuera se hunde sin romperse.
+        list.sort(java.util.Comparator.comparingDouble(f -> middle.distanceSquared(f.cell.getX() + 0.5, f.cell.getY() + 0.5, f.cell.getZ() + 0.5)));
+        int budget = 260, flying = list.size() < 7 ? 0 : Math.min(9, list.size() / 6);
         for (Failure f : list) {
             if (budget-- <= 0) break;
             BlockState state = level.getBlockState(f.cell);
@@ -396,7 +402,7 @@ public final class Impacts {
                 ship.setWound(side, Math.min(0.95f, ship.woundAt(side) + 0.12f + 0.4f * random.nextFloat()));
             }
             // Casi todo se abolla hacia dentro; solo unos pocos trozos salen volando.
-            if ((flying <= 0 || random.nextFloat() < 0.85f) && Breaker.dent(ship, f.cell, inward)) {
+            if (flying <= 0 && Breaker.dent(ship, f.cell, inward)) {
                 emptied.add(f.cell);
                 continue;
             }
@@ -409,9 +415,18 @@ public final class Impacts {
             ship.body.logicalPose().orientation().transform(kick.set(in).mul(-1.5 - 2.5 * random.nextDouble()));
             kick.add((random.nextDouble() - 0.5) * 3, random.nextDouble() * 2.5, (random.nextDouble() - 0.5) * 3);
             int size = 1 + random.nextInt(1 + (int) Math.min(5, 1 + spare / (0.3 * strength)));
-            emptied.addAll(Breaker.tear(ship, f.cell, size, velocity.add(kick), random));
+            List<BlockPos> gone = Breaker.tear(ship, f.cell, Math.min(3, size), velocity.add(kick), random);
+            emptied.addAll(gone);
+            torn.addAll(gone);
         }
         dish(ship, list);
+        if (torn.size() > 1) {
+            Vector3d at = new Vector3d();
+            for (BlockPos p : torn) at.add(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
+            at.div(torn.size());
+            double wide = 0.5 + Math.sqrt(torn.size() / Math.PI);
+            ship.plating().hole(at.x, at.y, at.z, list.getFirst().inward, 1.2 * wide, wide, 0.9);
+        }
         ship.speedBefore(list.getFirst().point, velocity).mul(0.6);
         Breaker.dropLoose(ship, emptied, velocity, random);
     }
@@ -470,6 +485,9 @@ public final class Impacts {
                 // Cada pasada marca un poco mas.
                 int now = Math.max(much, old > 0 && old < (soft ? 3 : 7) && random.nextInt(5) == 0 ? old + 1 : old);
                 ship.trace(cell, inward.get3DDataValue(), along(ship, c.slide, inward).ordinal() + 1, now, 0);
+                // De una roca se lleva el polvo; de otro barco, la pintura.
+                BlockState other = side == 0 ? stateB : stateA;
+                if (!soft && Toughness.kind(other) != Wear.GLASS) ship.smear(cell, other.getMapColor(level, side == 0 ? c.cellB : c.cellA).id);
                 float wound = ship.woundAt(cell);
                 if (!soft && wound < 0.2f && random.nextInt(4) == 0) ship.setWound(cell, wound + 0.02f);
             }
@@ -522,6 +540,8 @@ public final class Impacts {
         double radius = Math.min(9, 1.8 + 1.5 * Math.sqrt(spread / list.size())), force = Math.min(1.1, 0.3 + 0.12 * Math.sqrt(list.size()));
         ship.plating().push(at.x, at.y, at.z, in, radius, force);
         if (list.size() >= 4) ship.plating().accordion(at, in, radius, force);
+        // Si no ha llegado a abrir un boquete, la chapa hundida se raja por el medio: por ahi entra el agua.
+        if (list.size() >= 3 && list.size() < 7) ship.plating().gash(at.x, at.y, at.z, in, 1.2 + 0.6 * radius, 0.5 + 0.5 * force);
     }
 
     private static void dig(ServerLevel level, List<Contact> soil, RandomSource random) {

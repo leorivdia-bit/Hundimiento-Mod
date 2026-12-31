@@ -18,4 +18,11 @@ public abstract class FallingBlockMixin {
     private void hundimiento$restOnHull(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, CallbackInfo ci) {
         if (ShipManager.holdsUp(level, pos)) ci.cancel();
     }
+
+    /** Mientras el golpe recoloca el casco entero, la arena y los yunques de la bodega van con el: no hay que soltarlos a mitad de camino, y cada uno que cae se compara con todo el barco. */
+    @Inject(method = "onPlace", at = @At("HEAD"), cancellable = true)
+    private void hundimiento$wait(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, BlockState old, boolean moving, CallbackInfo ci) {
+        // Y la del fondo la mueve el mod columna a columna: descansa sobre lo que tiene debajo, o sobre el casco. Cada bloque que echaba a caer se comparaba con todo el barco.
+        if (com.leorivdia.hundimiento.ship.Splitting.bulking() || com.leorivdia.hundimiento.ship.SeaFloor.isWriting()) ci.cancel();
+    }
 }

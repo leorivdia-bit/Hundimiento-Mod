@@ -56,6 +56,7 @@ final class Breaker {
             level.setBlock(to, level.getBlockState(from), QUIET);
             ship.trace(to, inward.get3DDataValue(), Traces.axis(mark), Traces.scrape(mark), Traces.soot(mark));
             ship.setWound(to, Math.min(0.9f, Math.max(0.35f, wound * 0.6f)));
+            ship.plating().shoved(to, inward);
         }
         level.setBlock(cell, Blocks.AIR.defaultBlockState(), QUIET);
         return true;

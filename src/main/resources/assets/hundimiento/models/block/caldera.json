@@ -1,0 +1,139 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "hundimiento:block/caldera_chapa",
+    "chapa": "hundimiento:block/caldera_chapa",
+    "frente": "hundimiento:block/caldera_frente",
+    "laton": "hundimiento:block/timon_laton"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#frente"
+        },
+        "south": {
+          "texture": "#chapa"
+        },
+        "east": {
+          "texture": "#chapa"
+        },
+        "west": {
+          "texture": "#chapa"
+        },
+        "up": {
+          "texture": "#chapa"
+        },
+        "down": {
+          "texture": "#chapa"
+        }
+      }
+    },
+    {
+      "from": [
+        1,
+        11,
+        -1
+      ],
+      "to": [
+        4,
+        14,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        12,
+        11,
+        -1
+      ],
+      "to": [
+        15,
+        14,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        16,
+        6
+      ],
+      "to": [
+        10,
+        18,
+        10
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    }
+  ]
+}

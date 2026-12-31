@@ -15,14 +15,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Las camas y los cofres de un casco doblado siguen la curva como los demas bloques. */
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherMixin {
+    @org.spongepowered.asm.mixin.Unique
+    private static final float[] HUNDIMIENTO$MOVE = new float[3];
+
     @Inject(method = "render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V", at = @At("HEAD"))
     private void hundimiento$bend(BlockEntity entity, float partial, PoseStack pose, MultiBufferSource buffers, CallbackInfo ci) {
         pose.pushPose();
         if (!entity.hasLevel() || !Bends.any() && !Strains.any()) return;
-        Warp warp = Warp.get();
-        if (!warp.place(entity.getLevel(), entity.getBlockState(), entity.getBlockPos())) return;
-        float[] move = warp.at(0.5f, 0.5f, 0.5f);
-        pose.translate(move[0], move[1], move[2]);
+        if (Warp.middle(entity.getBlockPos(), HUNDIMIENTO$MOVE)) pose.translate(HUNDIMIENTO$MOVE[0], HUNDIMIENTO$MOVE[1], HUNDIMIENTO$MOVE[2]);
     }
 
     @Inject(method = "render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V", at = @At("RETURN"))

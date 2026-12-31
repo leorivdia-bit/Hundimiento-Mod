@@ -43,7 +43,7 @@ final class Flotsam {
         final double angle, reach, drift, phase, spin;
         final float length, width, thick;
         final BlockState state;
-        final int sinks;
+        final int sinks, born;
         boolean wet = true;
 
         Piece(Random r, float radius, BlockState state) {
@@ -59,7 +59,9 @@ final class Flotsam {
             thick = barrel ? 0.7f : soft ? 0.14f : 0.07f + 0.1f * r.nextFloat();
             this.state = state;
             // Unas se empapan enseguida y otras aguantan casi hasta el final.
-            sinks = (int) (LIFE * (0.2 + 0.75 * r.nextDouble()));
+            // Un tercio sube con el barco; lo demas se va soltando de dentro durante minutos y sale disparado de una en una.
+            born = r.nextInt(3) == 0 ? 0 : (int) (20 * (8 + 230 * Math.pow(r.nextDouble(), 1.4)));
+            sinks = Math.max(born + 1600, (int) (LIFE * (0.2 + 0.75 * r.nextDouble())));
         }
     }
 
@@ -82,8 +84,17 @@ final class Flotsam {
     }
 
     static void receive(FlotsamPayload p) {
-        if (PATCHES.size() >= 12) PATCHES.removeFirst();
+        // Si hay demasiadas, sobra la gota de aceite mas vieja; la mancha del naufragio y sus restos se quedan.
+        if (PATCHES.size() >= 12 && !removeDrop()) PATCHES.removeFirst();
         PATCHES.add(new Patch(p));
+    }
+
+    private static boolean removeDrop() {
+        for (int k = 0; k < PATCHES.size(); k++) if (PATCHES.get(k).info.pieces() == 0) {
+            PATCHES.remove(k);
+            return true;
+        }
+        return false;
     }
 
     static void tick() {
@@ -110,6 +121,12 @@ final class Flotsam {
             Piece q = p.pieces.get(k);
             double d = q.reach + q.drift * p.age;
             at.set(p.info.x() + Math.cos(q.angle) * d, p.info.y() - 0.4, p.info.z() + Math.sin(q.angle) * d);
+            if (q.born > 0 && p.age >= q.born + 12 && p.age < q.born + 32 && q.wet) {
+                double x = p.info.x() + Math.cos(q.angle) * d, z = p.info.z() + Math.sin(q.angle) * d;
+                Foam.patch(x, p.info.y(), z, 1.1f + q.length, 0.75f, 70, false);
+                for (int n = 0; n < 8; n++) now.addParticle(net.minecraft.core.particles.ParticleTypes.SPLASH, x + (now.random.nextDouble() - 0.5), p.info.y() + 0.1, z + (now.random.nextDouble() - 0.5), 0, 0.2, 0);
+                now.playLocalSound(x, p.info.y(), z, net.minecraft.sounds.SoundEvents.GENERIC_SPLASH, net.minecraft.sounds.SoundSource.BLOCKS, 0.5f, 0.8f + 0.4f * now.random.nextFloat(), false);
+            }
             q.wet = now.getFluidState(at).is(FluidTags.WATER) && now.getBlockState(at.above()).isAir();
         }
     }
@@ -134,12 +151,15 @@ final class Flotsam {
             float age = p.age + partial;
             any |= flames(mc, p, age, camera, pose, buffers);
             for (Piece q : p.pieces) {
-                if (!q.wet || age > q.sinks + 160) continue;
+                if (!q.wet || age > q.sinks + 160 || age < q.born) continue;
+                float up = age - q.born;
                 double d = q.reach + q.drift * age, x = p.info.x() + Math.cos(q.angle) * d, z = p.info.z() + Math.sin(q.angle) * d;
                 double t = age * 0.05, bob = 0.045 * Math.sin(t * 1.3 + q.phase) + 0.03 * Math.sin(t * 2.1 + q.phase * 2), down = age > q.sinks ? Math.pow((age - q.sinks) / 40, 1.6) * 0.3 : 0;
                 double y = p.info.y() - 0.06 + bob - down;
                 // Al hundirse el barco suben de golpe desde abajo.
-                if (age < 60) y -= 2.5 * Math.pow(1 - age / 60, 2);
+                if (q.born == 0 ? age < 60 : up < 14) y -= 2.5 * Math.pow(1 - (q.born == 0 ? age / 60 : up / 14), 2);
+                // Lo que se suelta tarde llega con carrerilla: asoma de un salto y vuelve a caer.
+                else if (q.born > 0 && up < 34) y += (0.5 + 1.1 * q.thick) * Math.sin(Math.PI * (up - 14) / 20);
                 pose.pushPose();
                 pose.translate(x - camera.x, y - camera.y, z - camera.z);
                 pose.mulPose(Axis.YP.rotation((float) (q.phase + q.spin * age)));

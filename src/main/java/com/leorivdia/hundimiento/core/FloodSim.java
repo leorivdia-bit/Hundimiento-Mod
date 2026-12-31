@@ -31,7 +31,7 @@ public final class FloodSim {
     /** Presion del aire por encima de la atmosferica. */
     public final double[] gauge;
     public final boolean[] vented;
-    private final double[] surface, bottom, top, head, stiff, escape, escapeArea, groupVolume, groupAir, groupReserve;
+    private final double[] surface, bottom, top, head, stiff, escape, escapeArea, groupVolume, groupAir, groupReserve, groupSeep;
     private final int[] group, escapeTo;
     /** Vertical de la superficie de cada sala en ejes del barco y como cambia; solo cuenta en las salas con el agua suelta (loose). */
     private final double[] nx, ny, nz, vx, vy, vz;
@@ -88,6 +88,7 @@ public final class FloodSim {
         stiff = new double[n];
         escape = new double[n];
         escapeArea = new double[n];
+        groupSeep = new double[n];
         groupVolume = new double[n];
         groupAir = new double[n];
         groupReserve = new double[n];
@@ -336,17 +337,31 @@ public final class FloodSim {
         return heightOf(x, y, z) + (level[r] - (sh + sx * x + sy * y + sz * z)) / straight;
     }
 
+    /**
+     * Altura del agua de una sala vista desde un hueco. El vaiven solo se nota cerca de la superficie: en un hueco muy por debajo, el agua apenas se entera,
+     * como un buzo bajo las olas. Y en una sala larga puesta casi de pie, la superficie es solo un trozo pequeno: no se puede alargar su inclinacion hasta el otro extremo.
+     */
     private double levelAt(int r, int o) {
-        return loose[r] ? surfaceOver(r, layout.px[o], layout.py[o], layout.pz[o]) : level[r];
+        if (!loose[r]) return level[r];
+        double wide = Math.max(2, surface[r] / Math.max(1, Math.min(spanX[r], Math.min(spanY[r], spanZ[r])))), most = 0.5 * STEEPEST * wide;
+        double away = surfaceOver(r, layout.px[o], layout.py[o], layout.pz[o]) - level[r];
+        return level[r] + Math.max(-most, Math.min(most, away)) * Math.exp(-Math.max(0, level[r] - openingHeight(o)) * Math.PI / wide);
     }
 
     /** El plano de la superficie de una sala en ejes de la rejilla: normal y distancia. */
     public void plane(int r, double[] out) {
-        lean(r);
-        out[0] = sx;
-        out[1] = sy;
-        out[2] = sz;
-        out[3] = level[r] - sh;
+        // Sin tocar nada de la simulacion: la malla del agua se hace en otro hilo.
+        double x = ux, y = uy, z = uz, h = h0;
+        if (loose[r]) {
+            x = nx[r];
+            y = ny[r];
+            z = nz[r];
+            h += (ux - x) * midX[r] + (uy - y) * midY[r] + (uz - z) * midZ[r];
+        }
+        out[0] = x;
+        out[1] = y;
+        out[2] = z;
+        out[3] = level[r] - h;
     }
 
     /** Calcula la altura de la superficie del agua de una sala a partir de su volumen. */
@@ -477,11 +492,16 @@ public final class FloodSim {
         releaseAir(dt);
     }
 
+    /** Lo que suman las rendijas que cada sala tiene al aire libre, en metros cuadrados. */
+    private double[] seep = new double[0];
+
     /** Las salas que comparten aire por encima del agua quedan a la misma presion; si dan al exterior, a la atmosferica. */
     private void shareAir(double dt) {
+        if (seep.length != n) seep = new double[n];
         for (int r = 0; r < n; r++) {
             group[r] = r;
             vented[r] = false;
+            seep[r] = 0;
         }
         HullLayout l = layout;
         for (int o = 0; o < l.openingCount; o++) {
@@ -491,6 +511,11 @@ public final class FloodSim {
             double ha = a == 0 ? openingSea[o] : wet(a) ? levelAt(a, o) : DRY;
             double hb = wet(b) ? levelAt(b, o) : DRY;
             if (upper > ha && upper > hb && airVolume(b) > 1e-3 && (a == 0 || airVolume(a) > 1e-3)) {
+                if (a == 0 && l.crack[o]) {
+                    // Una rendija deja salir el aire, pero no todo el que haga falta: si el agua entra en tromba, abajo se comprime.
+                    seep[b] += l.area[o];
+                    continue;
+                }
                 int ra = root(a), rb = root(b);
                 // La raiz del exterior es siempre 0.
                 if (ra != rb) group[Math.max(ra, rb)] = Math.min(ra, rb);
@@ -500,17 +525,27 @@ public final class FloodSim {
         java.util.Arrays.fill(vol, 0);
         java.util.Arrays.fill(amount, 0);
         java.util.Arrays.fill(groupReserve, 0);
+        java.util.Arrays.fill(groupSeep, 0);
         for (int r = 1; r < n; r++) {
             int g = root(r);
             vol[g] += airVolume(r);
             amount[g] += air[r];
             groupReserve[g] += reserve[r];
+            groupSeep[g] += seep[r];
         }
         double keep = airLeakTime > 0 ? Math.exp(-dt / airLeakTime) : 1;
         for (int r = 1; r < n; r++) {
             int g = root(r);
-            double v = airVolume(r);
-            if (g == 0) {
+            double v = airVolume(r), rush = 0;
+            boolean free = g == 0;
+            if (!free && groupSeep[g] > 0 && vol[g] > 1e-3) {
+                rush = amount[g] / vol[g] - ATM;
+                // Lo que se escapa por ahi en este paso, con lo que aprieta el aire. Las juntas de alrededor tambien ceden: cuentan cuatro veces mas.
+                double out = 2.4 * groupSeep[g] * Math.sqrt(2 * G * Math.abs(rush) * 800) * dt * (ATM + Math.max(0, rush)) / vol[g];
+                rush = Math.signum(rush) * Math.max(0, Math.abs(rush) - out);
+                free = Math.abs(rush) < 0.004;
+            }
+            if (free) {
                 vented[r] = true;
                 gauge[r] = 0;
                 air[r] = ATM * v;
@@ -522,6 +557,7 @@ public final class FloodSim {
                 // Por las rendijas solo se va lo que no ha quedado atrapado contra el techo.
                 double rest = Math.max(ATM * vol[g], Math.min(amount[g], groupReserve[g]));
                 double p = (rest + (amount[g] - rest) * keep) / vol[g] - ATM;
+                if (groupSeep[g] > 0) p = Math.abs(p) < Math.abs(rush) ? p : rush;
                 gauge[r] = Math.max(p, -ATM * 0.9);
                 air[r] = (gauge[r] + ATM) * v;
             }
@@ -857,7 +893,7 @@ public final class FloodSim {
     /** Recibe el agua y el aire de la simulacion anterior segun las celdas que comparten. */
     public void inherit(FloodSim old, Transfer t) {
         if (t.from != old.layout) throw new IllegalArgumentException("el traspaso es de otro analisis");
-        double[] total = new double[old.n], known = new double[n];
+        double[] total = new double[old.n], known = new double[n], pressed = new double[n];
         for (int k = 0; k < t.a.length; k++) total[t.a[k]] += t.cells[k];
         java.util.Arrays.fill(water, 0);
         java.util.Arrays.fill(air, 0);
@@ -865,13 +901,16 @@ public final class FloodSim {
         for (int k = 0; k < t.a.length; k++) {
             int ra = t.a[k], rb = t.b[k];
             double part = t.cells[k] / total[ra];
-            water[rb] += Math.min(old.water[ra], old.capacity(ra)) * part;
+            water[rb] += old.water[ra] * part;
+            // En una sala llena a presion entra algo mas de lo que cabe: esa agua va camino de la sala siguiente. Si se perdiera cada vez que se vuelve a
+            // estudiar el casco, un barco con las costuras abriendose no terminaria nunca de hundirse.
+            pressed[rb] += Math.max(0, old.water[ra] - old.capacity(ra)) * part;
             air[rb] += old.air[ra] * part;
             breathed[rb] += old.breathed[ra] * part;
             known[rb] += t.cells[k];
         }
         for (int r = 1; r < n; r++) {
-            water[r] = Math.min(water[r], capacity(r));
+            water[r] = Math.min(water[r], capacity(r) + pressed[r]);
             air[r] += ATM * Math.max(0, capacity(r) - known[r]);
         }
         int[] most = new int[n];

@@ -30,7 +30,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -246,8 +245,7 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
     }
 
     private void drop(ServerLevel level, Piece p) {
-        ItemStack item = new ItemStack(p.state.getBlock());
-        if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(position()), item);
+        com.leorivdia.hundimiento.ship.Spill.leave(level, BlockPos.containing(position()), p.state);
     }
 
     public static boolean place(ServerLevel level, BlockPos at, Piece p) {

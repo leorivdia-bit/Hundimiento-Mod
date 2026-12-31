@@ -72,16 +72,17 @@ final class Aboard {
         known = l;
         oily = new boolean[l.roomCount + 1];
         adrift.clear();
-        // Se mira al azar, que en una sala de maquinas hay mas de una.
-        RandomSource random = level.random;
+        // Una sala tiene aceite si hay maquinas en ella. Se miran todas y siempre salen las mismas: si se buscaran al azar, el aceite apareceria y desapareceria.
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
-        for (int r = 1; r <= l.roomCount; r++) {
-            int bricks = l.brickStart[r + 1] - l.brickStart[r];
-            for (int k = 0; k < Math.min(160, 24 * bricks) && !oily[r]; k++) {
-                if (!cell(l, r, random, at)) continue;
-                Direction d = Direction.getRandom(random);
-                for (int n = 0; n < 8 && l.roomAtBlock(at.getX(), at.getY(), at.getZ()) == r; n++) at.move(d);
-                oily[r] = machine(level.getBlockState(at));
+        for (int cx = l.ox >> 4; cx <= l.ox + l.nx >> 4; cx++) for (int cz = l.oz >> 4; cz <= l.oz + l.nz >> 4; cz++) {
+            var chunk = level.getChunkSource().getChunk(cx, cz, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false);
+            if (!(chunk instanceof net.minecraft.world.level.chunk.LevelChunk full)) continue;
+            for (BlockPos p : full.getBlockEntities().keySet()) {
+                if (!machine(full.getBlockState(p))) continue;
+                for (Direction d : Direction.values()) {
+                    int r = l.roomAtBlock(p.getX() + d.getStepX(), p.getY() + d.getStepY(), p.getZ() + d.getStepZ());
+                    if (r > 0 && r < oily.length) oily[r] = true;
+                }
             }
         }
         retide(l);

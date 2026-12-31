@@ -106,6 +106,26 @@ final class PruebaCliente {
         if (mc.level == null || mc.player == null || mc.getSingleplayerServer() == null) return;
         if (mc.screen != null) mc.setScreen(null);
         tick++;
+        if (System.getProperty("hundimiento.guion", "todo").equals("mar")) {
+            if (PruebaMar.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("paquete")) {
+            if (PruebaPaquete.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("playa")) {
+            if (PruebaPlaya.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("roces")) {
+            if (PruebaRoces.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("estela")) {
+            if (PruebaEstela.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (System.getProperty("hundimiento.guion", "todo").equals("varado")) {
             if (PruebaVarado.tick(mc, tick)) mc.stop();
             return;
@@ -124,6 +144,34 @@ final class PruebaCliente {
         }
         if (System.getProperty("hundimiento.guion", "todo").equals("cascadas")) {
             if (PruebaCascadas.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("fondo")) {
+            if (PruebaFondo.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("acero")) {
+            if (PruebaAcero.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("inunda")) {
+            if (PruebaInunda.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("romper")) {
+            if (PruebaRomper.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("prototipo")) {
+            if (PruebaPrototipo.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("escotilla")) {
+            if (PruebaEscotilla.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("avalancha")) {
+            if (PruebaAvalancha.tick(mc, tick)) mc.stop();
             return;
         }
         if (System.getProperty("hundimiento.guion", "todo").equals("fluido")) {

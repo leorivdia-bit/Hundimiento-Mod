@@ -120,6 +120,72 @@ public abstract class SubLevelHeatMapManagerMixin {
         return k;
     }
 
+    @Shadow
+    @Final
+    private it.unimi.dsi.fastutil.objects.ObjectList<BlockPos> removed;
+    /** Los mismos bloques quitados que lleva Sable en su lista, para poder preguntar por uno sin repasarla entera, y cuantos habia la ultima vez. */
+    @Unique
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet hundimiento$gone = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    @Unique
+    private int hundimiento$counted;
+
+    /**
+     * Por cada bloque que se pone, Sable repasa uno a uno todos los que se han quitado en ese tick. Cuando un barco enorme se aplasta son decenas de miles de cada: el juego se
+     * quedaba parado veinte segundos.
+     */
+    @WrapOperation(method = "onSolidAdded", at = @At(value = "INVOKE", target = "Lit/unimi/dsi/fastutil/objects/ObjectList;remove(Ljava/lang/Object;)Z"))
+    private boolean hundimiento$askTheSet(it.unimi.dsi.fastutil.objects.ObjectList<BlockPos> list, Object pos, Operation<Boolean> original) {
+        hundimiento$match(list);
+        long key = ((BlockPos) pos).asLong();
+        if (!hundimiento$gone.remove(key)) return false;
+        // Sacarlo de la lista obliga a recorrerla y a correr todo lo que va detras: se apunta, y salen todos juntos antes de que Sable la use.
+        hundimiento$back.add(key);
+        return true;
+    }
+
+    /** Bloques que siguen en la lista de quitados aunque ya se han vuelto a poner. */
+    @Unique
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet hundimiento$back = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+
+    @Unique
+    private void hundimiento$sweep() {
+        if (hundimiento$back.isEmpty()) return;
+        // De una pasada: quitarlos uno a uno corre todos los de detras cada vez, y en un barco enorme eran 200 ms.
+        List<BlockPos> stay = new java.util.ArrayList<>(Math.max(16, removed.size() - hundimiento$back.size()));
+        for (BlockPos p : removed) if (!hundimiento$back.contains(p.asLong())) stay.add(p);
+        removed.clear();
+        removed.addAll(stay);
+        hundimiento$back.clear();
+        hundimiento$counted = removed.size();
+    }
+
+    /** Si la lista ha cambiado por otro lado, se copia otra vez. */
+    @Unique
+    private void hundimiento$match(it.unimi.dsi.fastutil.objects.ObjectList<BlockPos> list) {
+        if (hundimiento$counted == list.size()) return;
+        hundimiento$gone.clear();
+        for (BlockPos p : list) if (!hundimiento$back.contains(p.asLong())) hundimiento$gone.add(p.asLong());
+        hundimiento$counted = list.size();
+    }
+
+    /** Sable vacia la lista al acabar cada tick: se vacia aqui tambien, o dos listas distintas con los mismos bloques parecerian la misma. */
+    @Inject(method = {"tick", "rebuildHeatmapFrom"}, at = @At("RETURN"))
+    private void hundimiento$forget(CallbackInfo ci) {
+        if (!removed.isEmpty()) return;
+        if (!hundimiento$gone.isEmpty()) hundimiento$gone.clear();
+        if (!hundimiento$back.isEmpty()) hundimiento$back.clear();
+        hundimiento$counted = 0;
+    }
+
+    @Inject(method = "onSolidRemoved", at = @At("TAIL"))
+    private void hundimiento$remember(BlockPos pos, CallbackInfo ci) {
+        hundimiento$back.remove(pos.asLong());
+        if (hundimiento$counted == removed.size() - 1) {
+            hundimiento$gone.add(pos.asLong());
+            hundimiento$counted = removed.size();
+        } else hundimiento$match(removed);
+    }
+
     @Unique
     private int hundimiento$all;
 
@@ -140,6 +206,7 @@ public abstract class SubLevelHeatMapManagerMixin {
     private void hundimiento$waitForSplit(CallbackInfo ci) {
         // Un cuerpo ya deshecho puede tener separaciones pendientes; intentarlas cierra la partida con un error.
         if (subLevel.isRemoved() || Splitting.unsettled(subLevel)) ci.cancel();
+        else hundimiento$sweep();
     }
 
     /** Si el cuerpo desaparece a mitad de una separacion, se deja estar en lugar de cerrar la partida. */

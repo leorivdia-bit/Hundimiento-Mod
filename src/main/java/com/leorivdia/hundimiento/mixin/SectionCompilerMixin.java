@@ -32,6 +32,11 @@ public abstract class SectionCompilerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/block/BlockRenderDispatcher;renderBatched(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/BlockAndTintGetter;Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;ZLnet/minecraft/util/RandomSource;Lnet/neoforged/neoforge/client/model/data/ModelData;Lnet/minecraft/client/renderer/RenderType;)V"))
     private void hundimiento$bend(BlockRenderDispatcher renderer, BlockState state, BlockPos pos, BlockAndTintGetter level, PoseStack pose, VertexConsumer out, boolean cull, RandomSource random, ModelData data, RenderType type, Operation<Void> original,
                                    @Local(argsOnly = true) SectionBufferBuilderPack pack, @Local Map<RenderType, BufferBuilder> layers) {
+        com.leorivdia.hundimiento.client.Sheath.Face[] sheet = com.leorivdia.hundimiento.client.Sheath.at(pos);
+        if (sheet != null) {
+            com.leorivdia.hundimiento.client.Sheath.draw(sheet, level, pos, pose.last(), out);
+            return;
+        }
         Warp warp = Warp.get();
         if (!warp.start(level, state, pos)) {
             original.call(renderer, state, pos, level, pose, out, cull, random, data, type);
