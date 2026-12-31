@@ -110,16 +110,16 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     static List<BakedQuad> over(com.leorivdia.hundimiento.plate.HullBlock.Mark mark, Direction face, float[] o, TextureAtlasSprite blank) {
         List<BakedQuad> out = new ArrayList<>();
         if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) {
-            out.add(patch(face, o, 0, 11.6f, 16, 13.2f, 0.004f, 0xFFD2A03C, blank));
+            out.add(patch(face, o, 0, 11, 16, 13.6f, 0.004f, 0xFFE8B848, blank));
             return out;
         }
         // El aro de bronce y el cristal: dos cruces de rectangulos hacen un circulo de pixeles.
-        int brass = 0xFF8A7440, glass = 0xFF20303A, shine = 0xFF6E8C98;
-        out.add(patch(face, o, 5, 6, 11, 12, 0.006f, brass, blank));
-        out.add(patch(face, o, 6, 5, 10, 13, 0.0062f, brass, blank));
-        out.add(patch(face, o, 6, 7, 10, 11, 0.010f, glass, blank));
-        out.add(patch(face, o, 7, 6, 9, 12, 0.0102f, glass, blank));
-        out.add(patch(face, o, 7, 9, 8, 11, 0.013f, shine, blank));
+        int brass = 0xFFB99A55, glass = 0xFF2C4250, shine = 0xFFA9C6D2;
+        out.add(patch(face, o, 4, 6, 12, 12, 0.006f, brass, blank));
+        out.add(patch(face, o, 5, 5, 11, 13, 0.0062f, brass, blank));
+        out.add(patch(face, o, 5, 7, 11, 11, 0.010f, glass, blank));
+        out.add(patch(face, o, 6, 6, 10, 12, 0.0102f, glass, blank));
+        out.add(patch(face, o, 6, 9, 8, 11, 0.013f, shine, blank));
         return out;
     }
 

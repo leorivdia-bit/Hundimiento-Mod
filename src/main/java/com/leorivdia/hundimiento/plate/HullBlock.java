@@ -41,4 +41,10 @@ public class HullBlock extends Block {
         for (int s = 0; s < 24; s += 8) out |= Math.min(255, (int) ((paint >> s & 255) * (dark() ? 1.8 : 1.25))) << s;
         return 0xFF000000 | out;
     }
+
+    /** El forro no se hace sombra a si mismo: en un costado curvo, cada plancha que asoma mancharia de negro a la de al lado. */
+    @Override
+    protected float getShadeBrightness(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return style == Hulls.Style.REMACHADA || style == Hulls.Style.SOLDADA ? 1 : super.getShadeBrightness(state, level, pos);
+    }
 }
