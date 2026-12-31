@@ -35,8 +35,29 @@ final class PruebaCliente {
     private PruebaCliente() {
     }
 
+    private static volatile String wanted;
+
     static void start() {
         Prueba.watch();
+        if (System.getProperty("hundimiento.guion", "todo").equals("red")) {
+            // El servidor va diciendo por el chat cuando hay que hacer una foto.
+            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System e) -> {
+                String text = e.getMessage().getString();
+                Hundimiento.LOG.info("[prueba] llega: {}", text);
+                if (text.startsWith("[foto] ")) wanted = text.substring(7);
+                if (text.equals("[fin]")) wanted = "fin";
+            });
+            NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.level != null && mc.screen != null && !(mc.screen instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen)) mc.setScreen(null);
+                if (wanted == null) return;
+                String name = wanted;
+                wanted = null;
+                if (name.equals("fin")) mc.stop();
+                else shot(mc, name);
+            });
+            return;
+        }
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> run(Minecraft.getInstance()));
     }
 
@@ -73,6 +94,12 @@ final class PruebaCliente {
     }
 
     private static void run(Minecraft mc) {
+        boolean map = System.getProperty("hundimiento.guion", "todo").equals("mapa");
+        if (map && created && mc.level == null) PruebaMapaVista.open(mc);
+        if (!created && map) {
+            if (mc.screen instanceof TitleScreen && mc.getOverlay() == null) created = true;
+            return;
+        }
         if (!created) {
             if (mc.screen instanceof TitleScreen && mc.getOverlay() == null) {
                 created = true;
@@ -85,6 +112,34 @@ final class PruebaCliente {
         if (mc.level == null || mc.player == null || mc.getSingleplayerServer() == null) return;
         if (mc.screen != null) mc.setScreen(null);
         tick++;
+        if (map) {
+            if (PruebaMapaVista.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("mar")) {
+            if (PruebaMar.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("paquete")) {
+            if (PruebaPaquete.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("playa")) {
+            if (PruebaPlaya.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("roces")) {
+            if (PruebaRoces.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("estela")) {
+            if (PruebaEstela.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("varado")) {
+            if (PruebaVarado.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (System.getProperty("hundimiento.guion", "todo").equals("salida")) {
             if (PruebaSalida.tick(mc, tick)) mc.stop();
             return;
@@ -101,8 +156,52 @@ final class PruebaCliente {
             if (PruebaCascadas.tick(mc, tick)) mc.stop();
             return;
         }
+        if (System.getProperty("hundimiento.guion", "todo").equals("fondo")) {
+            if (PruebaFondo.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("acero")) {
+            if (PruebaAcero.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("inunda")) {
+            if (PruebaInunda.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("romper")) {
+            if (PruebaRomper.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("prototipo")) {
+            if (PruebaPrototipo.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("escotilla")) {
+            if (PruebaEscotilla.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("avalancha")) {
+            if (PruebaAvalancha.tick(mc, tick)) mc.stop();
+            return;
+        }
         if (System.getProperty("hundimiento.guion", "todo").equals("fluido")) {
             if (PruebaFluido.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("chapa")) {
+            if (PruebaChapa.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("agua")) {
+            if (PruebaAgua.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("fuego")) {
+            if (PruebaFuego.tick(mc, tick)) mc.stop();
+            return;
+        }
+        if (System.getProperty("hundimiento.guion", "todo").equals("golpes")) {
+            if (PruebaGolpes.tick(mc, tick)) mc.stop();
             return;
         }
         if (System.getProperty("hundimiento.guion", "todo").equals("pecio")) {

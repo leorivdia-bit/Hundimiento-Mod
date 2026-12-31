@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    "PP ",
+    " PP",
+    "PPN"
+  ],
+  "key": {
+    "P": {
+      "item": "minecraft:oak_planks"
+    },
+    "N": {
+      "item": "minecraft:iron_nugget"
+    }
+  },
+  "result": {
+    "id": "hundimiento:tingladillo_roble",
+    "count": 12
+  }
+}

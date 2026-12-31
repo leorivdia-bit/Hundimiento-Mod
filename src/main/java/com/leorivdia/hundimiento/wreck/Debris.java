@@ -30,7 +30,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -78,6 +77,8 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
 
     // Solo en el cliente: giro dibujado.
     public final Quaternionf shown = new Quaternionf(), shownBefore = new Quaternionf();
+    /** Solo en el cliente: su dibujo ya preparado, que no cambia. */
+    public Object drawing;
 
     public Debris(EntityType<? extends Debris> type, Level level) {
         super(type, level);
@@ -153,6 +154,15 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
         v = v.scale(1 - drag).add(0, up, 0);
         // La madera arrancada flota un buen rato, pero acaba empapandose y se hunde.
         if (wet > 0.3 && density < 1.12f) density += 0.00012f;
+        // La corriente se lleva lo que cae, y mas lo que mas tarda en bajar: por eso los restos quedan en abanico a un lado del pecio.
+        if (wet > 0.9 && !onGround()) {
+            v = v.add(0.0034 / Math.max(0.6, density), 0, 0.0029 / Math.max(0.6, density));
+            // Una plancha suelta no baja recta: planea de un lado a otro, como una hoja.
+            if (pieces.size() < 5) {
+                double beat = tickCount * 0.12 + getId(), glide = 0.011 / size;
+                v = v.add(glide * Math.cos(beat) * Math.cos(getId()), 0, glide * Math.cos(beat) * Math.sin(getId()));
+            }
+        }
         setDeltaMovement(v);
         move(MoverType.SELF, v);
         if (onGround()) setDeltaMovement(getDeltaMovement().multiply(0.6, 0, 0.6));
@@ -190,7 +200,11 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
         if (tickCount <= 1) shown.set(turn);
         shownBefore.set(shown);
         if (resting) shown.slerp(new Quaternionf(), 0.35f);
-        else shown.premul(new Quaternionf().rotateAxis(spin * (isInWater() ? 0.6f : 1), axis));
+        else if (isInWater() && pieces.size() < 5) {
+            // Al planear se ladea hacia el lado al que va.
+            float beat = tickCount * 0.12f + getId();
+            shown.premul(new Quaternionf().rotateAxis(0.075f * (float) Math.sin(beat), -(float) Math.sin(getId()), 0, (float) Math.cos(getId()))).premul(new Quaternionf().rotateAxis(0.25f * spin, axis));
+        } else shown.premul(new Quaternionf().rotateAxis(spin * (isInWater() ? 0.6f : 1), axis));
     }
 
     private void dropToBottom(ServerLevel level, RandomSource random) {
@@ -219,7 +233,11 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
             for (int k = 0; k < 6 && !level.getBlockState(at).canBeReplaced(); k++) at.move(0, 1, 0);
             for (int k = 0; k < 24 && level.getBlockState(at).canBeReplaced() && level.getBlockState(at.below()).canBeReplaced()
                     && at.getY() > level.getMinBuildHeight(); k++) at.move(0, -1, 0);
-            if (!place(level, at.immutable(), p) && !Rubble.put(level, blockPosition(), p, random)) drop(level, p);
+            Ship hull = ShipManager.at(level, at);
+            if (place(level, at.immutable(), p)) {
+                // Lo que ha saltado por los aires no aterriza entero.
+                if (hull != null && Scrap.suits(p.state)) hull.bruise(at.immutable(), 0.45f + 0.4f * random.nextFloat(), random.nextInt(6), 0, 0, 0);
+            } else if (!Rubble.put(level, blockPosition(), p, random)) drop(level, p);
         }
         BlockState first = sorted.getFirst().state;
         level.playSound(null, getX(), getY(), getZ(), first.getSoundType().getPlaceSound(), SoundSource.BLOCKS, 0.35f, 0.6f);
@@ -227,8 +245,7 @@ public final class Debris extends Entity implements IEntityWithComplexSpawn {
     }
 
     private void drop(ServerLevel level, Piece p) {
-        ItemStack item = new ItemStack(p.state.getBlock());
-        if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(position()), item);
+        com.leorivdia.hundimiento.ship.Spill.leave(level, BlockPos.containing(position()), p.state);
     }
 
     public static boolean place(ServerLevel level, BlockPos at, Piece p) {

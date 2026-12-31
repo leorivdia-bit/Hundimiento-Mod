@@ -1,7 +1,9 @@
 package com.leorivdia.hundimiento.wreck;
 
+import com.leorivdia.hundimiento.core.Wear;
 import it.unimi.dsi.fastutil.objects.Reference2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.IceBlock;
@@ -79,15 +81,29 @@ public final class Toughness {
     }
 
     /**
-     * Si en un barco hace de chapa. Casi nadie construye un casco con bloques de hierro: se usa hormigon, terracota o piedra del color que toca, y tiene que
-     * crujir y romperse como el acero al que representa. La madera, la lana, el cristal y la tierra no.
+     * Si en un barco hace de chapa. Casi nadie construye un casco con bloques de hierro: se usa lana, hormigon, terracota o piedra del color que toca, y tiene
+     * que crujir y sonar como el acero al que representa. La madera, el cristal y la tierra no.
      */
     public static boolean isPlating(BlockState state) {
         if (isMetal(state)) return true;
+        int kind = kind(state);
+        if (kind == Wear.WOOD || kind == Wear.GLASS || isSoil(state) || isIce(state)) return false;
+        return state.is(BlockTags.WOOL) || state.is(BlockTags.MINEABLE_WITH_PICKAXE);
+    }
+
+    /** De que hace en un barco, para saber como se arana y como se rompe: chapa, madera, cristal o piedra, con los numeros de Wear. La lana y el hormigon de un casco son chapa pintada. */
+    public static int kind(BlockState state) {
         SoundType sound = state.getSoundType();
-        if (sound == SoundType.WOOD || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD || sound == SoundType.NETHER_WOOD || sound == SoundType.WOOL || sound == SoundType.GLASS
-                || state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS) || state.is(BlockTags.WOOL) || isSoil(state) || isIce(state)) return false;
-        return state.is(BlockTags.MINEABLE_WITH_PICKAXE);
+        if (sound == SoundType.GLASS) return Wear.GLASS;
+        if (sound == SoundType.WOOD || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD || sound == SoundType.NETHER_WOOD || sound == SoundType.LADDER || sound == SoundType.HANGING_SIGN
+                || state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS)) return Wear.WOOD;
+        if (isSoil(state) || isIce(state)) return Wear.STONE;
+        if (sound == SoundType.STONE || sound == SoundType.DEEPSLATE || sound == SoundType.TUFF || sound == SoundType.BASALT || sound == SoundType.DEEPSLATE_BRICKS || sound == SoundType.NETHER_BRICKS) {
+            String name = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+            if (name.contains("stone") || name.contains("brick") || name.contains("deepslate") || name.contains("granite") || name.contains("diorite") || name.contains("andesite") || name.contains("tuff") || name.contains("basalt")
+                    || name.contains("prismarine") || name.contains("quartz")) return Wear.STONE;
+        }
+        return Wear.METAL;
     }
 
     public static boolean isMetal(BlockState state) {

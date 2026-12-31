@@ -55,10 +55,12 @@ final class PruebaHelice {
                 shot(mc, "h02-helice-bajo-el-agua");
                 server(level -> Hundimiento.LOG.info("[prueba] la helice ha movido el barco {} bloques", hull.body().logicalPose().position().z() - from));
             }
+            case 465 -> server(level -> aim(level, hull.world(13, 11, -9), hull.world(4.5, 1, -2)));
+            case 520 -> shot(mc, "h03-la-popa-desde-arriba");
             default -> {
             }
         }
-        return tick > 480;
+        return tick > 540;
     }
 
     private static void follow(ServerLevel level) {

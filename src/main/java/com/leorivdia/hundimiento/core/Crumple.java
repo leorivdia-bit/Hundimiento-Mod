@@ -18,6 +18,11 @@ public final class Crumple {
     public final int[] first, last;
     /** Cuanto se aplasta cada columna por abajo y por arriba, en bloques. */
     public final int[] bottom, top;
+    /** Lo mismo con decimales: lo que de verdad tendria que moverse, para dibujar la curva. */
+    private final float[] realBottom, realTop;
+    /** Por columna, ya aplastada: primera y ultima fila de lo arrugado, por abajo y por arriba. */
+    private final short[][] zone = new short[4][];
+    private final byte[][] shifted = new byte[2][];
     public int height;
 
     private int[] moves = new int[4096];
@@ -46,6 +51,10 @@ public final class Crumple {
         last = new int[nu * nv];
         bottom = new int[nu * nv];
         top = new int[nu * nv];
+        realBottom = new float[nu * nv];
+        realTop = new float[nu * nv];
+        for (int k = 0; k < 4; k++) Arrays.fill(zone[k] = new short[nu * nv], (short) -1);
+        for (int k = 0; k < 2; k++) shifted[k] = new byte[nu * nv];
         int low = na, high = 0;
         for (int c = 0; c < first.length; c++) {
             first[c] = last[c] = -1;
@@ -92,35 +101,47 @@ public final class Crumple {
         return low;
     }
 
-    /** Aplasta por abajo segun lo que se ha clavado cada columna. share es la parte que se lleva el casco y done lo ya aplastado antes. */
-    public void press(float[] gap, float[] share, double depth, float[] done) {
+    /**
+     * Aplasta por abajo donde golpea. Un casco es una viga: la chapa cede en el sitio que recibe el golpe, y de ahi hacia el resto se acaba en pocos metros; lo demas
+     * sigue recto. Por eso no copia cada bache del fondo. start es la columna que toca primero y whole, de 0 a 1, si ha caido plano y apoya casi entero.
+     */
+    public void press(float[] gap, float[] share, double depth, float[] done, int start, double whole) {
         float[] field = new float[bottom.length];
+        boolean alongU = nu >= nv;
+        double length = Math.max(nu, nv), reach = Math.max(5, 0.13 * length), at = alongU ? start % nu : start / nu, worst = 0;
+        // Lo que se clava de media en la zona del golpe: ahi cede por igual de lado a lado.
+        double sum = 0, count = 0;
         for (int c = 0; c < field.length; c++) {
-            if (first[c] < 0 || gap[c] >= depth) continue;
-            double d = (depth - Math.max(gap[c], -0.5f)) * share[c] * (0.65 + 0.7 * noise(c % nu, c / nu, Math.max(7, 0.07 * Math.max(nu, nv)), 1));
-            field[c] = (float) Math.min(d / (1 + 1.5 * done[c]), Math.max(0, 0.35 * height - done[c]));
+            if (first[c] < 0) continue;
+            double far = Math.abs((alongU ? c % nu : c / nu) - at);
+            if (far > reach || gap[c] >= depth) continue;
+            sum += (depth - Math.max(gap[c], -0.5f)) * share[c];
+            count++;
         }
-        settle(field, bottom);
+        if (count == 0) return;
+        worst = sum / count;
+        for (int c = 0; c < field.length; c++) {
+            if (first[c] < 0 || share[c] <= 0) continue;
+            double far = Math.abs((alongU ? c % nu : c / nu) - at), near = Math.max(0, 1 - far / reach);
+            double d = worst * Math.max(near, 0.45 * whole);
+            field[c] = (float) Math.min(d / (1 + 1.5 * done[c]), Math.max(0, 0.3 * height - done[c]));
+        }
+        settle(field, bottom, realBottom);
     }
 
     /**
-     * Desploma las cubiertas. near va de 0 a 1 segun lo cerca que este la columna del extremo roto, y violence crece con la
-     * velocidad del golpe.
+     * Desploma las cubiertas junto a un extremo roto, que se han quedado sin nada que las sujete: bajan en rampa recta hacia la rotura, como las del Titanic.
+     * Al que ha reventado por el camino se le hunde ademas toda la obra muerta de una pieza, piso sobre piso. En ningun caso se ondulan.
      */
-    public void slump(float[] near, double violence, float[] done) {
+    public void slump(float[] near, double violence, double frail, float[] done) {
         float[] field = new float[top.length];
-        // En un barco grande los hundimientos son anchos: una cubierta entera que cede, no un sembrado de baches.
-        double wide = Math.max(9, 0.11 * Math.max(nu, nv));
-        int tall = roof();
+        int tall = roof(), pancake = frail > 1.25 ? (int) Math.round(Math.min(4, 1.2 * violence * (frail - 1))) : 0;
         for (int c = 0; c < field.length; c++) {
             if (first[c] < 0) continue;
-            int u = c % nu, v = c / nu;
-            double open = near[c] * near[c] * 0.38 * height * Math.min(1, 0.45 + violence * 0.3) * (0.7 + 0.6 * noise(u, v, wide, 2));
-            // Lo que se vence es lo ligero, las cubiertas de arriba; donde solo hay casco aguanta mucho mas.
-            double patch = Math.max(0, noise(u, v, 1.3 * wide, 3) - 0.5) * 7 * Math.min(1.4, violence * 0.45) * (last[c] < 0.72 * tall ? 0.35 : 1);
-            field[c] = (float) Math.min((open + patch) / (1 + 1.5 * done[c]), Math.max(0, 0.42 * height - done[c]));
+            double open = Math.max(0, near[c] - 0.25) / 0.75 * 0.40 * height * Math.min(1, 0.45 + violence * 0.3), flat = last[c] >= 0.72 * tall ? pancake : 0;
+            field[c] = (float) Math.min(Math.max(open, flat) / (1 + 1.5 * done[c]), Math.max(0, 0.42 * height - done[c]));
         }
-        settle(field, top);
+        settle(field, top, realTop);
     }
 
     /** Altura a la que llega el grueso del barco, sin contar mastiles ni chimeneas. */
@@ -136,7 +157,7 @@ public final class Crumple {
     }
 
     /** Suaviza para que dos columnas vecinas no se separen mas de un bloque: las chapas se doblan sin soltarse. */
-    private void settle(float[] field, int[] out) {
+    private void settle(float[] field, int[] out, float[] real) {
         for (int pass = 0; pass < 2; pass++) {
             for (int k = 0; k < field.length; k++) {
                 int c = pass == 0 ? k : field.length - 1 - k, u = c % nu, v = c / nu, step = pass == 0 ? -1 : 1;
@@ -145,7 +166,10 @@ public final class Crumple {
                 if (v + step >= 0 && v + step < nv && first[c + step * nu] >= 0) field[c] = Math.min(field[c], field[c + step * nu] + 1);
             }
         }
-        for (int c = 0; c < field.length; c++) out[c] = first[c] < 0 ? 0 : (int) Math.floor(field[c] + 0.5);
+        for (int c = 0; c < field.length; c++) {
+            out[c] = first[c] < 0 ? 0 : (int) Math.floor(field[c] + 0.5);
+            real[c] = first[c] < 0 ? 0 : field[c];
+        }
     }
 
     // ---------------------------------------------------------------- movimientos
@@ -289,7 +313,12 @@ public final class Crumple {
         if (high < 0) return;
         for (int t = fromTop ? low : 0; t < (fromTop ? na : high + 1); t++) if (cell[index(c, t)] == 2) return;
         for (int t = low; t <= high; t++) if (gone[t] && cell[index(c, t)] != 0) move(index(c, t), shelter(u, v, t, mu, mv, gone));
-        int shift = 0;
+        int shift = 0, count = 0;
+        for (boolean b : gone) if (b) count++;
+        int k0 = fromTop ? 2 : 0;
+        zone[k0][c] = (short) (fromTop ? low : low + count);
+        zone[k0 + 1][c] = (short) (fromTop ? high + 1 - count : high + 1);
+        shifted[fromTop ? 1 : 0][c] = (byte) count;
         if (fromTop) for (int t = low; t < na; t++) {
             if (gone[t]) shift++;
             else if (cell[index(c, t)] != 0) {
@@ -305,6 +334,57 @@ public final class Crumple {
             }
         }
         while (lid[c] >= 0 && cell[index(c, lid[c])] == 0) lid[c]--;
+    }
+
+    /** Lo que de verdad ha subido el fondo de una columna, lo que ha bajado su techo, y la fila en la que acaba lo arrugado por abajo, ya aplastada. */
+    public double pressed(int column) {
+        return realBottom[column];
+    }
+
+    public double slumped(int column) {
+        return realTop[column];
+    }
+
+    public int folded(int column) {
+        return zone[1][column];
+    }
+
+    /** La forma con decimales de lo que se ha aplastado por ese lado, para dibujarlo en curva; null si no se ha movido nada. */
+    public Strain.Fold fold(boolean fromTop, HullGrid g) {
+        float[] real = fromTop ? realTop : realBottom;
+        short[] low = zone[fromTop ? 2 : 0].clone(), high = zone[fromTop ? 3 : 1].clone(), field = new short[real.length];
+        byte[] amount = shifted[fromTop ? 1 : 0];
+        int u0 = nu, v0 = nv, u1 = -1, v1 = -1;
+        for (int c = 0; c < field.length; c++) {
+            field[c] = first[c] < 0 ? Short.MIN_VALUE : (short) Math.round(100 * real[c]);
+            if (first[c] < 0 || real[c] < 0.02f) continue;
+            // Una columna que ha cedido mas filas de las que tenia se queda en lo que ha podido.
+            if (Math.abs(real[c] - amount[c]) > 0.5f) field[c] = (short) (100 * amount[c] + Math.signum(real[c] - amount[c]) * 50);
+            if (low[c] < 0) {
+                int[] rows = (fromTop ? decks : floors)[c % nu / TILE + c / nu / TILE * tu];
+                if (rows.length == 0) continue;
+                low[c] = (short) rows[0];
+                high[c] = (short) (rows[0] + 1);
+            }
+            u0 = Math.min(u0, c % nu);
+            u1 = Math.max(u1, c % nu);
+            v0 = Math.min(v0, c / nu);
+            v1 = Math.max(v1, c / nu);
+        }
+        if (u1 < 0) return null;
+        // Solo el trozo que hace falta.
+        int wu = u1 - u0 + 1, wv = v1 - v0 + 1;
+        byte[] a = new byte[wu * wv];
+        short[] f = new short[wu * wv], l = new short[wu * wv], h = new short[wu * wv];
+        for (int v = 0; v < wv; v++) for (int u = 0; u < wu; u++) {
+            int from = u0 + u + (v0 + v) * nu, to = u + v * wu;
+            a[to] = amount[from];
+            f[to] = field[from];
+            l[to] = low[from];
+            h[to] = high[from];
+        }
+        int[] o = {g.ox, g.oy, g.oz};
+        return new Strain.Fold(axis, sense, wu, wv, o[(axis + 1) % 3] + u0, o[(axis + 2) % 3] + v0, o[axis] + (sense > 0 ? 0 : na - 1), fromTop, a, f, l, h);
     }
 
     /** Hasta donde llega ahora mismo cada columna, segun se va aplastando: por encima no hay techo que tape nada. */

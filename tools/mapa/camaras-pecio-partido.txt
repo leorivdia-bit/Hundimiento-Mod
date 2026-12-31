@@ -1,0 +1,10 @@
+proa-del-pecio 60 40 318 14 18 235 400
+proa-de-lado 95 34 250 14 16 215 160
+costado-entero 125 55 140 14 16 134 300
+desde-arriba 70 120 150 14 16 134 200
+proa-cerca 40 34 292 12 22 245 120
+popa-lado 70 28 0 0 -4 0 300
+popa-otro -70 30 20 0 -4 0 200
+popa-arriba 30 75 30 0 -4 0 200
+popa-punta 20 25 80 0 0 0 200
+popa-cerca 32 14 -18 0 0 -8 160

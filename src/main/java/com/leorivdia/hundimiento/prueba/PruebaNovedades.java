@@ -38,7 +38,7 @@ import static com.leorivdia.hundimiento.prueba.Prueba.pool;
 final class PruebaNovedades {
     private static final int TOP = 40;
     private static int tick;
-    private static Hull runner, lab, wreck, bell, diver;
+    private static Hull runner, lab, wreck, bell, diver, stepped;
     private static double before, heel, drop;
     private static int dark, wounds;
     private static Vector3d bow;
@@ -65,6 +65,9 @@ final class PruebaNovedades {
                 if (j == 1 && k == 5 && i == 2) return Blocks.SEA_LANTERN.defaultBlockState();
                 return box(i, j, k, 9, 8, 27, planks);
             });
+            deck = build(level, new BlockPos(30, WATER_TOP + 40, -120), 21, 2, 21, (i, j, k) -> j == 0 || i == 0 || i == 20 || k == 0 || k == 20 ? Blocks.WHITE_WOOL.defaultBlockState() : null);
+            // Un casco cerrado con un palo gordo que baja hasta la quilla.
+            stepped = build(level, new BlockPos(40, y, -60), 11, 22, 31, (i, j, k) -> (i == 5 || i == 6) && (k == 15 || k == 16) && j > 0 ? iron : j < 8 ? box(i, j, k, 11, 8, 31, planks) : null);
             PruebaMaquinas.tick(level, tick);
             server.tickRateManager().requestGameToSprint(1500);
             return false;
@@ -73,6 +76,23 @@ final class PruebaNovedades {
         if (tick < 60) return false;
         var physics = SubLevelPhysicsSystem.require(level);
         if (tick > 690 && tick < 700) return false;
+        if (tick <= 325) footing(level, physics);
+        if (tick == 90) {
+            for (int i = 4; i < 8; i++) for (int k = 14; k < 18; k++) if (i == 4 || i == 7 || k == 14 || k == 17) level.setBlock(stepped.inPlot(i, 7, k), Blocks.AIR.defaultBlockState(), 3);
+            for (int i = 5; i < 7; i++) for (int k = 15; k < 17; k++) level.setBlock(stepped.inPlot(i, 1, k), Blocks.AIR.defaultBlockState(), 3);
+        }
+        if (tick == 150) {
+            Ship mast = null, left = Prueba.ship(level, stepped);
+            for (ServerSubLevel e : List.copyOf(dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level).getAllSubLevels())) {
+                Ship one = e == stepped.body() ? null : com.leorivdia.hundimiento.ship.ShipManager.get(level, e);
+                if (one != null && one.family().equals(left.family())) mast = one;
+            }
+            int air = mast == null || mast.sim() == null ? 0 : (int) mast.sim().layout.totalRoomCells();
+            check(mast != null && air < 100, "un palo que se suelta no se lleva el aire del barco: " + (mast == null ? "no se ha soltado" : air + " bloques de aire, " + mast.wreckState()));
+            check(left != null && left.sim() != null && left.sim().layout.totalRoomCells() > 1000, "y el barco se queda con el suyo: " + (left == null ? "" : left.sim().layout.totalRoomCells()));
+            if (mast != null) mast.body.markRemoved();
+            stepped.body().markRemoved();
+        }
         if (tick < 700) {
             var handle = physics.getPhysicsHandle(runner.body());
             Vector3d v = handle.getLinearVelocity(new Vector3d()), w = handle.getAngularVelocity(new Vector3d());
@@ -81,16 +101,18 @@ final class PruebaNovedades {
             if (tick == 161) handle.addLinearAndAngularVelocity(new Vector3d(3 - v.x, 0, -v.z), new Vector3d());
             if (tick == 200) check(Math.abs(v.x) < 0.5, "de costado apenas resbala: de 3 a " + num(v.x) + " m/s en 2 s");
             if (tick == 210) handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, 4 - v.z), new Vector3d());
-            if (tick > 210 && tick < 310) {
+            if (tick > 210 && tick < 256) {
                 // Se le hace girar a mano, como con el timon: la velocidad tiene que seguir a la proa.
                 handle.addLinearAndAngularVelocity(new Vector3d(), new Vector3d(0, 0.25 - w.y, 0));
                 heel = Math.max(heel, Math.abs(runner.list()));
             }
-            if (tick == 309) {
+            // Un rato corto: sin el freno de antes, en cinco segundos llegaria a la pared de la piscina.
+            if (tick == 256) handle.addLinearAndAngularVelocity(new Vector3d(-v.x, 0, -v.z), new Vector3d());
+            if (tick == 255) {
                 bow = runner.body().logicalPose().orientation().transform(new Vector3d(0, 0, 1));
                 double slip = Math.toDegrees(Math.acos(Math.min(1, (v.x * bow.x + v.z * bow.z) / Math.max(0.01, Math.hypot(v.x, v.z)))));
                 log("tras girar " + num(Math.toDegrees(Math.atan2(bow.x, bow.z))) + " grados: va a " + num(Math.hypot(v.x, v.z)) + " m/s, derrapa " + num(slip) + " grados y se tumba " + num(heel));
-                check(slip < 8 && Math.hypot(v.x, v.z) > 1.5, "al girar va por donde apunta la proa");
+                check(slip < 8 && Math.hypot(v.x, v.z) > 3, "al girar va por donde apunta la proa");
                 check(heel > 0.3 && heel < 25, "se tumba un poco al girar: " + num(heel) + " grados");
             }
             // Y al acabar, se deja caer al mar desde doce metros.
@@ -221,6 +243,54 @@ final class PruebaNovedades {
         }
         return false;
     }
+
+    private static Hull deck;
+    private static Vector3d place;
+    private static net.minecraft.world.entity.animal.Pig pig;
+
+    /** Un cerdo en una cubierta: con quince grados se queda donde esta, y con treinta y seis se va cuesta abajo hasta la borda. */
+    private static void footing(ServerLevel level, SubLevelPhysicsSystem physics) {
+        if (tick == 72) {
+            // Un trozo que cae al suelo se queda como chapa rota, y al picarlo vuelve a ser el bloque que era.
+            BlockPos at = new BlockPos(20, WATER_TOP + 30, -100), up = at.above();
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-6, -1, -6), at.offset(6, -1, 6))) level.setBlock(p, Blocks.STONE.defaultBlockState(), 3);
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-7, 0, -7), at.offset(7, 0, 7))) if (Math.abs(p.getX() - at.getX()) == 6 || Math.abs(p.getZ() - at.getZ()) == 6) level.setBlock(p, Blocks.STONE.defaultBlockState(), 3);
+            for (int k = 0; k < 2; k++) com.leorivdia.hundimiento.ship.Rubble.put(level, at, new com.leorivdia.hundimiento.wreck.Debris.Piece(BlockPos.ZERO, Blocks.RED_WOOL.defaultBlockState(), null), level.random);
+            int found = 0;
+            boolean back = true;
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-6, -40, -6), at.offset(6, 4, 6))) {
+                BlockState s = level.getBlockState(p);
+                if (!(s.getBlock() instanceof com.leorivdia.hundimiento.wreck.Scrap)) continue;
+                found++;
+                back &= Block.getDrops(s, level, p, level.getBlockEntity(p)).stream().anyMatch(i -> i.is(Items.RED_WOOL)) && com.leorivdia.hundimiento.wreck.Scrap.origin(level, p, s).is(Blocks.RED_WOOL);
+            }
+            check(found == 2 && back, "los trozos posados quedan como chapa rota y al picarlos vuelven a ser lana: " + found);
+        }
+        if (place == null) place = new Vector3d(deck.body().logicalPose().position());
+        double tilt = tick < 180 ? Math.min(15, (tick - 60) * 0.5) : Math.min(36, 15 + (tick - 180) * 0.5);
+        var handle = physics.getPhysicsHandle(deck.body());
+        handle.addLinearAndAngularVelocity(handle.getLinearVelocity(new Vector3d()).negate(), handle.getAngularVelocity(new Vector3d()).negate());
+        physics.getPipeline().teleport(deck.body(), place, new org.joml.Quaterniond().rotateZ(Math.toRadians(tilt)));
+        if (tick == 70) {
+            Vector3d p = deck.world(10, 1, 10);
+            pig = net.minecraft.world.entity.EntityType.PIG.create(level);
+            pig.goalSelector.removeAllGoals(g -> true);
+            pig.moveTo(p.x, p.y + 0.3, p.z, 0, 0);
+            level.addFreshEntity(pig);
+        }
+        if (pig == null || tick != 110 && tick != 175 && tick != 325) return;
+        Vector3d in = deck.body().logicalPose().transformPositionInverse(new Vector3d(pig.getX(), pig.getY(), pig.getZ()));
+        double x = in.x - deck.inPlot(0, 0, 0).getX();
+        if (tick == 110) heldAt = x;
+        if (tick == 175) check(Math.abs(x - heldAt) < 0.5, "en una cubierta inclinada 15 grados se aguanta de pie: se mueve " + num(x - heldAt));
+        if (tick == 325) {
+            check(Math.abs(x - heldAt) > 5, "y a 36 grados se resbala hasta la borda: " + num(x - heldAt) + " bloques");
+            pig.discard();
+            deck.body().markRemoved();
+        }
+    }
+
+    private static double heldAt;
 
     private static void slope(ServerLevel level) {
         int x0 = 118, x1 = 172, z0 = -165, z1 = -108;

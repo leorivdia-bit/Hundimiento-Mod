@@ -1,0 +1,195 @@
+package com.leorivdia.hundimiento.client;
+
+import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.prueba.Prueba;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import org.joml.Vector3d;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Abre el mapa ya hecho y va haciendo fotos por dentro y por fuera del barco. */
+final class PruebaMapaVista {
+    private record View(String name, Vector3d from, Vector3d to, int ticks, String order) {
+    }
+
+    private static boolean opened;
+    private static final List<View> VIEWS = new ArrayList<>();
+    private static volatile Prueba.Hull hull;
+    private static int next, since;
+
+    private PruebaMapaVista() {
+    }
+
+    static void open(Minecraft mc) {
+        if (!opened) {
+            opened = true;
+            mc.createWorldOpenFlows().openWorld("Transatlantico", () -> Hundimiento.LOG.error("[prueba] no se ha podido abrir el mapa"));
+            return;
+        }
+        if (mc.level != null || mc.screen == null) return;
+        // El aviso de mundo con ajustes propios: se acepta.
+        String kind = mc.screen.getClass().getSimpleName();
+        if (!kind.contains("Confirm")) return;
+        List<Button> buttons = new ArrayList<>();
+        for (GuiEventListener child : mc.screen.children()) if (child instanceof Button b) buttons.add(b);
+        Hundimiento.LOG.info("[prueba] pantalla {}: {}", kind, buttons.stream().map(b -> b.getMessage().getString()).toList());
+        if (!buttons.isEmpty()) buttons.get(kind.contains("Backup") ? Math.min(1, buttons.size() - 1) : 0).onPress();
+    }
+
+    static boolean tick(Minecraft mc, int tick) {
+        if (tick == 20) {
+            try {
+                for (String line : Files.readAllLines(Path.of(System.getenv("MAPA_CAMARAS")))) {
+                    String[] p = line.trim().split("\\s+", 9);
+                    if (p.length < 8 || line.startsWith("#")) continue;
+                    VIEWS.add(new View(p[0], new Vector3d(Double.parseDouble(p[1]), Double.parseDouble(p[2]), Double.parseDouble(p[3])), new Vector3d(Double.parseDouble(p[4]), Double.parseDouble(p[5]), Double.parseDouble(p[6])), Integer.parseInt(p[7]), p.length > 8 ? p[8] : null));
+                }
+            } catch (Exception e) {
+                Hundimiento.LOG.error("[prueba] sin camaras", e);
+                return true;
+            }
+        }
+        if (hull == null && tick >= 40 && tick % 20 == 0) {
+            PruebaCliente.server(level -> {
+                try {
+                    String[] o = Files.readString(level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("barco.txt")).trim().split(" ");
+                    BlockPos origin = new BlockPos(Integer.parseInt(o[0]), Integer.parseInt(o[1]), Integer.parseInt(o[2]));
+                    ServerSubLevel body = (ServerSubLevel) SubLevelContainer.getContainer(level).getAllSubLevels().stream().filter(b -> b.getUniqueId().toString().equals(o[3])).findFirst().orElse(null);
+                    if (tick % 200 == 0 || body != null) Hundimiento.LOG.info("[prueba] tick {}: barco {}, jugador en {}", tick, body, level.players().isEmpty() ? null : level.players().getFirst().position());
+                    if (body != null) hull = new Prueba.Hull(body, BlockPos.ZERO, body.getPlot().getCenterBlock().subtract(origin), 31, 66, 269);
+                    level.players().forEach(q -> {
+                        if (System.getenv("MAPA_VISION") != null) q.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 1_000_000, 0, false, false));
+                    });
+                } catch (Exception e) {
+                    Hundimiento.LOG.error("[prueba] sin barco", e);
+                }
+            });
+        }
+        Haze.clear = String.valueOf(System.getenv("MAPA_CAMARAS")).contains("pecio") || String.valueOf(System.getenv("MAPA_CAMARAS")).contains("video2");
+        if (tick < 60) return false;
+        if (hull == null) return tick > 3000;
+        if (next >= VIEWS.size()) {
+            PruebaCaja.write(mc, "caja");
+            return true;
+        }
+        View v = VIEWS.get(next);
+        if (since == 0 && v.order != null) PruebaCliente.server(level -> order(level, v.order));
+        if (v.name.startsWith("mundo")) {
+            // Desde un punto fijo del mundo, como desde otro barco.
+            if (since % 4 == 0) PruebaCliente.server(level -> PruebaCliente.aim(level, new org.joml.Vector3d(v.from.x, v.from.y, v.from.z), new org.joml.Vector3d(v.to.x, v.to.y, v.to.z)));
+        } else if (v.name.startsWith("sigue")) {
+            // Mira a un punto del barco desde una distancia fija en el mundo, gire como gire.
+            if (since % 2 == 0) PruebaCliente.server(level -> {
+                Vector3d to = hull.world(v.to.x, v.to.y, v.to.z), from = new Vector3d(to).add(v.from.x, v.from.y, v.from.z);
+                // Nunca por debajo de la arena.
+                from.y = Math.max(from.y, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, (int) Math.floor(from.x), (int) Math.floor(from.z)) + 9);
+                PruebaCliente.aim(level, from, to);
+            });
+        } else if (v.name.startsWith("popa") && System.getenv("MAPA_CAMARAS").contains("partido")) {
+            if (since % 4 == 0) PruebaCliente.server(level -> {
+                ServerSubLevel other = null;
+                double most = 0;
+                for (var b : SubLevelContainer.getContainer(level).getAllSubLevels()) {
+                    if (b == hull.body() || b.isRemoved()) continue;
+                    var box = b.boundingBox();
+                    double size = (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+                    if (size > most) {
+                        most = size;
+                        other = (ServerSubLevel) b;
+                    }
+                }
+                if (other == null) return;
+                var box = other.boundingBox();
+                org.joml.Vector3d mid = new org.joml.Vector3d((box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2, (box.minZ() + box.maxZ()) / 2);
+                PruebaCliente.aim(level, new org.joml.Vector3d(mid).add(v.from.x, v.from.y, v.from.z), mid.add(v.to.x, v.to.y, v.to.z));
+            });
+        } else if (since % 4 == 0) PruebaCliente.server(level -> {
+            Vector3d from = hull.world(v.from.x, v.from.y, v.from.z);
+            if (System.getenv("MAPA_CAMARAS").contains("pecio")) from.y = Math.max(from.y, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, (int) Math.floor(from.x), (int) Math.floor(from.z)) + 12);
+            PruebaCliente.aim(level, from, hull.world(v.to.x, v.to.y, v.to.z));
+        });
+        if (since > 4 && mc.getSingleplayerServer() != null && mc.getSingleplayerServer().tickRateManager().isSprinting()) return false;
+        mc.gui.getChat().clearMessages(true);
+        if (++since < v.ticks) return false;
+        var eye = mc.gameRenderer.getMainCamera().getPosition();
+        Hundimiento.LOG.info("[prueba] {}: ojo en {}, camara seca {}, bajo agua {}, fluido {}, bloque {}", v.name, eye, com.leorivdia.hundimiento.ShipWater.isDry(mc.level, eye), mc.player.isUnderWater(), mc.gameRenderer.getMainCamera().getFluidInCamera(), mc.level.getBlockState(BlockPos.containing(eye)));
+        PruebaGasto.start();
+        PruebaGasto.report(v.name);
+        compare(v.name);
+        PruebaCliente.shot(mc, String.format("%04d-%s", next, v.name));
+        next++;
+        since = 0;
+        return false;
+    }
+
+    /** Ordenes propias, en coordenadas del barco: agua x y z m3, para llenar una sala, y quita x y z, para romper un bloque. */
+    private static void order(net.minecraft.server.level.ServerLevel level, String text) {
+        String[] p = text.split(" ");
+        if (p[0].equals("sprint")) {
+            level.getServer().tickRateManager().requestGameToSprint(Integer.parseInt(p[1]));
+            return;
+        }
+        if (p[0].equals("parte")) {
+            var ship = com.leorivdia.hundimiento.ship.ShipManager.get(level, hull.body());
+            if (ship != null) ship.backbone().force();
+            return;
+        }
+        if (p[0].equals("capa")) {
+            int gone = 0;
+            for (int x = Integer.parseInt(p[1]); x <= Integer.parseInt(p[4]); x++) for (int z = Integer.parseInt(p[3]); z <= Integer.parseInt(p[5]); z++) {
+                if (level.destroyBlock(hull.inPlot(x, Integer.parseInt(p[2]), z), false)) gone++;
+            }
+            Hundimiento.LOG.info("[prueba] quitados {} bloques de una capa", gone);
+            return;
+        }
+        if (!p[0].equals("agua") && !p[0].equals("quita")) {
+            level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), text);
+            return;
+        }
+        BlockPos at = hull.inPlot(Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+        if (p[0].equals("quita")) level.destroyBlock(at, false);
+        else {
+            var ship = com.leorivdia.hundimiento.ship.ShipManager.get(level, hull.body());
+            double left = Double.parseDouble(p[4]);
+            boolean done = ship != null && ship.pourWater(at, left, false);
+            Hundimiento.LOG.info("[prueba] echa {} m3 en la sala {}: {}", left, ship == null ? -1 : ship.roomAt(at), done);
+        }
+    }
+
+    /** Lo atrasado que va el dibujo respecto al servidor. */
+    private static void compare(String name) {
+        PruebaCliente.server(level -> {
+            var ship = com.leorivdia.hundimiento.ship.ShipManager.get(level, hull.body());
+            if (ship == null || ship.sim() == null) return;
+            var lay = ship.sim().layout;
+            for (int[] f : new int[][]{{14, 184}, {14, 149}, {14, 113}}) {
+                StringBuilder b = new StringBuilder();
+                for (int y = 38; y < 68; y += 2) b.append(' ').append(ship.roomAt(hull.inPlot(f[0], y, f[1])));
+                int live = 0, solid = 0;
+                for (int x = f[0] - 5; x <= f[0] + 5; x++) for (int z = f[1] - 8; z <= f[1] + 8; z++) for (int y = 45; y < 68; y++) {
+                    BlockPos q = hull.inPlot(x, y, z);
+                    int i = q.getX() - lay.ox + lay.nx * (q.getZ() - lay.oz + lay.nz * (q.getY() - lay.oy));
+                    if (i >= 0 && lay.liveBreaches != null && lay.liveBreaches.get(i)) live++;
+                    if (!level.getBlockState(q).isAir()) solid++;
+                }
+                Hundimiento.LOG.info("[prueba] hueco de la chimenea en z {}: salas{}, vias {}, bloques {}", f[1], b, live, solid);
+            }
+            double water = ship.sim().totalWater();
+            int rooms = ship.sim().layout.roomCount, openings = ship.sim().layout.openingCount;
+            Minecraft.getInstance().execute(() -> {
+                for (ClientShip c : ClientShips.all()) if (c.id.equals(hull.body().getUniqueId()) && c.sim != null)
+                    Hundimiento.LOG.info("[prueba] {}: servidor {} salas, {} huecos, {} m3; dibujo {} salas, {} huecos, {} m3, forma {}", name, rooms, openings, Math.round(water), c.layout.roomCount, c.layout.openingCount, Math.round(c.sim.totalWater()), c.version);
+            });
+        });
+    }
+}

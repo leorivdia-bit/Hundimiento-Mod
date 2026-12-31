@@ -54,6 +54,7 @@ public final class ClientShips {
     }
 
     public static void receive(LayoutPayload p) {
+        settle();
         if (p.parts() < 1 || p.parts() > 1024 || p.part() < 0 || p.part() >= p.parts()) return;
         ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         if (ship.partVersion != p.version() || ship.parts == null || ship.parts.length != p.parts()) {
@@ -93,11 +94,12 @@ public final class ClientShips {
                 }
             }
             MaskMesh mask = MaskMesh.build(layout);
-            RoomBoxes boxes = RoomBoxes.of(layout);
+            com.leorivdia.hundimiento.core.Wells wells = new com.leorivdia.hundimiento.core.Wells(layout);
+            RoomBoxes boxes = RoomBoxes.of(layout, wells);
             Panel.Profile profile = layout.roomCount == 0 ? null : new Panel.Profile(layout);
             com.leorivdia.hundimiento.core.FloodSim.Transfer carry = before == null ? null : new com.leorivdia.hundimiento.core.FloodSim.Transfer(before, layout);
             return (Runnable) () -> {
-                if (SHIPS.get(ship.id) == ship && version > ship.version) ship.setLayout(version, layout, full, mask, boxes, profile, before == ship.layout ? carry : null);
+                if (SHIPS.get(ship.id) == ship && version > ship.version) ship.setLayout(version, layout, full, mask, boxes, wells, profile, before == ship.layout ? carry : null);
                 else mask.close();
             };
         }).whenComplete((task, error) -> Minecraft.getInstance().execute(() -> {
@@ -109,22 +111,36 @@ public final class ClientShips {
     }
 
     public static void receive(WaterPayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).setWater(p);
     }
 
     public static void receive(WoundsPayload p) {
-        ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
-        ship.wounds = p.at();
-        ship.woundLevels = p.how();
-        ship.woundsFresh = true;
+        settle();
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        Wounds.receive(p);
     }
 
     public static void receive(com.leorivdia.hundimiento.net.BendPayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         Bends.receive(p);
     }
 
+    public static void receive(com.leorivdia.hundimiento.net.StrainPayload p) {
+        settle();
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        Strains.receive(p);
+    }
+
+    public static void receive(com.leorivdia.hundimiento.net.PatinaPayload p) {
+        settle();
+        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
+        Patina.receive(p);
+    }
+
     public static void receive(StatePayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
     }
 
@@ -133,18 +149,31 @@ public final class ClientShips {
     }
 
     public static void receive(PanelPayload p) {
+        settle();
         Panel.receive(p);
     }
 
     public static void receive(com.leorivdia.hundimiento.net.SiltPayload p) {
+        settle();
         SiltCloud.receive(p);
     }
 
+    public static void receive(com.leorivdia.hundimiento.net.FlarePayload p) {
+        Flare.receive(p);
+    }
+
+    public static void receive(com.leorivdia.hundimiento.net.SeaPayload p) {
+        settle();
+        Foam.receive(p);
+    }
+
     public static void receive(FlotsamPayload p) {
+        settle();
         Flotsam.receive(p);
     }
 
     public static void receive(SmokePayload p) {
+        settle();
         ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         if (p.thick().length == 0 || p.version() == ship.version) ship.smoke = p.thick();
         else if (p.version() > ship.version) {
@@ -154,19 +183,27 @@ public final class ClientShips {
     }
 
     /** El barco cuya parcela contiene un bloque, si ya se conoce la forma de sus salas. */
-    private static @Nullable ClientShip owner(Level world, BlockPos cell) {
+    static @Nullable ClientShip owner(Level world, BlockPos cell) {
         if (SHIPS.isEmpty() || !Minecraft.getInstance().isSameThread()) return null;
         SubLevel body = Sable.HELPER.getContaining(world, cell);
         ClientShip ship = body == null ? null : SHIPS.get(body.getUniqueId());
         return ship == null || ship.layout == null || ship.sim == null ? null : ship;
     }
 
-    static void tick() {
+    /**
+     * Al cambiar de mundo se olvida lo del anterior. Tambien antes de guardar nada de lo que llega: lo primero que manda el servidor suele llegar antes de que
+     * el juego haya dado su primer paso, y si se olvidara entonces se perderia para siempre.
+     */
+    private static void settle() {
         ClientLevel current = Minecraft.getInstance().level;
-        if (current != level) {
-            level = current;
-            clear();
-        }
+        if (current == level) return;
+        level = current;
+        clear();
+    }
+
+    static void tick() {
+        settle();
+        ClientLevel current = level;
         // Un barco puede tardar un momento en aparecer en el cliente; solo se olvida si sigue faltando.
         if (current != null && ++orphanTicks % 100 == 0) {
             SHIPS.values().removeIf(ship -> {
@@ -182,15 +219,27 @@ public final class ClientShips {
         SHIPS.clear();
         Lights.clear();
         Bends.clear();
+        Strains.clear();
+        Patina.clear();
+        Wounds.clear();
+        Aboard.clear();
         Panel.clear();
         SeaMask.disable();
     }
 
     private static @Nullable ClientShip containing(Level world, double x, double y, double z) {
-        for (ClientShip ship : SHIPS.values()) {
-            if (ship.layout == null || ship.layout.roomCount == 0) continue;
-            ClientSubLevel body = body(ship);
-            if (body == null || body.getLevel() != world || !body.boundingBox().contains(x, y, z)) continue;
+        // Lo pregunta cada particula en cada paso: los barcos que hay cerca se buscan una vez por paso y no cada vez.
+        long now = world.getGameTime();
+        if (now != nearAt || nearIn != world) {
+            nearAt = now;
+            nearIn = world;
+            NEAR.clear();
+            for (ClientShip ship : SHIPS.values()) if (body(ship) instanceof ClientSubLevel body) NEAR.add(new Near(ship, body));
+        }
+        for (int k = 0; k < NEAR.size(); k++) {
+            ClientShip ship = NEAR.get(k).ship;
+            ClientSubLevel body = NEAR.get(k).body;
+            if (ship.layout == null || ship.layout.roomCount == 0 || body.isRemoved() || body.getLevel() != world || !body.boundingBox().contains(x, y, z)) continue;
             int room = ship.roomAt(body, body.logicalPose(), x, y, z, TMP);
             if (room == 0) continue;
             found = room;
@@ -199,6 +248,12 @@ public final class ClientShips {
         return null;
     }
 
+    private record Near(ClientShip ship, ClientSubLevel body) {
+    }
+
+    private static final java.util.ArrayList<Near> NEAR = new java.util.ArrayList<>();
+    private static long nearAt = Long.MIN_VALUE;
+    private static Level nearIn;
     private static final Vector3d TMP = new Vector3d();
     private static int found;
 

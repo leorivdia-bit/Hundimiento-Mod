@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.HullLayout;
 import com.leorivdia.hundimiento.wreck.Toughness;
@@ -110,10 +111,21 @@ final class Pressure {
     private void strain(ServerLevel level, Ship ship, Wall w, RandomSource random) {
         if (seams >= SEAMS || random.nextInt(3) != 0) return;
         seams++;
+        rivets(level, ship, w, random);
         ship.setWound(w.at, Math.max(0.35f, Math.min(0.8f, ship.woundAt(w.at) + 0.2f)));
         boolean metal = Toughness.isPlating(w.state);
-        level.playSound(null, w.x, w.y, w.z, metal ? SoundEvents.IRON_DOOR_CLOSE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.2f, 0.5f);
+        level.playSound(null, w.x, w.y, w.z, metal ? Sounds.GROAN : Sounds.WOOD_GROAN, SoundSource.BLOCKS, 1.2f, 0.9f + 0.3f * random.nextFloat());
         level.playSound(null, w.x, w.y, w.z, w.state.getSoundType().getHitSound(), SoundSource.BLOCKS, 0.9f, 0.5f);
+    }
+
+    /** Antes de ceder saltan los remaches: salen como balas hacia dentro y repican por la sala. */
+    private static void rivets(ServerLevel level, Ship ship, Wall w, RandomSource random) {
+        if (!Toughness.isPlating(w.state)) return;
+        Vector3d in = ship.body.logicalPose().orientation().transform(new Vector3d(-w.out.getStepX(), -w.out.getStepY(), -w.out.getStepZ()));
+        for (int k = 2 + random.nextInt(4); k > 0; k--) {
+            level.sendParticles(ParticleTypes.CRIT, w.x + in.x * 0.6 + random.nextDouble() - 0.5, w.y + in.y * 0.6 + random.nextDouble() - 0.5, w.z + in.z * 0.6 + random.nextDouble() - 0.5, 0, in.x, in.y + 0.1, in.z, 0.8);
+            level.playSound(null, w.x + in.x, w.y + in.y, w.z + in.z, SoundEvents.CHAIN_HIT, SoundSource.BLOCKS, 0.9f, 1.5f + 0.5f * random.nextFloat());
+        }
     }
 
     /** Una sala seca cede: la pared se mete hacia dentro y el mar entra de golpe con toda la presion que tenia detras. */
@@ -127,6 +139,8 @@ final class Pressure {
             else ship.setWound(cell, Math.max(0.5f, ship.woundAt(cell)));
         }
         Vector3d into = ship.body.logicalPose().orientation().transform(new Vector3d(inward.getStepX(), inward.getStepY(), inward.getStepZ()));
+        ship.plating().push(w.at, inward, 2.2 + 1.2 * reach, 0.7 + 0.3 * reach);
+        ship.plating().hole(w.at, inward, reach + 0.6, reach + 0.4, 0.8);
         List<BlockPos> emptied = new ArrayList<>(Breaker.tear(ship, w.at, 1 + random.nextInt(2), new Vector3d(into).mul(7), random));
         Breaker.dropLoose(ship, emptied, new Vector3d(into).mul(4), random);
         // Quien este dentro recibe el golpe de agua.
@@ -147,6 +161,7 @@ final class Pressure {
             else ship.setWound(cell, Math.max(0.55f, ship.woundAt(cell)));
         }
         Breaker.dropLoose(ship, emptied, new Vector3d(out).mul(3), random);
+        ship.plating().hole(w.at, w.out, 1.6, 1.4, 1.1);
         ship.spend(room);
         shock(level, ship, room, out, Math.min(14, 4 + 0.2 * sim.gauge[room]));
         boom(level, ship, w, (float) Math.min(2, 0.7 + air * 0.05));
@@ -189,8 +204,8 @@ final class Pressure {
         }
         ship.hurt();
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, w.x, w.y, w.z, (int) (50 * size), 0.6 * size, 0.6 * size, 0.6 * size, 0.12);
-        level.playSound(null, w.x, w.y, w.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2 + size, 0.5f);
-        level.playSound(null, w.x, w.y, w.z, Toughness.isPlating(w.state) ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.6f, 0.5f);
+        level.playSound(null, w.x, w.y, w.z, Sounds.BOOM, SoundSource.BLOCKS, 2 + size, 0.85f + 0.3f * level.random.nextFloat());
+        level.playSound(null, w.x, w.y, w.z, Toughness.isPlating(w.state) ? Sounds.TEAR : Sounds.SPLINTER, SoundSource.BLOCKS, 1.8f, 0.8f);
         ship.gush(w.x, w.y, w.z, size);
     }
 }

@@ -47,6 +47,54 @@ final class Vigia {
         }, "Vigia");
         watch.setDaemon(true);
         watch.start();
+        com.leorivdia.hundimiento.ship.Meter.spy = Vigia::seen;
+        Thread spy = new Thread(Vigia::look, "Vigia de cerca");
+        spy.setDaemon(true);
+        spy.start();
+    }
+
+    private static final java.util.Map<String, Integer> SEEN = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long of;
+
+    /** Mientras dura un golpe mira cada pocos milisegundos por donde va el servidor, para saber en que se le van los ticks largos. */
+    private static void look() {
+        while (true) {
+            try {
+                Thread.sleep(com.leorivdia.hundimiento.ship.Meter.watching() ? 4 : 200);
+            } catch (InterruptedException e) {
+                return;
+            }
+            Thread t = thread;
+            if (t == null || !com.leorivdia.hundimiento.ship.Meter.watching()) continue;
+            if (of != last) {
+                of = last;
+                SEEN.clear();
+            }
+            String leaf = null, owner = null;
+            for (StackTraceElement f : t.getStackTrace()) {
+                String c = f.getClassName();
+                if (c.startsWith("java.") || c.startsWith("jdk.") || c.startsWith("sun.")) continue;
+                String name = c.substring(c.lastIndexOf('.') + 1) + "." + f.getMethodName();
+                if (leaf == null) leaf = name;
+                if (c.endsWith(".ServerLevel") || c.endsWith(".MinecraftServer") || c.endsWith("DedicatedServer")) break;
+                owner = name;
+            }
+            if (leaf != null) SEEN.merge(owner + " > " + leaf, 1, Integer::sum);
+        }
+    }
+
+    private static String seen() {
+        java.util.Map<String, Integer> owners = new java.util.HashMap<>();
+        for (var e : SEEN.entrySet()) owners.merge(e.getKey(), e.getValue(), Integer::sum);
+        StringBuilder s = new StringBuilder();
+        owners.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(5).forEach(e -> s.append(s.isEmpty() ? "" : "; ").append(e.getKey()).append(' ').append(e.getValue()));
+        if (server != null) {
+            java.util.Map<String, Integer> kinds = new java.util.HashMap<>();
+            for (ServerLevel level : server.getAllLevels()) for (var e : level.getAllEntities())
+                kinds.merge(e instanceof net.minecraft.world.entity.item.FallingBlockEntity f ? "cae " + f.getBlockState().getBlock() : e.getType().toShortString(), 1, Integer::sum);
+            kinds.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(4).forEach(e -> s.append(" | ").append(e.getKey()).append(' ').append(e.getValue()));
+        }
+        return s.toString();
     }
 
     /** Trozos de terreno que impiden cerrar el mundo: los que siguen a medias. */

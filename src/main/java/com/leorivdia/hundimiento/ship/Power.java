@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.ShipWater;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
@@ -76,6 +77,15 @@ public final class Power {
         return state;
     }
 
+    boolean motorised() {
+        for (Long2ByteMap.Entry e : machines.long2ByteEntrySet()) if (e.getByteValue() == MOTOR && !stopped.contains(e.getLongKey())) return true;
+        return false;
+    }
+
+    boolean isDark() {
+        return state == DARK;
+    }
+
     boolean isEmpty() {
         return machines.isEmpty();
     }
@@ -120,6 +130,7 @@ public final class Power {
             for (long key : dry) toggle(level, ship, BlockPos.of(key), machines.get(key), false);
         }
         if (!hot.isEmpty()) boil(level, ship);
+        roar(level, ship);
         double water = ship.sim().totalWater() / Math.max(1, ship.sim().layout.totalRoomCells());
         boolean out = ship.sunk() || ship.isPiece() || (machines.isEmpty() ? water > 0.5 : stopped.size() * 3 >= machines.size() * 2);
         dark = out ? dark + 1 : Math.max(0, Math.min(dark, 3) - 1);
@@ -129,6 +140,29 @@ public final class Power {
             level.playSound(null, p.x, p.y, p.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 2.5f, 0.5f);
         }
         state = next;
+    }
+
+    /** Lo que les queda por soltar a las calderas, en pasos de medio segundo. */
+    private int steam;
+    private boolean vented;
+
+    /** Con el agua en la sala de maquinas se abren las valvulas: el vapor sale rugiendo por lo alto de las chimeneas, como en el Titanic aquella noche. */
+    private void roar(ServerLevel level, Ship ship) {
+        if (!vented && !stopped.isEmpty() && !ship.sunk() && !ship.isPiece()) {
+            vented = true;
+            steam = 240;
+        }
+        if (stopped.isEmpty() && steam == 0) vented = false;
+        if (steam <= 0) return;
+        steam--;
+        List<Vector3d> mouths = ship.funnels();
+        double left = steam / 240.0;
+        for (Vector3d p : mouths) {
+            if (ShipWater.isUnder(level, p.x, p.y, p.z)) continue;
+            for (int k = 0; k < 2 + 5 * left; k++) level.sendParticles(ParticleTypes.CLOUD, p.x + (level.random.nextDouble() - 0.5), p.y, p.z + (level.random.nextDouble() - 0.5), 0, 0.05 * (level.random.nextDouble() - 0.5), 0.35 + 0.5 * left, 0.05 * (level.random.nextDouble() - 0.5), 1);
+            if (steam % 4 == 0) level.playSound(null, p.x, p.y, p.z, Sounds.STEAM, SoundSource.BLOCKS, (float) (1.2 + 2.6 * left), 0.62f + 0.12f * level.random.nextFloat());
+        }
+        if (mouths.isEmpty()) steam = 0;
     }
 
     private void boil(ServerLevel level, Ship ship) {
@@ -141,7 +175,7 @@ public final class Power {
             }
             Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(b.corner().getX() + b.width() / 2.0, b.corner().getY() + b.height() / 2.0, b.corner().getZ() + b.width() / 2.0));
             ShipWater.puff(level, p.x, p.y, p.z, 12, b.width() * 0.6, b.height() * 0.4, b.width() * 0.6, 0.12);
-            level.playSound(null, p.x, p.y, p.z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1.4f, 0.5f);
+            level.playSound(null, p.x, p.y, p.z, Sounds.STEAM, SoundSource.BLOCKS, 1.6f, 0.8f + 0.3f * level.random.nextFloat());
             if (level.getGameTime() < e.getValue()) continue;
             it.remove();
             burst(level, ship, b, p);
@@ -182,7 +216,7 @@ public final class Power {
         if (kind == MOTOR) Machines.motor(level, pos);
         if (!off) return;
         Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5));
-        level.playSound(null, p.x, p.y, p.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8f, 0.6f + 0.2f * level.random.nextFloat());
+        level.playSound(null, p.x, p.y, p.z, Sounds.STEAM, SoundSource.BLOCKS, 1, 0.9f + 0.3f * level.random.nextFloat());
         if (!ShipWater.isUnder(level, p.x, p.y, p.z)) level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y, p.z, 6, 0.3, 0.3, 0.3, 0.02);
         ShipWater.puff(level, p.x, p.y, p.z, 14, 0.4, 0.4, 0.4, 0.05);
     }

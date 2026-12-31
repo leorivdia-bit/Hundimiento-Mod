@@ -79,9 +79,13 @@ public final class Damage {
             }
             boolean open = run > 0;
             run += run > 0 ? -1 : 1;
-            if (!open) continue;
             BlockPos wall = flank(ship, alongX, bow + step * k, side, depth);
             if (wall == null) continue;
+            // El hielo arana todo el costado, se abra o no la costura.
+            int inward = (alongX ? side > 0 ? Direction.NORTH : Direction.SOUTH : side > 0 ? Direction.WEST : Direction.EAST).get3DDataValue();
+            ship.trace(wall, inward, alongX ? 1 : 3, open ? 5 + random.nextInt(3) : 2 + random.nextInt(3), 0);
+            for (int up = -1; up <= 1; up += 2) if (random.nextInt(4) > 0 && ship.isWall(wall.above(up))) ship.trace(wall.above(up), inward, alongX ? 1 : 3, 1 + random.nextInt(4), 0);
+            if (!open) continue;
             done++;
             ship.setWound(wall, 0.98f);
             if (random.nextInt(3) == 0) {

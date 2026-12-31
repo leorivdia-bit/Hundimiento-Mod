@@ -1,0 +1,7 @@
+proa-del-pecio 60 40 318 14 18 235 400
+proa-de-lado 95 34 250 14 16 215 160
+costado-entero 125 55 140 14 16 134 300
+desde-arriba 70 120 150 14 16 134 200
+popa-del-pecio -40 40 -50 14 16 40 260
+proa-cerca 40 34 292 12 22 245 120
+cubierta-hundida 22 44 200 14 28 130 120

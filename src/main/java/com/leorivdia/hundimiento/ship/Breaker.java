@@ -1,5 +1,6 @@
 package com.leorivdia.hundimiento.ship;
 
+import com.leorivdia.hundimiento.core.Traces;
 import com.leorivdia.hundimiento.wreck.Debris;
 import com.leorivdia.hundimiento.wreck.Toughness;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
@@ -51,8 +52,11 @@ final class Breaker {
         for (int k = run; k >= 1; k--) {
             BlockPos to = cell.relative(inward, k), from = cell.relative(inward, k - 1);
             float wound = ship.woundAt(from);
+            int mark = ship.traceAt(from);
             level.setBlock(to, level.getBlockState(from), QUIET);
+            ship.trace(to, inward.get3DDataValue(), Traces.axis(mark), Traces.scrape(mark), Traces.soot(mark));
             ship.setWound(to, Math.min(0.9f, Math.max(0.35f, wound * 0.6f)));
+            ship.plating().shoved(to, inward);
         }
         level.setBlock(cell, Blocks.AIR.defaultBlockState(), QUIET);
         return true;

@@ -2,8 +2,10 @@ package com.leorivdia.hundimiento;
 
 import com.leorivdia.hundimiento.client.ClientShips;
 import com.leorivdia.hundimiento.net.BendPayload;
+import com.leorivdia.hundimiento.net.StrainPayload;
 import com.leorivdia.hundimiento.net.LayoutPayload;
 import com.leorivdia.hundimiento.net.PanelPayload;
+import com.leorivdia.hundimiento.net.PatinaPayload;
 import com.leorivdia.hundimiento.net.FlotsamPayload;
 import com.leorivdia.hundimiento.net.SiltPayload;
 import com.leorivdia.hundimiento.net.SmokePayload;
@@ -45,36 +47,53 @@ public final class Hundimiento {
         ShipWater.server = ShipManager.WATER;
         modBus.addListener(Hundimiento::registerPayloads);
         Debris.TYPES.register(modBus);
+        com.leorivdia.hundimiento.wreck.Scrap.BLOCK.getId();
         Sediment.BLOCKS.register(modBus);
+        com.leorivdia.hundimiento.wreck.Scrap.ENTITIES.register(modBus);
         com.leorivdia.hundimiento.ship.Vigil.register();
+        com.leorivdia.hundimiento.helm.HelmBlock.register(modBus);
+        com.leorivdia.hundimiento.plate.Hulls.register(modBus);
         NeoForge.EVENT_BUS.addListener(ShipManager::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ShipManager::onPhysicsTick);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Meter::onStart);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Meter::onEnd);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStarting);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopping);
         NeoForge.EVENT_BUS.addListener(ShipManager::onServerStopped);
         NeoForge.EVENT_BUS.addListener(Commands::register);
         NeoForge.EVENT_BUS.addListener(Commands::tickPanel);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Footing::onTick);
         NeoForge.EVENT_BUS.addListener(Buckets::onUse);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Spill::onDrops);
         NeoForge.EVENT_BUS.addListener(Repairs::onUse);
         NeoForge.EVENT_BUS.addListener(Doors::onUse);
         NeoForge.EVENT_BUS.addListener(Stale::onBreathe);
         NeoForge.EVENT_BUS.addListener(Blasts::onExplosion);
+        NeoForge.EVENT_BUS.addListener(Blasts::onLevelTick);
         SubLevelHeatMapManager.addSplitListener(ShipManager::onSplit);
         if (System.getProperty("hundimiento.prueba") != null) Prueba.start();
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("7");
+        PayloadRegistrar registrar = event.registrar("10");
         registrar.playToClient(LayoutPayload.TYPE, LayoutPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(PanelPayload.TYPE, PanelPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(FlotsamPayload.TYPE, FlotsamPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(SiltPayload.TYPE, SiltPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(com.leorivdia.hundimiento.net.SeaPayload.TYPE, com.leorivdia.hundimiento.net.SeaPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(com.leorivdia.hundimiento.net.FlarePayload.TYPE, com.leorivdia.hundimiento.net.FlarePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(SmokePayload.TYPE, SmokePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(StatePayload.TYPE, StatePayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(PatinaPayload.TYPE, PatinaPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
+        registrar.playToClient(StrainPayload.TYPE, StrainPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(BendPayload.TYPE, BendPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playToClient(WoundsPayload.TYPE, WoundsPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
         registrar.playBidirectional(DrawnPayload.TYPE, DrawnPayload.CODEC, new DirectionalPayloadHandler<>((payload, context) -> Drawn.receive(payload),
                 (payload, context) -> Splitting.drawn(context.player().getUUID(), payload.ticket())));
+        registrar.playToClient(com.leorivdia.hundimiento.net.BridgePayload.TYPE, com.leorivdia.hundimiento.net.BridgePayload.CODEC, (payload, context) -> com.leorivdia.hundimiento.client.Bridge.receive(payload));
+        registrar.playToServer(com.leorivdia.hundimiento.net.HelmPayload.TYPE, com.leorivdia.hundimiento.net.HelmPayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.leorivdia.hundimiento.ship.Helms.receive(player, payload);
+        });
         registrar.playToClient(WaterPayload.TYPE, WaterPayload.CODEC, (payload, context) -> ClientShips.receive(payload));
     }
 

@@ -20,8 +20,7 @@ import org.joml.Vector3dc;
 /**
  * Un casco que llega a un fondo blando. No choca con un suelo duro: entra en el barro, que se opone cada vez mas, y se va parando mientras la arena
  * que habia en su sitio sale por los lados y por delante. Cuanto entra sale de la resistencia real de cada fondo, del peso del casco y de la velocidad
- * con la que llega: ver Soil. Si llega de punta, la punta se clava y el resto acaba de caer. Despues, ya quieto, el fondo sigue cediendo muy despacio
- * bajo su peso durante unos minutos, que hacen de los anos que tarda un pecio de verdad en quedar enterrado.
+ * con la que llega: ver Soil. Si llega de punta, la punta se clava y el resto acaba de caer. En unos segundos esta quieto, y ya no se mueve nunca mas.
  */
 final class Mire {
     private static final int MOST = 1400;
@@ -29,8 +28,6 @@ final class Mire {
     private static final double KEEP = 0.7;
     /** Lo que crece la resistencia por cada m/s: el barro agarra algo mas cuanto mas deprisa se le aparta. */
     private static final double DRAG = 0.1;
-    /** Ticks que sigue asentandose despues de pararse, como mucho. */
-    private static final int YEARS = 9600;
     /**
      * El motor de fisicas reparte el peso en cuatro partes a lo largo de cada paso, y los impulsos los da enteros al principio. Si se le quitara todo el
      * peso de golpe, el cuerpo subiria un pelo en cada paso, diez centimetros por segundo: basta con esta parte para que de media no se mueva.
@@ -187,10 +184,76 @@ final class Mire {
         return deepest;
     }
 
+    /**
+     * Lo mas deprisa que puede ir todavia, en m/s. Un barco que da contra el fondo se para en unos segundos y no vuelve a moverse nunca: ni rebota, ni resbala fuera de su huella, ni
+     * tiembla. El barro ya lo frena; esto es lo que garantiza que, pase lo que pase despues con su chapa o con la arena, el movimiento solo puede ir a menos.
+     */
+    double limit() {
+        if (hitAt < 0) return Double.MAX_VALUE;
+        if (stoppedAt >= 0 || bottomed()) return 0;
+        // Lo que no esta apoyado sigue cayendo, tarde lo que tarde: solo se le quita velocidad cuando su peso ya descansa en lo que toca.
+        double left = 1 - rested / 20 / span();
+        return !balanced ? Math.max(4, hitSpeed) : left <= 0 ? 0 : Math.max(1, leaning ? Math.max(4, hitSpeed) : hitSpeed) * Math.min(1, 1.8 * left);
+    }
+
+    /** Si su centro de gravedad cae dentro de la zona en la que toca el fondo, y cuantos ticks lleva asi. */
+    private boolean balanced;
+    private double rested;
+
+    boolean balanced() {
+        return balanced;
+    }
+
+    /** Mira hasta donde llega, en cada direccion, lo que lo sostiene. Si por algun lado no pasa de su centro de gravedad, por ahi se cae. */
+    private void balance(Vector3dc ex, Vector3dc ez) {
+        Vector3dc com = ship.body.getMassTracker().getCenterOfMass();
+        double least = Double.MAX_VALUE;
+        if (points == 0 || com == null) least = -1;
+        else for (int k = 0; k < 16; k++) {
+            double c = Math.cos(k * Math.PI / 8), s = Math.sin(k * Math.PI / 8), most = -Double.MAX_VALUE;
+            double nx = c * ex.x() + s * ez.x(), ny = c * ex.y() + s * ez.y(), nz = c * ex.z() + s * ez.z(), at = nx * com.x() + ny * com.y() + nz * com.z();
+            for (int i = 0; i < points; i++) most = Math.max(most, nx * px[i] + ny * py[i] + nz * pz[i] - at);
+            least = Math.min(least, most);
+        }
+        HullGrid g = ship.grid();
+        double need = 0.06 * Math.min(g.nx, Math.min(g.ny, g.nz));
+        balanced = least > (balanced ? 0.5 : 1) * Math.max(0.4, need);
+    }
+
+    /** Si ya no puede bajar mas: medio casco enterrado de media, o apoyado en la roca que hay debajo de la arena. */
+    private boolean bottomed() {
+        if (!balanced) return false;
+        if (sunk > 0.5 * height) return true;
+        int hard = 0;
+        for (int i = 0; i < points; i++) if (firmly[i]) hard++;
+        return !leaning && hard > 12 && hard * each > 0.12 * area;
+    }
+
+    private double since() {
+        return (age - hitAt) / 20.0;
+    }
+
+    /** Segundos que tarda en quedarse quieto. Si se ha clavado de punta, los que tarda ademas en acostarse el resto, que caen desde mas alto cuanto mas largo es. */
+    private double span() {
+        double flat = 2 + 0.35 * Math.min(14, hitSpeed);
+        return leaned ? flat + 1.6 * Math.sqrt(Math.max(ship.grid().nx, ship.grid().nz) / 4.9) : flat;
+    }
+
+    /** Si en algun momento ha estado clavado de punta. */
+    private boolean leaned;
+
     /** Devuelve true cuando el pecio se ha quedado en su sitio para siempre. */
     boolean tick(boolean ready) {
         age++;
+        if (stoppedAt >= 0) {
+            // Ya esta. Solo falta que acabe lo que le estuviera pasando a su chapa.
+            if (!ready && age - stoppedAt < 1200) return false;
+            Hundimiento.LOG.info("El pecio {} queda enterrado {} bloques por donde mas, sobre {} columnas, con {} de fondo apartados", ship.body.getUniqueId(), Math.round(10 * deepest) / 10.0, print.size(), Math.round(moved));
+            floor.leave(this);
+            return true;
+        }
         double speed = pace();
+        // Si la arena no se aparta a tiempo, el casco choca con ella bloque a bloque y el motor de fisicas se come el tick: apartarla cuesta mucho menos que no hacerlo.
         if (age % (speed > 0.5 ? 1 : stoppedAt < 0 || speed > 0.05 ? 2 : 40) == 0 || points == 0) press();
         if (points > 0 && hitAt < 0) {
             hitAt = age;
@@ -199,6 +262,8 @@ final class Mire {
         }
         if (hitAt < 0) return false;
         backwash();
+        // Mientras lo lleva el calculo del golpe, que puede ir mas despacio que el juego, no cuenta: todavia esta llegando.
+        rested = !balanced ? Math.max(0, rested - 2) : ship.led() ? rested : rested + 1;
         // El motor de fisicas hace temblar un poco a un casco enorme apoyado, sin moverlo del sitio: lo que cuenta es lo que avanza de verdad en dos segundos.
         if (age % 40 == 0) {
             drift = spot.isFinite() ? Math.max(was.distance(spot), wasFar.distance(spotFar)) / 2 : 1;
@@ -209,33 +274,34 @@ final class Mire {
         // Apoyado en cuatro puntos todavia le queda por asentarse, aunque ahora mismo parezca quieto.
         // Un barco largo clavado por la proa no se queda con la popa en el aire: el fondo va cediendo hasta que se tumba. Solo si es tan firme que no
         // hay manera, acaba quedandose de pie, como el acorazado Victoria.
-        leaning = slender && reach < 0.45;
-        tired = leaning && speed < 0.8 ? tired + 1 : leaning ? tired : 0;
-        boolean settled = !leaning && points * each > 0.3 * area || calm > (leaning ? 2400 : 600);
-        if (stoppedAt < 0) {
-            if (calm < 50 || !settled || age - hitAt < 100) return false;
-            stoppedAt = age;
-            Hundimiento.LOG.info("El pecio {} se para con {} bloques bajo la arena de media y {} por donde mas, sobre {}", ship.body.getUniqueId(), Math.round(10 * sunk) / 10.0, Math.round(10 * deepest) / 10.0, points == 0 ? "nada" : SOILS[soil[points / 2]]);
-        }
-        // Le sigue pesando el casco: baja unos milimetros por segundo, sin que se note, hasta quedar tan enterrado como los pecios de verdad.
-        double goal = points == 0 ? 0 : SOILS[soil[points / 2]].share * height * give;
-        if (calm < 50 || !ready || sunk < goal && age - stoppedAt < YEARS && !resting(goal)) return false;
-        Hundimiento.LOG.info("El pecio {} queda enterrado {} bloques por donde mas, sobre {} columnas, con {} de fondo apartados", ship.body.getUniqueId(), Math.round(10 * deepest) / 10.0, print.size(), Math.round(moved));
-        floor.leave(this);
-        return true;
+        // Tampoco aguanta de pie medio barco corto que se ha clavado de punta, aunque el pico toque el fondo en casi media planta.
+        leaning = slender && (reach < 0.45 || ship.steepness() > 0.4 && points * each < 0.5 * area);
+        leaned |= leaning && age - hitAt < 100;
+        tired = (leaning || !balanced) && speed < 0.8 ? tired + 1 : leaning ? tired : 0;
+        boolean settled = balanced && (!leaning && points * each > 0.3 * area || calm > (leaning ? 2400 : 600));
+        // O descansa en el fondo, o lleva un minuto entero sin moverse porque lo sostiene otra cosa, como la otra mitad del barco.
+        if (ship.led() || (!balanced || rested < 20 * span()) && (calm < 50 || !settled || age - hitAt < 60) && calm < 1200) return false;
+        stoppedAt = age;
+        Hundimiento.LOG.info("El pecio {} se para {} s despues de tocar, con {} bloques bajo la arena de media y {} por donde mas, sobre {}, {}", ship.body.getUniqueId(), Math.round(10 * since()) / 10.0, Math.round(10 * sunk) / 10.0, Math.round(10 * deepest) / 10.0, points == 0 ? "nada" : SOILS[soil[points / 2]], balanced ? "bien apoyado" : "sostenido por otra cosa");
+        return false;
+    }
+
+    /** Se queda donde esta ahora mismo. */
+    void halt() {
+        if (stoppedAt >= 0) return;
+        press();
+        stoppedAt = age;
+        Hundimiento.LOG.info("El pecio {} queda donde lo ha dejado el golpe, {} s despues de tocar, con {} bloques bajo la arena de media y {} por donde mas", ship.body.getUniqueId(), Math.round(10 * since()) / 10.0, Math.round(10 * sunk) / 10.0, Math.round(10 * deepest) / 10.0);
+    }
+
+    /** Si el terreno que tiene debajo es tan empinado que resbala. */
+    boolean slides() {
+        return sliding && stoppedAt < 0;
     }
 
     /** Si ya esta parado en el fondo, aunque todavia se vaya enterrando poco a poco. */
     boolean stopped() {
         return stoppedAt >= 0;
-    }
-
-    /** Apoyado en la roca que hay debajo no baja mas. */
-    private boolean resting(double goal) {
-        if (age - stoppedAt < 200) return false;
-        int hard = 0;
-        for (int i = 0; i < points; i++) if (bed[i] - rock[i] < goal + 1 && firmly[i]) hard++;
-        return hard > 6 && hard * each > 0.03 * area;
     }
 
     private boolean[] firmly = new boolean[256];
@@ -256,6 +322,9 @@ final class Mire {
     }
 
     private float[] low = new float[0], high = new float[0];
+    /** Las columnas que pueden cortar el casco, y de cada una desde donde, hasta donde y a que altura tiene la arena. */
+    private int[] column = new int[0];
+    private double[] span = new double[0];
     private final Vector3d a = new Vector3d(), b = new Vector3d();
 
     /** Mira que columnas del fondo ocupa el casco ahora mismo, y aparta la arena que haya en ellas. */
@@ -291,35 +360,72 @@ final class Mire {
         pose.transformPositionInverse(a.set(0.5 + x0, 0, 0.5 + z0));
         pose.orientation().transformInverse(b.set(0, 1, 0));
         Vector3d ex = pose.orientation().transformInverse(new Vector3d(1, 0, 0)), ez = pose.orientation().transformInverse(new Vector3d(0, 0, 1));
-        int found = 0, stride = 1;
+        int found = 0, stride = 1, cells = 0;
+        double ax = a.x - g.ox, ay = a.y - g.oy, az = a.z - g.oz, ux = b.x, uy = b.y, uz = b.z;
+        if (column.length < w * d) {
+            column = new int[w * d];
+            span = new double[3 * w * d];
+        }
+        // Por donde entra y sale cada columna de la caja del casco: cambia lo mismo de una a la siguiente, asi que basta con ir sumando.
+        double[] at0 = new double[3], di = new double[3], dj = new double[3], lo = new double[3], hi = new double[3];
+        int axes = 0;
+        boolean flat = false;
+        for (int e = 0; e < 3; e++) {
+            double s = e == 0 ? ax : e == 1 ? ay : az, t = e == 0 ? ux : e == 1 ? uy : uz, end = (e == 0 ? g.nx : e == 1 ? g.ny : g.nz) - 1;
+            if (Math.abs(t) < 1e-9) {
+                flat = true;
+                continue;
+            }
+            at0[axes] = (1 - s) / t;
+            di[axes] = -(e == 0 ? ex.x : e == 1 ? ex.y : ex.z) / t;
+            dj[axes] = -(e == 0 ? ez.x : e == 1 ? ez.y : ez.z) / t;
+            double across = (end - 1) / t;
+            lo[axes] = Math.min(0, across);
+            hi[axes++] = Math.max(0, across);
+        }
         for (int k = 0; k < w * d; k++) {
             int i = k % w, j = k / w;
-            double sx = a.x + ex.x * i + ez.x * j - g.ox, sy = a.y + ex.y * i + ez.y * j - g.oy, sz = a.z + ex.z * i + ez.z * j - g.oz;
             double y0 = box.minY() - 0.5, y1 = limit;
-            for (int e = 0; e < 3; e++) {
-                double s = e == 0 ? sx : e == 1 ? sy : sz, t = e == 0 ? b.x : e == 1 ? b.y : b.z, end = (e == 0 ? g.nx : e == 1 ? g.ny : g.nz) - 1;
-                if (Math.abs(t) < 1e-9) {
-                    if (s < 1 || s > end) y1 = -1e9;
-                    continue;
-                }
-                double p = (1 - s) / t, q = (end - s) / t;
-                y0 = Math.max(y0, Math.min(p, q));
-                y1 = Math.min(y1, Math.max(p, q));
+            for (int e = 0; e < axes; e++) {
+                double p = at0[e] + di[e] * i + dj[e] * j;
+                y0 = Math.max(y0, p + lo[e]);
+                y1 = Math.min(y1, p + hi[e]);
+            }
+            if (flat) for (int e = 0; e < 3; e++) {
+                if (Math.abs(e == 0 ? ux : e == 1 ? uy : uz) >= 1e-9) continue;
+                double s = e == 0 ? ax + ex.x * i + ez.x * j : e == 1 ? ay + ex.y * i + ez.y * j : az + ex.z * i + ez.z * j;
+                if (s < 1 || s > (e == 0 ? g.nx : e == 1 ? g.ny : g.nz) - 1) y1 = -1e9;
             }
             if (y1 <= y0) continue;
             double top = floor.silt.top(x0 + i, z0 + j);
             if (Double.isNaN(top) || y0 > top + 3) continue;
-            double from = Double.NaN, to = Double.NaN, end = Math.min(y1, top + 0.8);
-            for (double y = y0 + 0.05; y <= end; y += 0.25) {
-                if (!inside(g, l, sx + b.x * y, sy + b.y * y, sz + b.z * y)) continue;
-                if (Double.isNaN(from)) from = y - 0.12;
-                to = y;
-            }
-            if (y0 < top + 3) clear(x0 + i, z0 + j, top, Double.isNaN(from) ? top + 3 : from + 1.5);
-            if (Double.isNaN(from)) continue;
-            low[k] = (float) from;
+            span[3 * cells] = y0;
+            span[3 * cells + 1] = Math.min(y1, top + 0.8);
+            span[3 * cells + 2] = top;
+            column[cells++] = k;
+        }
+        // Buscar por donde corta cada columna el casco es lo que mas cuesta, y cada una va por su cuenta: se reparten entre los nucleos.
+        java.util.stream.IntStream all = java.util.stream.IntStream.range(0, cells);
+        (cells > 600 ? all.parallel() : all).forEach(c -> {
+            int k = column[c], i = k % w, j = k / w;
+            double sx = ax + ex.x * i + ez.x * j, sy = ay + ex.y * i + ez.y * j, sz = az + ex.z * i + ez.z * j, y0 = span[3 * c] + 0.05, end = span[3 * c + 1], top = span[3 * c + 2];
+            // El primer punto dentro del casco subiendo, y el ultimo bajando: lo de en medio da igual.
+            int steps = end < y0 ? -1 : (int) ((end - y0) / 0.25), n0 = 0;
+            while (n0 <= steps && !inside(g, l, sx + ux * (y0 + 0.25 * n0), sy + uy * (y0 + 0.25 * n0), sz + uz * (y0 + 0.25 * n0))) n0++;
+            if (n0 > steps) return;
+            int n1 = steps;
+            while (n1 > n0 && !inside(g, l, sx + ux * (y0 + 0.25 * n1), sy + uy * (y0 + 0.25 * n1), sz + uz * (y0 + 0.25 * n1))) n1--;
+            low[k] = (float) (y0 + 0.25 * n0 - 0.12);
+            double to = y0 + 0.25 * n1;
             if (to < top - 0.45) high[k] = (float) (to + 0.12);
-            found++;
+        });
+        // Los restos sueltos que hay debajo se apartan por turnos: mirarlos todos en cada tick se nota.
+        int turn = cells > 2000 ? 4 : 1;
+        for (int c = 0; c < cells; c++) {
+            int k = column[c];
+            boolean in = !Float.isNaN(low[k]);
+            if (in) found++;
+            if ((c + age) % turn == 0) clear(x0 + k % w, z0 + k / w, span[3 * c + 2], in ? low[k] + 1.5 : span[3 * c + 2] + 3);
         }
         if (found == 0) {
             if (print.size() > 0) floor.silt.lift(print);
@@ -388,6 +494,7 @@ final class Mire {
                 if (sliding) slide.set(-sx / steep, 0, -sz / steep).mul(steep / Math.sqrt(1 + steep * steep));
             }
         }
+        balance(ex, ez);
         if (pace > 0.3 || way.y < -0.3) dust(x0, z0, w, d);
     }
 
@@ -397,7 +504,7 @@ final class Mire {
     private void clear(int x, int z, double top, double until) {
         for (int y = (int) Math.floor(top + 0.01); y < until; y++) {
             if (!Rubble.isLoose(level, at.set(x, y, z))) continue;
-            BlockState state = level.getBlockState(at);
+            BlockState state = com.leorivdia.hundimiento.wreck.Scrap.origin(level, at, level.getBlockState(at));
             Rubble.pick(level, at);
             if (state.isAir() || !state.getFluidState().isEmpty()) continue;
             ship.litter().add(state);
@@ -474,9 +581,8 @@ final class Mire {
         double height = pose.position().y() - up.dot(pose.rotationPoint());
         // Un casco de pie, clavado por una punta, no se queda asi: el barro cede hacia los lados y acaba tumbandose.
         double upright = slender ? Math.max(0, Math.min(1, (Math.abs(alongX ? up.x() : up.z()) - 0.35) / 0.3)) : 0, firm = each * (1 - 0.5 * upright) / give, k = wreck ? heft : 1;
-        // Ya quieto, la corriente y su propio peso van ablandando el fondo: en unos minutos queda como los pecios que llevan decadas ahi.
-        if (stoppedAt < 0 && leaning) firm *= Math.max(0.06, 1 / (1 + tired / 120.0));
-        if (stoppedAt >= 0) firm *= Math.max(0.05, 1 / (1 + (age - stoppedAt) / 450.0));
+        boolean tipping = stoppedAt < 0 && !balanced;
+        if (stoppedAt < 0 && (leaning || tipping)) firm *= Math.max(0.06, 1 / (1 + tired / 120.0));
         double capacity = 0;
         for (int i = 0; i < points; i++) {
             double under = bed[i] - height - px[i] * up.x() - py[i] * up.y() - pz[i] * up.z();
@@ -532,7 +638,7 @@ final class Mire {
         if (k != 1) for (int i = 0; i < 9; i++) inertia[i] *= k;
         // Resbalando no cuenta lo que podria aguantar la arena, sino lo que pesa el casco sobre ella: es rozamiento.
         // Un casco casi derecho, metido en el barro hasta media altura, no vuelca: los costados lo sujetan.
-        grip.axle = slender ? alongX ? 0 : 2 : -1;
+        grip.axle = slender && !tipping ? alongX ? 0 : 2 : -1;
         grip.stiff = 1 + 4 * Math.max(0, Math.min(1, (up.y() - 0.55) / 0.3));
         double across = sliding ? Math.max(0.02, Math.min(0.2, 0.28 * down / dt / Math.max(1, capacity))) : 0.6 - 0.48 * upright;
         if (!grip.solve(k * mass, inertia, up.x(), up.y(), up.z(), speed, push, DRAG, Soil.FLOW * each, across, dt)) return;
@@ -585,6 +691,38 @@ final class Mire {
             }
         }
         return seen < 20 ? Double.NaN : (double) held / seen;
+    }
+
+    /** Si un pecio parado tiene el centro de gravedad fuera de lo que lo sostiene. Los de antes de la 3.2.1 podian quedarse asi, tiesos en el aire. */
+    static boolean topples(Ship ship) {
+        HullGrid g = ship.grid();
+        if (g == null || ship.sim() == null || ship.body.getMassTracker().getCenterOfMass() == null) return false;
+        BoundingBox3dc box = ship.body.boundingBox();
+        Pose3dc pose = ship.body.logicalPose();
+        ServerLevel level = ship.level();
+        Vector3d p = new Vector3d(), com = pose.transformPosition(new Vector3d(ship.body.getMassTracker().getCenterOfMass()));
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        double[] most = new double[16];
+        java.util.Arrays.fill(most, -Double.MAX_VALUE);
+        int held = 0;
+        for (int k = 0; k < 1500; k++) {
+            double x = Math.floor(box.minX() + level.random.nextDouble() * (box.maxX() - box.minX())) + 0.5, z = Math.floor(box.minZ() + level.random.nextDouble() * (box.maxZ() - box.minZ())) + 0.5;
+            if (!level.isLoaded(at.set((int) Math.floor(x), 0, (int) Math.floor(z)))) return false;
+            for (double y = box.minY() - 0.3; y < box.maxY(); y += 0.5) {
+                pose.transformPositionInverse(p.set(x, y, z));
+                if (!inside(g, ship.sim().layout, p.x - g.ox, p.y - g.oy, p.z - g.oz)) continue;
+                for (int m = 0; m < 2; m++) {
+                    if (level.getBlockState(at.set((int) Math.floor(x), (int) Math.floor(y - 0.3) - m, (int) Math.floor(z))).getCollisionShape(level, at).isEmpty()) continue;
+                    held++;
+                    for (int d = 0; d < 16; d++) most[d] = Math.max(most[d], Math.cos(d * Math.PI / 8) * (x - com.x) + Math.sin(d * Math.PI / 8) * (z - com.z));
+                    break;
+                }
+                break;
+            }
+        }
+        if (held < 8) return true;
+        for (double m : most) if (m < 0) return true;
+        return false;
     }
 
     /** Columnas del fondo que ocupa. */

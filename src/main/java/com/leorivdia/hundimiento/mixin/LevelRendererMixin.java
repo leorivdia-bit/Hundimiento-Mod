@@ -28,6 +28,15 @@ public abstract class LevelRendererMixin {
         return emission > 0 && Lights.isOffAround(pos) ? 0 : emission;
     }
 
+    /** El agua de dentro va justo antes que la del mundo: asi los cristales del barco se dibujan encima. Con shaders tiene que ser aqui y no antes. */
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "renderLevel", require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderSectionLayer(Lnet/minecraft/client/renderer/RenderType;DDDLorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V"))
+    private void hundimiento$waterFirst(LevelRenderer self, net.minecraft.client.renderer.RenderType type, double x, double y, double z, org.joml.Matrix4f view, org.joml.Matrix4f projection,
+                                        com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+        if (type == net.minecraft.client.renderer.RenderType.translucent()) com.leorivdia.hundimiento.client.WaterRenderer.shaded();
+        original.call(self, type, x, y, z, view, projection);
+    }
+
     /** En un mar muy hondo las nubes del juego quedan a la altura del agua y se verian pasar por debajo del barco: desde dentro del mar no hay nubes. */
     @Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true, require = 0)
     private void hundimiento$noCloudsInTheSea(CallbackInfo ci) {

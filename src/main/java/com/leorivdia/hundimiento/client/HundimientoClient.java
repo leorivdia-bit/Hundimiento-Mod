@@ -41,22 +41,85 @@ public final class HundimientoClient {
         modBus.addListener(HundimientoClient::registerShaders);
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PANEL));
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("panel"), Panel::render));
-        modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new));
+        modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("puente"), Bridge::render));
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
+            event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new);
+            event.registerBlockEntityRenderer(com.leorivdia.hundimiento.helm.HelmBlock.ENTITY.get(), WheelRenderer::new);
+        });
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) -> event.register(WheelRenderer.WHEEL));
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult event) -> event.getModels().replaceAll((id, model) -> id.id().equals(com.leorivdia.hundimiento.wreck.Scrap.BLOCK.getId()) ? new ScrapModel(model) : model));
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Block event) -> event.register((state, level, pos, index) -> {
+            net.minecraft.world.level.block.state.BlockState origin = level == null || pos == null ? state : com.leorivdia.hundimiento.wreck.Scrap.origin(level, pos, state);
+            return origin == state ? -1 : event.getBlockColors().getColor(origin, level, pos, index);
+        }, com.leorivdia.hundimiento.wreck.Scrap.BLOCK.get()));
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult event) -> {
+            HullModel.begin();
+            java.util.Map<net.minecraft.resources.ResourceLocation, com.leorivdia.hundimiento.plate.HullBlock> hulls = new java.util.HashMap<>();
+            for (var b : com.leorivdia.hundimiento.plate.Hulls.ALL) hulls.put(b.getId(), b.get());
+            // Cada plancha conformada tiene tres mil formas y un solo dibujo, que las sabe hacer todas.
+            java.util.Map<net.minecraft.resources.ResourceLocation, com.leorivdia.hundimiento.plate.ShapedPlate> shaped = new java.util.HashMap<>();
+            for (var b : com.leorivdia.hundimiento.plate.Hulls.SHAPED.values()) shaped.put(b.getId(), b.get());
+            java.util.Map<com.leorivdia.hundimiento.plate.ShapedPlate, ShapedModel> drawn = new java.util.HashMap<>();
+            event.getModels().replaceAll((id, model) -> {
+                var plate = shaped.get(id.id());
+                if (plate != null) return "inventory".equals(id.getVariant()) ? model : drawn.computeIfAbsent(plate, b -> new ShapedModel(model, b, event.getTextureGetter()));
+                var block = hulls.get(id.id());
+                return block == null ? model : HullModel.of(model, block, event.getTextureGetter());
+            });
+        });
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Block event) -> {
+            java.util.List<net.neoforged.neoforge.registries.DeferredBlock<? extends com.leorivdia.hundimiento.plate.HullBlock>> all = new java.util.ArrayList<>(com.leorivdia.hundimiento.plate.Hulls.ALL);
+            all.addAll(com.leorivdia.hundimiento.plate.Hulls.SHAPED.values());
+            for (var b : all) {
+                int tint = b.get().tint();
+                event.register((state, level, pos, index) -> index == 0 ? tint : -1, b.get());
+            }
+        });
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Item event) -> {
+            java.util.List<net.neoforged.neoforge.registries.DeferredBlock<? extends com.leorivdia.hundimiento.plate.HullBlock>> all = new java.util.ArrayList<>(com.leorivdia.hundimiento.plate.Hulls.ALL);
+            all.addAll(com.leorivdia.hundimiento.plate.Hulls.SHAPED.values());
+            for (var b : all) {
+                int tint = b.get().tint();
+                event.register((stack, index) -> index == 0 ? tint : -1, b.get());
+            }
+        });
+        ScrapModel.listen();
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> WaterRenderer.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Flotsam.onRenderStage(event)));
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Aboard.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Wake.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             guard(ClientShips::tick);
             guard(Effects::tick);
+            guard(Droplets::tick);
+            guard(Hidden::tick);
             guard(Flotsam::tick);
+            guard(Foam::tick);
+            guard(Echo::tick);
+            guard(Flare::emit);
             guard(Tremble::tick);
             guard(Bends::tick);
+            guard(Strains::tick);
+            guard(Wounds::tick);
+            guard(Patina::tick);
+            guard(ScrapModel::tick);
+            guard(Sway::tick);
+            guard(Bridge::tick);
             LocalPlayer player = Minecraft.getInstance().player;
             while (PANEL.consumeClick()) if (player != null) player.connection.sendCommand("hundimiento panel");
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.PlayLevelSoundEvent.AtPosition event) -> guard(() -> Effects.onStep(event)));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.PlayLevelSoundEvent.AtEntity event) -> guard(() -> Effects.onStep(event)));
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientShips.clear());
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> Drawn.clear());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+            Drawn.clear();
+            Droplets.clear();
+            Hidden.clear();
+            Bridge.clear();
+        });
         NeoForge.EVENT_BUS.addListener(Drawn::onFrame);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.sound.PlaySoundEvent event) -> guard(() -> Echo.onPlay(event)));
+        NeoForge.EVENT_BUS.addListener(Bridge::onInput);
         NeoForge.EVENT_BUS.addListener(Haze::onFog);
         NeoForge.EVENT_BUS.addListener(Haze::onFogColor);
         NeoForge.EVENT_BUS.addListener(Tremble::onCamera);
@@ -77,11 +140,13 @@ public final class HundimientoClient {
     private static void registerShaders(RegisterShadersEvent event) {
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("agua"),
-                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.waterShader = shader);
+                    WaterRenderer.SURFACE_FORMAT), shader -> WaterRenderer.waterShader = shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("chorro"),
-                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.jetShader = shader);
+                    WaterRenderer.SURFACE_FORMAT), shader -> WaterRenderer.jetShader = shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("humo"),
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.smokeShader = shader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("gota"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> WaterRenderer.dropShader = shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("mancha"),
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), shader -> Flotsam.slickShader = shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(), Hundimiento.id("estela"),

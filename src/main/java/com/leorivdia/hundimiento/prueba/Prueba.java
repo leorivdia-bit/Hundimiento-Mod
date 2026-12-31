@@ -57,7 +57,9 @@ public final class Prueba {
                 native_ += (nativeSum / 1e6 - native_) * 0.15;
                 nativeSum = 0;
                 try {
-                    run(e.getServer());
+                    if (GUION.equals("red")) {
+                        if (step != 99 && PruebaRed.run(e.getServer())) finish(e.getServer(), !failed);
+                    } else run(e.getServer());
                 } catch (Throwable t) {
                     Hundimiento.LOG.error("La prueba ha fallado", t);
                     log("FALLO excepcion: " + t);
@@ -186,6 +188,23 @@ public final class Prueba {
             if (PruebaLana.run(server, level)) finish(server, !failed);
             return;
         }
+        if (step == 0 && GUION.equals("raros")) {
+            if (PruebaRaros.run(server, level)) finish(server, !failed);
+            return;
+        }
+        if (step == 0 && GUION.equals("medidas")) {
+            if (PruebaMedidas.run(server, level)) finish(server, !failed);
+            return;
+        }
+        if (step == 0 && GUION.equals("mapa")) {
+            try {
+                if (PruebaMapa.run(server, level)) finish(server, true);
+            } catch (Exception e) {
+                Hundimiento.LOG.error("[prueba] no se puede hacer el mapa", e);
+                finish(server, false);
+            }
+            return;
+        }
         if (step == 0 && GUION.equals("larga")) {
             if (PruebaLarga.run(server, level)) finish(server, !failed);
             return;
@@ -270,10 +289,9 @@ public final class Prueba {
                 pig.moveTo(in.x, in.y, in.z);
                 level.addFreshEntity(pig);
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento");
-                server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento salas");
                 var orders = server.getCommands().getDispatcher().getRoot().getChild("hundimiento");
                 List<String> names = orders.getChildren().stream().map(n -> n.getName() + (n.getChildren().isEmpty() ? "" : " ...")).sorted().toList();
-                check(orders.getCommand() != null && names.equals(List.of("ayuda", "panel", "partir", "pronostico", "salas")), "estan solo las ordenes acordadas: " + names);
+                check(orders.getCommand() != null && names.equals(List.of("ayuda", "panel", "partir", "pronostico")), "estan solo las ordenes acordadas: " + names);
                 for (String order : List.of("ayuda", "pronostico"))
                     server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento " + order);
                 // Vuelve a flote si se empuja; despues, hueco bajo el agua en la proa.
@@ -421,7 +439,9 @@ public final class Prueba {
                     boolean bulk = k % 28 == 0 && j < ly - 6;
                     if (!shell && !deck && !bulk) continue;
                     // El barco va tumbado a lo largo de x.
-                    if (!level.setBlock(o.offset(k - mid, j, i), planks, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE) && count > 0) missed++;
+                    BlockState there = level.getBlockState(o.offset(k - mid, j, i));
+                    if (!level.setBlock(o.offset(k - mid, j, i), planks, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE) && count > 0 && missed++ % 20 == 0)
+                        log("no se pone en rebanada " + k + ", alto " + j + ", ancho " + i + ": habia " + there + ", hay " + level.getBlockState(o.offset(k - mid, j, i)) + ", llevaba " + count);
                     count++;
                 }
                 log("bloques puestos uno a uno: " + count + " en " + (System.nanoTime() - t0) / 1_000_000 + " ms");
@@ -470,8 +490,9 @@ public final class Prueba {
                             + ", inclinacion " + num(Math.toDegrees(Math.acos(Math.min(1, up.y)))) + ", tick " + num(server.getAverageTickTimeNanos() / 1e6)
                             + " ms, propio " + num(ShipManager.averageMillis()) + " ms");
                 }
+                // Mientras se inunda, que es lo que dura; el golpe contra el fondo se mide aparte, y segun como caiga llega justo antes de partirlo.
+                if (tick == 1640) usual = ShipManager.averageMillis();
                 if (tick == 2240) {
-                    usual = ShipManager.averageMillis();
                     ship(level, big).backbone().force();
                     ShipManager.SPLITS.clear();
                     timer = 0;
@@ -483,14 +504,17 @@ public final class Prueba {
                     if (last > 60_000_000) log("tick " + (tick - 2241) + " tras la rotura: " + last / 1_000_000 + " ms, " + (ShipManager.SPLITS.isEmpty() ? "separandose" : "ya separado"));
                 }
                 // En los mas grandes la separacion dura mas: se espera a que termine.
-                if (tick == 2399 && ShipManager.SPLITS.isEmpty() && waited++ < 2000) tick--;
+                if (tick == 2399 && (ShipManager.SPLITS.isEmpty() || ShipManager.get(level, big.body) == null || ShipManager.get(level, big.body).sim() == null) && waited++ < 2000) tick--;
                 if (tick == 2400) {
                     log("separacion terminada en " + (160 + waited) + " ticks");
                     waited = 0;
                     perfil.stop().forEach(Prueba::log);
                     check(!ShipManager.SPLITS.isEmpty(), "el barco de " + size[2] + " se parte en dos; el tick mas largo ha tardado " + timer / 1_000_000 + " ms");
+                    // El agua puede haberse ido casi toda con la otra mitad: cuentan las dos.
+                    double water = sim(level, big).totalWater();
+                    for (ServerSubLevel half : ShipManager.SPLITS.keySet()) if (ShipManager.get(level, half) != null && ShipManager.get(level, half).sim() != null) water += ShipManager.get(level, half).sim().totalWater();
                     ShipManager.SPLITS.keySet().forEach(ServerSubLevel::markRemoved);
-                    check(sim(level, big).totalWater() > 1000, "el barco grande se inunda");
+                    check(water > 1000, "el barco grande se inunda: " + num(water) + " m3");
                     check(usual < 8, "el mod gasta poco: " + num(usual) + " ms por tick, y " + num(ShipManager.averageMillis()) + " recien partido");
                     if (++round < SIZES.length && !(GUION.equals("corta") || GUION.equals("grandes") && round > 1)) {
                         toggleLock(level, big);

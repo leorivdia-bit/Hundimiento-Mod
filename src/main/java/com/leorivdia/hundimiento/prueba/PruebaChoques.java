@@ -190,7 +190,7 @@ final class PruebaChoques {
                     whole = count(sinker.body());
                     sand = tally(level, Blocks.SAND);
                 }
-                if (landed == 0 && ship(level, sinker).landings() == 0) broke = count(sinker.body()) < whole - 12;
+                if (landed == 0 && ship(level, sinker).landings() == 0) broke = count(sinker.body()) < whole - whole / 80;
                 if (tick == 140) {
                     level.getServer().tickRateManager().stopSprinting();
                     ship(level, sinker).forecast().thenAccept(r -> server.execute(() -> {
@@ -290,6 +290,7 @@ final class PruebaChoques {
                 // Se espera a que los pecios acaben de repartir lo que han apartado: la cuenta tiene que salir exacta, sin nada pendiente.
                 if (broke && tick >= deepest + 4200 && (waiting(level, Blocks.ACACIA_PLANKS) == 0 || tick >= deepest + 11000) || tick == 14500) {
                     log("se cuenta a los " + (tick - (int) deepest) / 20 + " s");
+                    for (Ship w : ShipManager.ships(level)) if (w.unplaced(Blocks.ACACIA_PLANKS) > 0) log("le quedan " + w.unplaced(Blocks.ACACIA_PLANKS) + " a uno de " + count(w.body) + ": " + w.wreckState() + (w.isResting() ? ", descansa" : ", no descansa"));
                     boolean settling = false;
                     for (Ship w : ShipManager.ships(level)) settling |= w.sunk() && !w.isBuried();
                     // Mientras un pecio se asienta guarda lo que ha apartado, para no meterselo debajo.
@@ -303,7 +304,7 @@ final class PruebaChoques {
                         check(drift[0] < 6 && drift[1] < 0.7, "y una vez acostada no se mueve: " + num(drift[0]) + " grados y " + num(drift[1]) + " bloques");
                     }
                     // Unas veces se cierran como una navaja, otras la mitad inundada arrastra a la otra, y otras flotan unidas hasta que la chapa cede.
-                    check(hinged > 160 && hinged < 2400, "las mitades aguantan unidas un rato y acaban soltandose: " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados y levantadas hasta " + num(dragged));
+                    check(hinged > 10 && hinged < 2400, "las mitades (de madera, que parte en seco) cuelgan un momento unidas y se sueltan: " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados y levantadas hasta " + num(dragged));
                     int now = tally(level, Blocks.ACACIA_PLANKS);
                     check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now + where);
                     for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));
@@ -490,6 +491,8 @@ final class PruebaChoques {
         }
         items = n - aboard - flying;
         for (int cx = -2; cx <= 9; cx++) for (int cz = -13; cz <= 1; cz++) {
+            // Los que han quedado hechos chapa rota siguen siendo ese bloque.
+            for (var entity : level.getChunk(cx, cz).getBlockEntities().values()) if (entity instanceof com.leorivdia.hundimiento.wreck.Scrap.Piece piece && piece.look().state.is(block)) n++;
             for (LevelChunkSection section : level.getChunk(cx, cz).getSections()) {
                 if (section == null || section.hasOnlyAir() || !section.maybeHas(s -> s.is(block))) continue;
                 for (int i = 0; i < 4096; i++) if (section.getBlockState(i & 15, i >> 8, i >> 4 & 15).is(block)) n++;

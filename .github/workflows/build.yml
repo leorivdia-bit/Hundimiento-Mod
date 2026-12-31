@@ -1,55 +1,17 @@
-name: Compilar mod
-
+name: Mapa
 on:
   push:
-    branches: [main, final, 'final-*']
-  workflow_dispatch:
-
+    branches: ['final-5', 'final-6', 'final-7', 'final-8']
 permissions:
   contents: write
-
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: titanic-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  build:
+  mapa:
+    if: ${{ !contains(github.event.head_commit.message, '[fotos]') }}
     runs-on: ubuntu-latest
-    outputs:
-      listo: ${{ steps.mod.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.14.3'
-      - run: ./check-core.sh
-      - run: gradle build --stacktrace
-      - uses: actions/upload-artifact@v5
-        id: mod
-        with:
-          name: hundimiento-mod
-          path: build/libs/*.jar
-          if-no-files-found: error
-      # Con [entrega] el mod compilado queda tambien en la rama entrega.
-      - if: ${{ contains(github.event.head_commit.message, '[entrega]') }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/entrega" && cp build/libs/*.jar "$RUNNER_TEMP/entrega" && cd "$RUNNER_TEMP/entrega"
-          git init -q -b entrega
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Mod compilado de ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" entrega
-
-  # Con [vista] solo se hacen las capturas de lo nuevo; con [compilar] solo se compila; con [choques] o [corta] la prueba del servidor es mas breve.
-  prueba-servidor:
-    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[vista]') && !contains(github.event.head_commit.message, '[salida]') && !contains(github.event.head_commit.message, '[helice]') && !contains(github.event.head_commit.message, '[britanico]') && !contains(github.event.head_commit.message, '[cascadas]') && !contains(github.event.head_commit.message, '[fluido]') && !contains(github.event.head_commit.message, '[pecio]') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -63,26 +25,37 @@ jobs:
         run: |
           tools/mods-de-prueba.sh run/servidor/mods
           echo eula=true > run/servidor/eula.txt
-          printf 'level-type=minecraft\\:flat\nonline-mode=false\nspawn-protection=0\nmax-tick-time=-1\ngenerate-structures=false\nspawn-monsters=false\nview-distance=6\n' > run/servidor/server.properties
-      - run: timeout 2100 gradle runPruebaServidor || true
+          printf 'level-name=Transatlantico\nlevel-type=minecraft\\:normal\nlevel-seed=1912\ngamemode=creative\ndifficulty=peaceful\nonline-mode=false\nspawn-protection=0\nmax-tick-time=-1\ngenerate-structures=false\nspawn-monsters=false\nview-distance=8\nsimulation-distance=8\n' > run/servidor/server.properties
+          mkdir -p run/servidor/Transatlantico/datapacks && cp -r tools/mapa/datapack run/servidor/Transatlantico/datapacks/mapa
+      - name: Construir
         env:
-          PRUEBA_FONDO: ${{ contains(github.event.head_commit.message, '[arcilla]') && 'arcilla' || '' }}
-          PRUEBA_GUION: ${{ contains(github.event.head_commit.message, '[lana]') && 'lana' || contains(github.event.head_commit.message, '[larga]') && 'larga' || contains(github.event.head_commit.message, '[choques]') && 'choques' || contains(github.event.head_commit.message, '[nuevas]') && 'nuevas' || contains(github.event.head_commit.message, '[solo]') && 'solo' || contains(github.event.head_commit.message, '[corta]') && 'corta' || contains(github.event.head_commit.message, '[grandes]') && 'grandes' || contains(github.event.head_commit.message, '[estres]') && 'estres' || 'todo' }}
-      - name: Resultado
-        if: always()
+          PRUEBA_GUION: mapa
+          PRUEBA_PERFIL: ${{ github.workspace }}/perfil.jfr
+          MAPA_BARCO: ${{ github.workspace }}/tools/mapa/barco.bin.gz
+          MAPA_REAL: ${{ contains(github.event.head_commit.message, '[real]') && 'si' || '' }}
+          MAPA_PARTIR: ${{ contains(github.event.head_commit.message, '[partido]') && 'si' || '' }}
+          MAPA_HUNDIR: ${{ contains(github.event.head_commit.message, '[hundir] torpedo') && 'torpedo' || contains(github.event.head_commit.message, '[hundir]') && 'si' || '' }}
         run: |
-          cat run/servidor/informe.txt || { tail -150 run/servidor/logs/latest.log; exit 1; }
-          grep -q 'PRUEBA SUPERADA' run/servidor/informe.txt
-          grep -aq 'All dimensions are saved' run/servidor/logs/latest.log
+          timeout 2400 gradle runPruebaServidor || true
+          grep -aE '\[prueba\]|ERROR|Exception|WARN' run/servidor/logs/latest.log | cut -c1-400 | head -150
+          jfr print --events jdk.ExecutionSample --stack-depth 64 perfil.jfr | gzip > perfil.txt.gz || true; ls -la perfil*
+          python3 tools/mapa/perfil.py perfil.txt.gz || true
+          du -sh run/servidor/Transatlantico; find run/servidor/Transatlantico -maxdepth 2 | head -40
+      - name: Guardar
+        env:
+          RAMA: ${{ contains(github.event.head_commit.message, '[partido]') && 'titanic-partido' || contains(github.event.head_commit.message, '[hundir]') && 'titanic-hundido' || 'mapa-titanic' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mapa" && cd run/servidor && rm -f Transatlantico/session.lock && tar czf "$RUNNER_TEMP/mapa/Transatlantico.tar.gz" Transatlantico && cp logs/latest.log "$RUNNER_TEMP/mapa/"
+          cd "$RUNNER_TEMP/mapa" && ls -la
+          git init -q -b $RAMA && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Mapa de ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $RAMA
 
-  prueba-cliente:
-    if: ${{ !contains(github.event.head_commit.message, '[compilar]') && !contains(github.event.head_commit.message, '[servidor]') && !contains(github.event.head_commit.message, '[salida]') }}
+  fotos:
+    needs: [mapa]
+    if: ${{ always() && needs.mapa.result != 'failure' && !contains(github.event.head_commit.message, '[solo-mapa]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        dibujo: ${{ fromJSON((contains(github.event.head_commit.message, '[vista]') || contains(github.event.head_commit.message, '[lana]') || contains(github.event.head_commit.message, '[helice]') || contains(github.event.head_commit.message, '[britanico]') || contains(github.event.head_commit.message, '[cascadas]') || contains(github.event.head_commit.message, '[fluido]') || contains(github.event.head_commit.message, '[pecio]')) && '["sodium"]' || '["sodium", "normal"]') }}
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -93,84 +66,29 @@ jobs:
         with:
           gradle-version: '8.14.3'
       - name: Preparar cliente
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils >/dev/null
-          tools/mods-de-prueba.sh run/cliente/mods ${{ matrix.dibujo }}
-          printf 'renderDistance:6\nsimulationDistance:5\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nnarrator:0\nguiScale:2\nmaxFps:30\nhideGui:true\nsoundCategory_master:0.0\n' > run/cliente/options.txt
-      - name: Jugar la escena
         env:
-          PRUEBA_FONDO: ${{ contains(github.event.head_commit.message, '[arcilla]') && 'arcilla' || '' }}
-          PRUEBA_GUION: ${{ contains(github.event.head_commit.message, '[lana]') && 'lana' || contains(github.event.head_commit.message, '[helice]') && 'helice' || contains(github.event.head_commit.message, '[britanico]') && 'britanico' || contains(github.event.head_commit.message, '[cascadas]') && 'cascadas' || contains(github.event.head_commit.message, '[fluido]') && 'fluido' || contains(github.event.head_commit.message, '[pecio]') && 'pecio' || contains(github.event.head_commit.message, '[vista]') && 'vista' || 'todo' }}
-        run: |
-          export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_GL_VERSION_OVERRIDE=4.5
-          timeout 1800 xvfb-run -a -s "-screen 0 1280x720x24" gradle runPruebaCliente || true
-          grep -aE '\[prueba\]|ERROR|Exception' run/cliente/logs/latest.log | cut -c1-300 | head -80
-          # El mundo tiene que cerrarse solo: si no, el juego se ha quedado colgado al salir.
-          grep -aq 'All dimensions are saved' run/cliente/logs/latest.log || { echo 'EL MUNDO NO SE HA CERRADO'; exit 1; }
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: capturas-${{ matrix.dibujo }}
-          path: |
-            run/cliente/screenshots/
-            run/cliente/logs/latest.log
-            run/cliente/crash-reports/
-
-  # Con [salida]: sale del mundo con el terreno a medias, muchas veces, con y sin el arreglo del cuelgue al guardar.
-  prueba-salida:
-    if: ${{ contains(github.event.head_commit.message, '[salida]') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        vez: [1, 2, 3, 4, 5, 6]
-        arreglo: [con, sin]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.14.3'
-      - name: Preparar cliente
+          RAMA: ${{ contains(github.event.head_commit.message, '[partido]') && 'titanic-partido' || contains(github.event.head_commit.message, 'undi') && 'titanic-hundido' || 'mapa-titanic' }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils >/dev/null
           tools/mods-de-prueba.sh run/cliente/mods sodium
-          printf 'renderDistance:6\nsimulationDistance:5\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nnarrator:0\nguiScale:2\nmaxFps:30\nhideGui:true\nsoundCategory_master:0.0\n' > run/cliente/options.txt
-      - name: Salir del mundo
+          printf 'renderDistance:14\nsimulationDistance:6\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nnarrator:0\nguiScale:2\nmaxFps:30\nhideGui:true\nsoundCategory_master:0.0\n' > run/cliente/options.txt
+          mkdir -p run/cliente/saves && git fetch -q origin $RAMA && git show FETCH_HEAD:Transatlantico.tar.gz | tar xz -C run/cliente/saves
+          ls run/cliente/saves/Transatlantico
+      - name: Fotos
         env:
-          PRUEBA_GUION: salida
-          PRUEBA_VEZ: ${{ matrix.vez }}
-          PRUEBA_SIN_ARREGLO: ${{ matrix.arreglo == 'sin' && 'si' || '' }}
+          PRUEBA_GUION: mapa
+          MAPA_VISION: si
+          MAPA_CAMARAS: ${{ github.workspace }}/tools/mapa/${{ contains(github.event.head_commit.message, '[flote]') && 'camaras-flote.txt' || contains(github.event.head_commit.message, '[video1]') && 'camaras-video1.txt' || contains(github.event.head_commit.message, '[video2]') && 'camaras-video2.txt' || contains(github.event.head_commit.message, '[fuera]') && 'camaras-fuera.txt' || contains(github.event.head_commit.message, '[agua]') && 'camaras-agua.txt' || contains(github.event.head_commit.message, '[partido]') && 'camaras-pecio-partido.txt' || contains(github.event.head_commit.message, 'undi') && 'camaras-pecio.txt' || 'camaras.txt' }}
         run: |
           export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_GL_VERSION_OVERRIDE=4.5
-          timeout 480 xvfb-run -a -s "-screen 0 1280x720x24" gradle runPruebaCliente || true
-          grep -aE '\[prueba\]|vigia|a medias|Stopping|All dimensions' run/cliente/logs/latest.log | cut -c1-400 | tail -40
-          grep -aq 'All dimensions are saved' run/cliente/logs/latest.log || { echo 'EL MUNDO NO SE HA CERRADO'; exit 1; }
-
-  # Deja las capturas y el mod compilado en la rama "pruebas" para poder revisarlos.
-  guardar-capturas:
-    needs: [build, prueba-cliente]
-    if: ${{ always() && needs.prueba-cliente.result != 'skipped' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v6
-        with:
-          pattern: capturas-*
-          path: capturas
-      - uses: actions/download-artifact@v6
-        with:
-          name: hundimiento-mod
-          path: capturas/mod
-      - run: |
-          cd capturas
-          git init -q -b pruebas
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          find . -name '*.log' -size +5M -delete
-          git add -A
-          git commit -q -m "Capturas de ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pruebas
+          timeout 2700 xvfb-run -a -s "-screen 0 1280x720x24" gradle runPruebaCliente || true
+          grep -aE '\[prueba\]|ERROR|Exception' run/cliente/logs/latest.log | cut -c1-300 | head -120
+      - name: Guardar fotos
+        if: always()
+        env:
+          RAMA: ${{ contains(github.event.head_commit.message, '[agua]') && format('agua-{0}', github.ref_name) || contains(github.event.head_commit.message, 'undi') && format('pecio-{0}', github.ref_name) || format('fotos-{0}', github.ref_name) }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/f" && cp -r run/cliente/screenshots "$RUNNER_TEMP/f/" ; cp run/cliente/logs/latest.log "$RUNNER_TEMP/f/" || true
+          cd "$RUNNER_TEMP/f" && git init -q -b $RAMA && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Fotos de ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $RAMA

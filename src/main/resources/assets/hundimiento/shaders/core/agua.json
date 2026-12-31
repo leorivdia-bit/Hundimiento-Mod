@@ -2,19 +2,149 @@
   "vertex": "hundimiento:agua",
   "fragment": "hundimiento:agua",
   "samplers": [
-    { "name": "Sampler0" },
-    { "name": "Sampler2" }
+    {
+      "name": "Sampler0"
+    },
+    {
+      "name": "Sampler2"
+    }
   ],
   "uniforms": [
-    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
-    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
-    { "name": "FogStart", "type": "float", "count": 1, "values": [ 0.0 ] },
-    { "name": "FogEnd", "type": "float", "count": 1, "values": [ 1.0 ] },
-    { "name": "FogColor", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
-    { "name": "FogShape", "type": "int", "count": 1, "values": [ 0 ] },
-    { "name": "SpriteRect", "type": "float", "count": 4, "values": [ 0.0, 0.0, 1.0, 1.0 ] },
-    { "name": "WaterTint", "type": "float", "count": 3, "values": [ 0.25, 0.46, 0.89 ] },
-    { "name": "SkyTint", "type": "float", "count": 3, "values": [ 0.5, 0.7, 1.0 ] },
-    { "name": "Seconds", "type": "float", "count": 1, "values": [ 0.0 ] }
+    {
+      "name": "ModelViewMat",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "name": "ProjMat",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "name": "FogStart",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.0
+      ]
+    },
+    {
+      "name": "FogEnd",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1.0
+      ]
+    },
+    {
+      "name": "FogColor",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "FogShape",
+      "type": "int",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "SpriteRect",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "WaterTint",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0.25,
+        0.46,
+        0.89
+      ]
+    },
+    {
+      "name": "SkyTint",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0.5,
+        0.7,
+        1.0
+      ]
+    },
+    {
+      "name": "Veil",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.0
+      ]
+    },
+    {
+      "name": "Shaded",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.0
+      ]
+    },
+    {
+      "name": "Seconds",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.0
+      ]
+    }
   ]
 }

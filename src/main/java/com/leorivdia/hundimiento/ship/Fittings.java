@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.FloodSim;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
@@ -75,7 +76,13 @@ final class Fittings {
                 level.setBlock(pos, state.setValue(BlockStateProperties.LIT, false), Block.UPDATE_ALL);
                 level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.3f, 1.2f);
             } else {
-                level.destroyBlock(pos, true);
+                Spill.smash(level, pos);
+                if (state.getBlock() instanceof BaseFireBlock) {
+                    // Agua sobre las brasas: silba y se llena todo de vapor.
+                    ship.body.logicalPose().transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.6, pos.getZ() + 0.5));
+                    level.playSound(null, tmp.x, tmp.y, tmp.z, Sounds.STEAM, SoundSource.BLOCKS, 0.8f, 1 + 0.3f * level.random.nextFloat());
+                    ShipWater.puff(level, tmp.x, tmp.y + 0.5, tmp.z, 16, 0.6, 0.5, 0.6, 0.07);
+                }
             }
         }
         for (long key : sponges.toLongArray()) {
@@ -109,17 +116,25 @@ final class Fittings {
     }
 
     private static final Grip WOOD_DOOR = new Grip(1.6, 14), METAL_DOOR = new Grip(5, 35), WOOD_HATCH = new Grip(2.5, 18), METAL_HATCH = new Grip(6, 40),
-            PANE = new Grip(2.5, 10), GLASS = new Grip(6, 16), HARD_GLASS = new Grip(45, 40);
+            WOOD_LID = new Grip(0.5, 2.5), METAL_LID = new Grip(1.2, 3), PANE = new Grip(2.5, 10), GLASS = new Grip(6, 16), HARD_GLASS = new Grip(45, 40);
     private static final int PASS = 500;
 
     /** Lo que lleva aguantado cada una, de 0 a 1. */
     private final Long2FloatOpenHashMap strained = new Long2FloatOpenHashMap();
     private int cursor;
 
+    /** Si lo que hay detras sirve de puntal: algo firme que a su vez se apoya en otra cosa. */
+    private static boolean braces(ServerLevel level, BlockPos at, Direction flow) {
+        BlockState state = level.getBlockState(at);
+        if (state.isAir() || state.canBeReplaced() || state.getBlock() instanceof DoorBlock || state.getCollisionShape(level, at).isEmpty()) return false;
+        BlockState beyond = level.getBlockState(at.relative(flow)), floor = level.getBlockState(at.below());
+        return !beyond.getCollisionShape(level, at.relative(flow)).isEmpty() || !floor.getCollisionShape(level, at.below()).isEmpty();
+    }
+
     private static boolean weak(BlockState state) {
         Block b = state.getBlock();
         if (b instanceof DoorBlock) return state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER;
-        return b instanceof TrapDoorBlock || state.getSoundType() == SoundType.GLASS && !state.isAir();
+        return b instanceof TrapDoorBlock && !state.is(BlockPassage.GRATE) || state.getSoundType() == SoundType.GLASS && !state.isAir();
     }
 
     private static Grip grip(BlockState state) {
@@ -155,8 +170,14 @@ final class Fittings {
             pose.transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + (door ? 1 : 0.5), pos.getZ() + 0.5));
             double x = tmp.x, y = tmp.y, z = tmp.z, push = 0;
             Direction flow = null;
+            int held = 0;
             for (Direction d : door ? new Direction[]{state.getValue(DoorBlock.FACING)} : state.getBlock() instanceof TrapDoorBlock ? UPWARD : AXES) {
                 BlockPos front = pos.relative(d), back = pos.relative(d.getOpposite());
+                // Con media puerta tapada, el agua empuja en la otra media.
+                if (door && (ship.isWall(front) || ship.isWall(back))) {
+                    front = front.above();
+                    back = back.above();
+                }
                 int a = ship.roomAt(front), b = ship.roomAt(back);
                 if (a == b || ship.isWall(front) || ship.isWall(back)) continue;
                 double h = ship.headAt(front, x, y, z) - ship.headAt(back, x, y, z);
@@ -165,8 +186,15 @@ final class Fittings {
                     flow = h > 0 ? d.getOpposite() : d;
                 }
             }
+            // Apuntalada: con un tronco, una valla o lo que sea por el lado seco, aguanta mucho mas. Es lo que hace una tripulacion con maderos y cunas.
+            if (flow != null) for (int up = 0; up < (door ? 2 : 1); up++) if (braces(level, pos.above(up).relative(flow), flow)) held++;
             Grip grip = grip(state);
-            double load = Math.min(5, Math.abs(push) / (grip.head * resist));
+            // Una tapa esta hecha para que el agua la apriete por arriba. Si lo que empuja es el aire de debajo, solo la sujeta su peso.
+            if (flow != null && state.getBlock() instanceof TrapDoorBlock) {
+                Vector3d up = pose.orientation().transform(new Vector3d(flow.getStepX(), flow.getStepY(), flow.getStepZ()));
+                if (up.y > 0.5 && !ShipWater.isUnder(level, x - up.x * 0.6, y - up.y * 0.6, z - up.z * 0.6)) grip = Toughness.isMetal(state) ? METAL_LID : WOOD_LID;
+            }
+            double load = Math.min(5, Math.abs(push) / (grip.head * resist * (1 + 1.2 * held)));
             if (flow == null || load < 0.3) continue;
             float before = strained.get(key), after = (float) (before + dt / grip.seconds * Math.pow(load, 2.2) * (0.7 + 0.6 * level.random.nextDouble()));
             if (after >= 1) {
@@ -182,6 +210,7 @@ final class Fittings {
             // Cada etapa filtra mas y se oye mas.
             boolean glass = state.getSoundType() == SoundType.GLASS;
             if (glass) {
+                ship.trace(pos, flow.get3DDataValue(), 0, 0, 0);
                 ship.setWound(pos, 0.2f + 0.2f * stage);
             } else {
                 float area = 0.008f + 0.018f * (stage - 1);
@@ -214,23 +243,66 @@ final class Fittings {
                 if (a == b || a == 0 || b == 0) continue;
                 pose.transformPosition(tmp.set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
                 double push = Math.abs(ship.headAt(pos.relative(d), tmp.x, tmp.y, tmp.z) - ship.headAt(pos.relative(d.getOpposite()), tmp.x, tmp.y, tmp.z));
+                double hold = Toughness.pressure(level.getBlockState(pos)) * Config.RESISTENCIA.get();
+                // Mucho antes de ceder ya se comba hacia el lado seco, y cruje.
+                if (push > 1.5 && push > 0.45 * hold && Toughness.isPlating(level.getBlockState(pos)) && swollen.size() < 14 && random.nextInt(3) == 0) {
+                    boolean near = false;
+                    for (BlockPos q : swollen) near |= q.distSqr(pos) < 36;
+                    if (!near) {
+                        swollen.add(pos);
+                        boolean ahead = ship.headAt(pos.relative(d), tmp.x, tmp.y, tmp.z) > ship.headAt(pos.relative(d.getOpposite()), tmp.x, tmp.y, tmp.z);
+                        ship.plating().bulge(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, ahead ? d.getOpposite() : d, 3.2, Math.min(0.4, 0.4 * push / hold));
+                        ship.creak(pos);
+                    }
+                }
                 if (push < 2 || !broken && push < 0.8 * Toughness.pressure(level.getBlockState(pos)) * Config.RESISTENCIA.get() || random.nextDouble() > push / 12) continue;
                 opened++;
                 ship.setWound(pos, broken ? 0.95f : 0.7f);
                 ship.leak(pos, broken ? 0.45f : 0.15f);
                 if (random.nextInt(3) == 0) {
                     boolean metal = Toughness.isPlating(level.getBlockState(pos));
-                    level.playSound(null, tmp.x, tmp.y, tmp.z, metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.1f, 0.5f);
+                    level.playSound(null, tmp.x, tmp.y, tmp.z, metal ? Sounds.GROAN : Sounds.WOOD_GROAN, SoundSource.BLOCKS, 1.3f, 0.9f);
                 }
                 break;
             }
         }
     }
 
+    /** Una onda revienta los cristales de cerca y raja los de mas lejos. from va en la parcela del barco. */
+    void shatter(ServerLevel level, Ship ship, Vector3d from, double reach) {
+        int budget = 160, loud = 0;
+        for (long key : weak.toLongArray()) {
+            BlockPos pos = BlockPos.of(key);
+            double d = Math.sqrt(pos.distToCenterSqr(from.x, from.y, from.z)) / reach;
+            if (d >= 1 || budget <= 0) continue;
+            BlockState state = level.getBlockState(pos);
+            if (state.getSoundType() != SoundType.GLASS || state.isAir()) continue;
+            boolean hard = state.getBlock().getExplosionResistance() > 1;
+            double force = (1 - d) * (hard ? 0.5 : 1.35) * (0.6 + 0.8 * level.random.nextDouble());
+            if (force > 0.55) {
+                budget--;
+                weak.remove(key);
+                strained.remove(key);
+                if (loud++ < 10) level.destroyBlock(pos, false);
+                else level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_SUPPRESS_DROPS);
+            } else if (force > 0.12) {
+                ship.setWound(pos, Math.min(0.9f, ship.woundAt(pos) + (float) (1.5 * force)));
+                strained.put(key, Math.min(0.9f, strained.get(key) + (float) force));
+            }
+        }
+    }
+
+    /** Mamparos que ya se han combado. */
+    private final java.util.ArrayList<BlockPos> swollen = new java.util.ArrayList<>();
+
     private static final Direction[] AXES = {Direction.NORTH, Direction.EAST, Direction.UP}, UPWARD = {Direction.UP};
 
     private static int stage(float strain) {
         return strain > 0.78f ? 3 : strain > 0.45f ? 2 : strain > 0.12f ? 1 : 0;
+    }
+
+    private static boolean under(ServerLevel level, double x, double y, double z, Vector3d out) {
+        return ShipWater.isUnder(level, x + out.x * 0.6, y + out.y * 0.6, z + out.z * 0.6);
     }
 
     private void burst(ServerLevel level, Ship ship, BlockPos pos, BlockState state, Direction flow, double push, double x, double y, double z) {
@@ -256,6 +328,16 @@ final class Fittings {
             }
         }
         level.playSound(null, x, y, z, glass ? SoundEvents.GLASS_BREAK : metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 0.9f, 0.75f);
+        boolean air = !ShipWater.isUnder(level, x - out.x * 0.6, y - out.y * 0.6, z - out.z * 0.6);
+        if (air && !under(level, x, y, z, out)) {
+            // No la ha roto el agua sino el aire que apretaba debajo: la tapa salta por los aires con un soplido, como las escotillas del Titanic.
+            if (!glass && state.getBlock() instanceof TrapDoorBlock) Breaker.launch(ship, List.of(pos), new Vector3d(out).mul(Math.min(14, 5 + 2.2 * push)), level.random);
+            level.playSound(null, x, y, z, Sounds.WHISTLE, SoundSource.BLOCKS, 2.2f, 0.6f);
+            level.playSound(null, x, y, z, Sounds.BOOM, SoundSource.BLOCKS, 1.2f, 1.3f);
+            for (int k = 0; k < 40; k++) level.sendParticles(ParticleTypes.CLOUD, x + out.x * 0.7, y + out.y * 0.7, z + out.z * 0.7, 0, out.x + (level.random.nextDouble() - 0.5) * 0.5, out.y + (level.random.nextDouble() - 0.5) * 0.5,
+                    out.z + (level.random.nextDouble() - 0.5) * 0.5, 0.25 + 0.5 * level.random.nextDouble());
+            return;
+        }
         level.playSound(null, x, y, z, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, (float) Math.min(1.2, 0.4 + push * 0.15), 0.7f);
         boolean under = ShipWater.isUnder(level, x + out.x * 0.6, y, z + out.z * 0.6);
         for (int k = 0; k < (under ? 10 : 24); k++) {

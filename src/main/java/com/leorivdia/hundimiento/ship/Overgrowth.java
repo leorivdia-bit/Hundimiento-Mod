@@ -60,8 +60,8 @@ public final class Overgrowth {
             double depth = ship.seaOver(p.x, p.z) - p.y;
             if (depth < 0.5 || depth > 200 || ship.roomAt(at) != 0 && random.nextInt(6) > 0) continue;
             long colony = colony(at);
-            // A oscuras solo quedan cuatro corros de musgo y raices.
-            if ((colony & 15) >= (depth < 40 ? 5 : 1)) continue;
+            // A oscuras hay mucho menos, pero no nada: anemonas, gorgonias palidas y raices, como en el Titanic.
+            if ((colony & 15) >= (depth < 40 ? 5 : 3)) continue;
             BlockState plant = pick(level, BlockPos.containing(p.x, p.y, p.z), face, depth, (int) (colony >>> 8 & 0xFFFF), random);
             if (plant == null || !plant.canSurvive(level, at)) continue;
             level.setBlock(at, plant, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
@@ -83,8 +83,10 @@ public final class Overgrowth {
         int kind = species % FANS.length;
         // La parcela del barco solo entiende de arriba y de lados: si el pecio esta tumbado, sus cubiertas son paredes.
         if (face == Direction.UP) {
+            // Anemonas y erizos: en las cubiertas a media profundidad, donde ya no llega bastante luz para el coral.
+            if (depth > 12 && species % (depth < 40 ? 5 : 2) == 0) return dry(Blocks.SEA_PICKLE.defaultBlockState()).setValue(BlockStateProperties.PICKLES, 1 + random.nextInt(4));
             if (warm && bright) return dry((random.nextInt(3) == 0 ? PLANTS : FANS)[kind].defaultBlockState());
-            return bright || species % 3 > 0 ? Blocks.MOSS_CARPET.defaultBlockState() : dry(DEAD_FANS[species % DEAD_FANS.length].defaultBlockState());
+            return bright || species % 3 == 0 ? Blocks.MOSS_CARPET.defaultBlockState() : dry(DEAD_FANS[species % DEAD_FANS.length].defaultBlockState());
         }
         if (face == Direction.DOWN) return Blocks.HANGING_ROOTS.defaultBlockState();
         if (warm && bright) return dry(WALL_FANS[kind].defaultBlockState()).setValue(BlockStateProperties.HORIZONTAL_FACING, face);
