@@ -60,10 +60,8 @@ final class PruebaAgua {
         });
         if (hull == null) return false;
         if (tick % 2 == 0) server(level -> aim(level, eye, look));
-        if (tick == 200) server(level -> ShipManager.get(level, hull.body()).barnacle(0.45));
         if (tick == 202) view(18, 4, 50, 16, 3, 8);
         if (tick == 320) shot(mc, "a1-casco-sucio");
-        if (tick == 325) server(level -> ShipManager.get(level, hull.body()).barnacle(1));
         if (tick == 440) shot(mc, "a2-casco-muy-sucio");
         if (tick == 442) view(18, 1.5, 46, 9, -3, 6);
         if (tick == 480) shot(mc, "a3-bajo-el-agua");

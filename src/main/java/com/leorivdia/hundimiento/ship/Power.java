@@ -77,6 +77,15 @@ public final class Power {
         return state;
     }
 
+    boolean motorised() {
+        for (Long2ByteMap.Entry e : machines.long2ByteEntrySet()) if (e.getByteValue() == MOTOR && !stopped.contains(e.getLongKey())) return true;
+        return false;
+    }
+
+    boolean isDark() {
+        return state == DARK;
+    }
+
     boolean isEmpty() {
         return machines.isEmpty();
     }

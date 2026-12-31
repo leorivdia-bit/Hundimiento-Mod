@@ -101,7 +101,7 @@ final class Rattle {
             double holds = 21 + 26 * Strain.hash(at.getX(), at.getY(), at.getZ());
             if (tilt < holds && jolt < 0.09 * holds || random.nextInt(3) > 0) continue;
             fragile.remove(k);
-            if (fragile(level.getBlockState(at))) level.destroyBlock(at, true);
+            if (fragile(level.getBlockState(at))) Spill.smash(level, at);
         }
     }
 

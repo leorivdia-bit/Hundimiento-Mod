@@ -63,6 +63,7 @@ public final class Bends {
             KNOWN.put(e.getKey(), new Known(key(center.getX(), center.getZ()), e.getValue()));
             all = KNOWN.values().toArray(new Known[0]);
             redraw(body, e.getValue());
+            if (Fairs.knows(e.getKey())) Fairs.wreck(e.getKey(), Minecraft.getInstance().level == null ? 0 : Minecraft.getInstance().level.getGameTime());
         }
     }
 

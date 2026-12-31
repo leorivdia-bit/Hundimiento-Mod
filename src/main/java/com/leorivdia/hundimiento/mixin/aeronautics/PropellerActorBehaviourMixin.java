@@ -29,6 +29,9 @@ public abstract class PropellerActorBehaviourMixin {
         BlockEntityBehaviour self = (BlockEntityBehaviour) (Object) this;
         Level level = self.getWorld();
         if (level == null || !level.isClientSide || thrustDirection == null || !Config.PARTICULAS.get()) return;
-        if (Screws.wash(level, self.getPos(), thrustDirection, Math.max(0.8, radius), getParticleSpeed())) ci.cancel();
+        if (Screws.wash(level, self.getPos(), thrustDirection, Math.max(0.8, radius), getParticleSpeed())) {
+            com.leorivdia.hundimiento.client.Foam.churn(level, self.getPos(), thrustDirection, Math.max(0.8, radius), getParticleSpeed());
+            ci.cancel();
+        }
     }
 }

@@ -6,7 +6,6 @@ import com.leorivdia.hundimiento.core.Crumple;
 import com.leorivdia.hundimiento.core.HullGrid;
 import com.leorivdia.hundimiento.core.Scars;
 import com.leorivdia.hundimiento.core.Strain;
-import com.leorivdia.hundimiento.net.FoulPayload;
 import com.leorivdia.hundimiento.net.PatinaPayload;
 import com.leorivdia.hundimiento.net.StrainPayload;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
@@ -54,7 +53,35 @@ final class Plating {
         return Config.DEFORMACION.get() <= 0;
     }
 
+    /** Los bloques metidos hacia dentro desde la ultima vez que se apuntaron, y hacia donde. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet pressed = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private Direction inwards = Direction.DOWN;
+
+    /** Un golpe ha metido un bloque una celda hacia dentro; to es donde ha quedado. */
+    void shoved(BlockPos to, Direction inward) {
+        if (off()) return;
+        if (inward != inwards || pressed.contains(to.relative(inward.getOpposite()).asLong()) && !pressed.contains(to.asLong()) || pressed.size() > 4000) settle();
+        inwards = inward;
+        pressed.add(to.asLong());
+    }
+
+    private void settle() {
+        if (pressed.isEmpty()) return;
+        BlockPos c = ship.body.getPlot().getCenterBlock();
+        int[] cells = new int[3 * pressed.size()];
+        int n = 0;
+        for (long p : pressed) {
+            cells[n++] = BlockPos.getX(p) - c.getX();
+            cells[n++] = BlockPos.getY(p) - c.getY();
+            cells[n++] = BlockPos.getZ(p) - c.getZ();
+        }
+        pressed.clear();
+        Strain.Shove all = Strain.Shove.of(inwards.get3DDataValue(), cells);
+        if (all != null && entries.size() < 2 * MOST) entries.add(all);
+    }
+
     private void keep(List<Strain.Entry> fresh) {
+        settle();
         BlockPos c = ship.body.getPlot().getCenterBlock();
         for (Strain.Entry e : fresh) {
             boolean fold = e instanceof Strain.Fold;
@@ -66,16 +93,64 @@ final class Plating {
 
     // ---------------------------------------------------------------- lo que le pasa
 
-    /** El casco se ha aplastado contra el fondo, y ya estan movidos todos sus bloques. */
-    void landing(Crumple c, HullGrid g, double speed) {
+    /** El casco ha dado contra el fondo, y ya estan movidos todos los bloques que se movian. rock, si era roca; si era blando, sunk dice lo que se ha clavado cada columna. */
+    void landing(Crumple c, HullGrid g, double speed, boolean rock, float[] sunk) {
         if (off()) return;
         Strain all = new Strain();
         Strain.Fold below = c.fold(false, g), above = c.fold(true, g);
         if (below != null) all.entries.add(below);
         if (above != null) all.entries.add(above);
-        new Scars(all, g, c.axis, c.sense, ship.level().random.nextLong(), c::occupied).landing(c, speed * ship.ruin().frail(), Config.DEFORMACION.get());
+        new Scars(all, g, c.axis, c.sense, ship.level().random.nextLong(), c::occupied).landing(c, speed * ship.ruin().frail(), Config.DEFORMACION.get(), rock, sunk);
+        if (ship.ruin().frail() > 1.15 || speed > 6) new Scars(all, g, c.axis, c.sense, ship.level().random.nextLong(), c::occupied).sheet(Math.min(1.2, 0.4 + 0.08 * speed) * Math.min(1.3, Config.DEFORMACION.get()));
         keep(all.entries);
         Hundimiento.LOG.info("La chapa de {} queda con {} deformaciones, {} nuevas", ship.body.getUniqueId(), entries.size(), all.entries.size());
+    }
+
+    /** El casco se ha doblado por esa rebanada. toward es hacia que lado queda la punta. */
+    void kink(double slice, int toward, double degrees) {
+        HullGrid g = ship.grid();
+        if (off() || g == null || ship.sim() == null) return;
+        Strain all = new Strain();
+        new Scars(all, g, 1, ship.upright() < 0 ? -1 : 1, ship.level().random.nextLong(), i -> g.solid[i] != 0).kink(slice - (ship.sim().alongX ? g.ox : g.oz), toward, degrees, Config.DEFORMACION.get());
+        keep(all.entries);
+    }
+
+    /** Si ya tiene deformaciones calculadas con el armazon. */
+    boolean moulded() {
+        for (Strain.Entry e : entries) if (e instanceof Strain.Cast) return true;
+        return false;
+    }
+
+    private final List<Strain.Entry> stage = new ArrayList<>();
+
+    /** Lo que ha salido del armazon. Si before no esta vacio es la etapa anterior del mismo golpe: la nueva la sustituye. */
+    void mould(List<Strain.Cast> casts, List<Strain.Cast> before) {
+        settle();
+        int at = entries.size();
+        if (!before.isEmpty() && !stage.isEmpty()) {
+            int first = entries.indexOf(stage.getFirst());
+            if (first >= 0) {
+                at = first;
+                entries.removeAll(stage);
+                for (var e : sent.entrySet()) e.setValue(Math.min(e.getValue(), first));
+            }
+        }
+        stage.clear();
+        BlockPos c = ship.body.getPlot().getCenterBlock();
+        for (Strain.Cast e : casts) stage.add(e.moved(-c.getX(), -c.getY(), -c.getZ()));
+        entries.addAll(at, stage);
+        // Tiene que llegar en el mismo instante que los bloques que se han movido: si no, se ven unos segundos los escalones.
+        sync();
+    }
+
+    /** Se ha doblado tanto que se ha rasgado. (oy, oc) dice hacia donde mira el lado que se ha abierto: en alto y de costado, en ejes de la parcela. */
+    void mouth(double slice, int toward, double oy, double oc, double degrees) {
+        HullGrid g = ship.grid();
+        if (off() || g == null || ship.sim() == null) return;
+        int sense = ship.upright() < 0 ? -1 : 1;
+        Strain all = new Strain();
+        new Scars(all, g, 1, sense, ship.level().random.nextLong(), i -> g.solid[i] != 0).mouth(slice - (ship.sim().alongX ? g.ox : g.oz), toward, oy * sense, oc, degrees, Config.DEFORMACION.get());
+        keep(all.entries);
     }
 
     /** Se ha partido: los bordes del corte quedan levantados y rajados. */
@@ -96,19 +171,85 @@ final class Plating {
         if (off() || depth < 0.12 || toward.lengthSquared() < 1e-6) return;
         RandomSource r = ship.level().random;
         depth = Math.min(1.4, depth * Math.min(1.5, Config.DEFORMACION.get()));
+        // Otro golpe en el mismo sitio lo hunde un poco mas, no otra vez entero.
+        depth -= dented(x, y, z, toward, radius);
+        if (depth < 0.12) return;
         double[] t = along(toward);
         List<Strain.Entry> all = new ArrayList<>();
         Vector3d down = ship.body.logicalPose().orientation().transformInverse(new Vector3d(0, -1, 0));
         if (toward.dot(down) > 0.7 * toward.length()) {
             // Un techo o una cubierta no se abolla: ceden los baos y se hunde en dos planos.
-            all.add(new Strain.Dent(Strain.SAG, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1], t[2], radius * (0.9 + 0.5 * r.nextDouble()), radius, 2.5, 1.7 * depth));
-            keep(all);
+            deck(x, y, z, toward, radius, depth);
             return;
         }
         all.add(new Strain.Dent(Strain.DISH, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1], t[2], radius * (1 + 0.4 * r.nextDouble()), radius, 2.5, depth));
         // La chapa que se hunde tira de la de alrededor, que se arruga.
         if (radius > 2.4) all.add(new Strain.Dent(Strain.WRINKLE, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1] + 0.6 * (r.nextDouble() - 0.5), t[2], 1.7 * radius, 1.2 * radius, 2.2, 0.45 * depth));
         keep(all);
+    }
+
+    /** Un pano de cubierta cede entre los mamparos, los costados o los puntales que lo aguantan, y no donde caiga: cada pano, una sola vez. */
+    private void deck(double x, double y, double z, Vector3d toward, double radius, double depth) {
+        BlockPos at = BlockPos.containing(x, y, z);
+        Direction down = Direction.getNearest(toward.x, toward.y, toward.z);
+        if (!ship.isWall(at)) {
+            at = ship.isWall(at.relative(down)) ? at.relative(down) : ship.isWall(at.relative(down.getOpposite())) ? at.relative(down.getOpposite()) : null;
+            if (at == null) return;
+        }
+        Direction.Axis first = down.getAxis() == Direction.Axis.Y ? ship.sim() == null || ship.sim().alongX ? Direction.Axis.X : Direction.Axis.Z : Direction.Axis.Y,
+                second = down.getAxis() == Direction.Axis.Y ? first == Direction.Axis.X ? Direction.Axis.Z : Direction.Axis.X : down.getAxis() == Direction.Axis.X ? Direction.Axis.Z : Direction.Axis.X;
+        int most = (int) Math.ceil(2.2 * radius);
+        Direction a1 = Direction.get(Direction.AxisDirection.POSITIVE, first), b1 = Direction.get(Direction.AxisDirection.POSITIVE, second);
+        int fa = held(at, a1, down, most), ba = held(at, a1.getOpposite(), down, most), fb = held(at, b1, down, most), bb = held(at, b1.getOpposite(), down, most);
+        double a = (fa + ba) / 2.0, b = (fb + bb) / 2.0;
+        if (Math.min(a, b) < 1.4) return;
+        double cx = at.getX() + 0.5 + a1.getStepX() * (fa - ba) / 2.0 + b1.getStepX() * (fb - bb) / 2.0, cy = at.getY() + 0.5 + a1.getStepY() * (fa - ba) / 2.0 + b1.getStepY() * (fb - bb) / 2.0,
+                cz = at.getZ() + 0.5 + a1.getStepZ() * (fa - ba) / 2.0 + b1.getStepZ() * (fb - bb) / 2.0;
+        BlockPos c = ship.body.getPlot().getCenterBlock();
+        for (Strain.Entry e : entries) {
+            if (!(e instanceof Strain.Dent d) || d.kind != Strain.HIP || Math.abs(cy - c.getY() - d.cy) + Math.abs(cx - c.getX() - d.cx) + Math.abs(cz - c.getZ() - d.cz) > 40) continue;
+            double du = Math.abs((cx - c.getX() - d.cx) * d.tx + (cy - c.getY() - d.cy) * d.ty + (cz - c.getZ() - d.cz) * d.tz), dn = Math.abs((cx - c.getX() - d.cx) * d.nx + (cy - c.getY() - d.cy) * d.ny + (cz - c.getZ() - d.cz) * d.nz),
+                    dv = Math.sqrt(Math.max(0, Math.pow(cx - c.getX() - d.cx, 2) + Math.pow(cy - c.getY() - d.cy, 2) + Math.pow(cz - c.getZ() - d.cz, 2) - du * du - dn * dn));
+            // Dos panos encimados harian lomas.
+            if (dn < 2 && du < a + d.a - 0.5 && dv < b + d.b - 0.5) return;
+        }
+        // Una plancha estirada no baja mas que un quinto de lo que mide hasta su apoyo sin romperse.
+        double drop = Math.min(1.5 * depth, 0.34 * Math.min(a, b));
+        if (drop < 0.12) return;
+        keep(List.of(new Strain.Dent(Strain.HIP, ship.level().random.nextInt(1 << 20), cx, cy, cz, down.getStepX(), down.getStepY(), down.getStepZ(), a1.getStepX(), a1.getStepY(), a1.getStepZ(), a, b, 1.1, drop)));
+    }
+
+    /** Cuantos bloques de cubierta hay hasta algo que la aguante por debajo, o hasta que se acaba. */
+    private int held(BlockPos from, Direction way, Direction down, int most) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int n = 1; n <= most; n++) {
+            p.setWithOffset(from, way.getStepX() * n, way.getStepY() * n, way.getStepZ() * n);
+            if (!ship.isWall(p)) return n;
+            p.move(down);
+            if (ship.isWall(p)) return n;
+        }
+        return most;
+    }
+
+    /** Lo hundida que esta ya la chapa ahi. */
+    private double dented(double x, double y, double z, Vector3d toward, double radius) {
+        BlockPos c = ship.body.getPlot().getCenterBlock();
+        double most = 0, n = toward.length();
+        for (Strain.Entry e : entries) {
+            if (!(e instanceof Strain.Dent d) || d.kind != Strain.DISH && d.kind != Strain.SAG && d.kind != Strain.HIP) continue;
+            double dx = x - c.getX() - d.cx, dy = y - c.getY() - d.cy, dz = z - c.getZ() - d.cz, far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (far > 0.8 * Math.max(d.a, radius) || (d.nx * toward.x + d.ny * toward.y + d.nz * toward.z) / n < 0.7) continue;
+            most += d.depth * (1 - 0.5 * far / Math.max(d.a, radius));
+        }
+        return most;
+    }
+
+    /** Una raja en mitad de un golpe: abierta en el centro y cerrada en las puntas, con los labios hacia dentro. */
+    void gash(double x, double y, double z, Vector3d toward, double reach, double open) {
+        if (off() || toward.lengthSquared() < 1e-6) return;
+        RandomSource r = ship.level().random;
+        double[] t = along(toward);
+        keep(List.of(new Strain.Dent(Strain.GASH, r.nextInt(1 << 20), x, y, z, toward.x, toward.y, toward.z, t[0], t[1] + 0.5 * (r.nextDouble() - 0.5), t[2], reach, Math.max(1.5, 0.5 * reach), 2, Math.min(1.5, open))));
     }
 
     /** El agua empuja una pared por un lado y se comba entera, sin aristas. */
@@ -187,18 +328,25 @@ final class Plating {
     // ---------------------------------------------------------------- quien lo ve
 
     void sync() {
+        settle();
         if (entries.isEmpty()) return;
         sent.keySet().retainAll(ship.body.getTrackingPlayers());
         for (UUID id : ship.body.getTrackingPlayers()) {
-            int from = sent.getOrDefault(id, 0);
-            if (from >= entries.size()) continue;
             ServerPlayer player = ship.level().getServer().getPlayerList().getPlayer(id);
             if (player == null) continue;
-            // Un pliegue grande ocupa lo suyo: no mas de tres por paquete.
-            int to = from, big = 0;
-            while (to < entries.size() && big < 3) if (entries.get(to++) instanceof Strain.Fold) big++;
-            PacketDistributor.sendToPlayer(player, new StrainPayload(ship.body.getUniqueId(), from, pack(entries.subList(from, to))));
-            sent.put(id, to);
+            // Todos los moldes de un golpe van seguidos, para que el barco cambie de forma de una vez.
+            for (int packets = 0, from; packets < 12 && (from = sent.getOrDefault(id, 0)) < entries.size(); packets++) {
+                // Un pliegue grande ocupa lo suyo: no mas de tres por paquete, y de moldes, dos.
+                int to = from, big = 0;
+                while (to < entries.size() && big < 3) {
+                    Strain.Entry e = entries.get(to++);
+                    if (e instanceof Strain.Cast) big += 2;
+                    else if (e instanceof Strain.Fold) big++;
+                }
+                PacketDistributor.sendToPlayer(player, new StrainPayload(ship.body.getUniqueId(), from, pack(entries.subList(from, to))));
+                sent.put(id, to);
+                if (!(entries.get(to - 1) instanceof Strain.Cast)) break;
+            }
         }
     }
 
@@ -236,48 +384,6 @@ final class Plating {
         }
     }
 
-    // ---------------------------------------------------------------- a flote
-
-    /** Lo sucio que tiene el casco por debajo del agua, de 0 a 1. */
-    private double foul;
-    private float sentFoul = -1, sentLevel, sentUp;
-    private int foulTurn;
-    private final Map<UUID, Integer> toldFoul = new HashMap<>();
-
-    double foul() {
-        return foul;
-    }
-
-    void scrub(double part) {
-        foul = Math.max(0, foul - part);
-    }
-
-    void dirty(double to) {
-        foul = to;
-    }
-
-    /** Un segundo en el agua. Parado se ensucia; navegando deprisa, casi nada. up y level son el plano del mar visto desde el centro de la parcela. */
-    void soak(double speed, Vector3d up, double level) {
-        double hours = 0.6 * Config.VEJEZ.get();
-        if (hours > 0) foul = Math.min(1, foul + 20 / (hours * 72000) * (speed > 4 ? 0.15 : speed > 1 ? 0.6 : 1));
-        // Solo se vuelve a contar cuando se nota: cada vez hay que dibujar el barco de nuevo.
-        if (Math.round(foul * 24) != Math.round(sentFoul * 24) || foul > 0.02 && (Math.abs(level - sentLevel) > 0.9 || Math.abs(up.y - sentUp) > 0.03)) {
-            sentFoul = (float) foul;
-            sentLevel = (float) level;
-            sentUp = (float) up.y;
-            foulTurn++;
-        }
-        if (sentFoul < 0.02 && toldFoul.isEmpty()) return;
-        toldFoul.keySet().retainAll(ship.body.getTrackingPlayers());
-        for (UUID id : ship.body.getTrackingPlayers()) {
-            if (toldFoul.getOrDefault(id, 0) == foulTurn) continue;
-            ServerPlayer player = ship.level().getServer().getPlayerList().getPlayer(id);
-            if (player == null) continue;
-            PacketDistributor.sendToPlayer(player, new FoulPayload(ship.body.getUniqueId(), sentFoul, (float) up.x, (float) up.y, (float) up.z, sentLevel));
-            toldFoul.put(id, foulTurn);
-        }
-    }
-
     /** Para las pruebas: lo envejece de golpe. */
     void age(double to) {
         aged = to;
@@ -285,14 +391,12 @@ final class Plating {
     }
 
     void saveAge(CompoundTag data) {
-        if (foul > 0) data.putDouble("suciedad", foul);
         if (aged <= 0 && counted < 0) return;
         data.putDouble("edad", aged);
         data.putLong("contado", counted);
     }
 
     void loadAge(CompoundTag data) {
-        foul = data.getDouble("suciedad");
         if (!data.contains("edad")) return;
         aged = data.getDouble("edad");
         counted = data.getLong("contado");

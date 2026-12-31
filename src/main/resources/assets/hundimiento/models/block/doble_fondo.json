@@ -1,0 +1,7 @@
+{
+  "parent": "hundimiento:block/casco",
+  "textures": {
+    "all": "hundimiento:block/chapa/doble_fondo0_4",
+    "particle": "hundimiento:block/chapa/doble_fondo0_4"
+  }
+}

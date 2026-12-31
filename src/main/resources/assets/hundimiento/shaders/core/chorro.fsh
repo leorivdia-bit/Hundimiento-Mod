@@ -69,24 +69,25 @@ void stream() {
     float phase = (time - mod(Seconds, 600.0)) * 6.0;
     float broken = smoothstep(0.25, 1.25, time);
 
-    // Hebras que caen juntas al principio y se separan en goterones.
-    float strand = noise(vec2(cx * 3.0 + 7.0, phase * 0.35)) * 0.55 + noise(vec2(cx * 8.0 + 3.0, phase * 0.9)) * 0.45;
-    float drops = noise(vec2(floor(uv.x * 8.0) * 0.5 + 21.0, phase * 2.2));
+    // El agua que cae se va llenando de aire: sale lisa y transparente por el borde, y en menos de un segundo ya baja blanca y deshecha en hilos.
+    float air = 1.0 - exp(-2.1 * time);
+    float strand = noise(vec2(cx * 2.3 + 7.0, phase * 0.20)) * 0.45 + noise(vec2(cx * 6.1 + 3.0, phase * 0.50)) * 0.33 + noise(vec2(cx * 14.0 + 1.0, phase * 1.30)) * 0.22;
     float side = min(cx, size - cx - 0.0625);
-    float wobble = (noise(vec2(cx > size * 0.5 ? 14.0 : -4.0, phase * 1.1)) - 0.5) * min(0.35, size * 0.4) * (0.4 + broken);
-    float edge = smoothstep(0.0, min(0.30, size * 0.45) * (0.35 + broken), side + wobble);
-    float dense = strand * 0.70 + drops * (0.25 + 0.35 * broken) + edge * 0.50 - 0.36 - broken * 0.52 - thin * 0.85;
-    if (dense < 0.02) discard;
+    float wobble = (noise(vec2(cx > size * 0.5 ? 14.0 : -4.0, phase * 0.8)) - 0.5) * min(0.35, size * 0.4) * (0.4 + broken);
+    float edge = smoothstep(0.0, min(0.35, size * 0.45) * (0.35 + broken), side + wobble);
+    float low = 0.10 + 0.26 * broken + thin * 0.60;
+    float cover = smoothstep(low, low + 0.30, strand * (0.55 + 0.45 * edge)) * edge;
+    cover = floor(cover * 6.0 + 0.5) / 6.0;
+    if (cover < 0.05) discard;
 
-    float foam = step(0.70 - broken * 0.20, strand) * 0.55 + step(0.84 - broken * 0.22, noise(vec2(cx * 13.0 + 4.0, phase * 2.6))) * 0.35;
-    foam = max(foam, step(dense, 0.02 + 0.07 * (0.25 + broken)) * (0.45 + 0.4 * broken));
-    foam = floor(max(foam, uv.y < 0.10 ? 0.5 : 0.0) * 3.0 + 0.5) / 3.0;
-
+    // Lo blanco son los hilos mas densos; entre ellos se ve a traves.
+    float white = clamp(air * (0.25 + 1.5 * strand * strand) + 0.22 * smoothstep(0.55, 0.75, strand), 0.0, 1.0);
+    white = floor(white * 6.0 + 0.5) / 6.0;
     // Agua corriente del propio juego, o del paquete de texturas que se use.
     vec4 texel = textureLod(Sampler0, SpriteRect.xy + fract(vec2(cx + 0.03, -phase * 0.17)) * SpriteRect.zw * 0.5, 0.0);
     vec3 lit = max(light, vec3(0.10));
-    vec3 color = mix(texel.rgb * WaterTint * lit * 1.18, lit * vec3(0.88, 0.94, 1.0), foam);
-    fragColor = linear_fog(vec4(color, min(0.97, tint.a * 1.1) * (0.78 + 0.22 * foam)), fogDistance, FogStart, FogEnd, FogColor);
+    vec3 color = mix(mix(texel.rgb, vec3(0.75), 0.35) * WaterTint * lit * 1.25, lit * vec3(0.90, 0.95, 1.0), white);
+    fragColor = linear_fog(vec4(color, min(1.0, tint.a * 1.3) * cover * mix(0.40, 0.78, white)), fogDistance, FogStart, FogEnd, FogColor);
 }
 
 void main() {

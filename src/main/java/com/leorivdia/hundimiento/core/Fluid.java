@@ -11,12 +11,17 @@ import java.util.Arrays;
  * en todas las columnas. Asi no tiembla ni se dispara, vale igual para suelo seco, agua libre y tramos llenos a presion, y no se pierde ni una gota.
  */
 public final class Fluid {
-    private static final double GRAVITY = 9.81, FRICTION = 0.03, DRAG = 0.22;
+    /** ROUGH es la rugosidad de Manning de una cubierta con cosas por medio, al cuadrado y por la gravedad; DRAG, lo poco que frena lo demas: el agua de un tanque de verdad va y viene muchas veces antes de calmarse. */
+    private static final double GRAVITY = 9.81, ROUGH = 9.81 * 0.025 * 0.025, DRAG = 0.035;
     /** Cuanto mas dura es de llenar una columna que ya no tiene sitio: un metro de presion son cinco centesimas de bloque. */
     private static final double SQUEEZE = 20;
     /** Con mas columnas que esto seria demasiado calculo. */
     public static final int MOST = 24_000;
     private static final int SWEEPS = 7;
+    /** Lo mas empinada que se sostiene la superficie del agua. Una ola mas picuda que esto rompe y se desparrama: el limite de Miche, una altura de un septimo de su largo. */
+    private static final double STEEP = 0.45;
+    /** Segundos que dura la espuma. */
+    private static final double LATHER = 3.5;
 
     public final int axis, sense, count;
     /** Rectangulo de columnas: esquina y tamano en los dos ejes que no son el vertical. */
@@ -35,7 +40,7 @@ public final class Fluid {
     private final boolean[] alongV;
     private final float[] sill, lintel, wide, speed;
     /** De cada cara en este paso: altura de agua que pasa, freno, y si cae libre por el escalon hacia a (1) o hacia b (2). */
-    private final float[] high, slow, pull;
+    private final float[] high, slow, pull, carried;
     private final byte[] free;
     /** Agujeros en el suelo: tramo de arriba, tramo de abajo y area. */
     private final int holes;
@@ -47,11 +52,50 @@ public final class Fluid {
     private final int[] sorted, start;
     /** Velocidad media en cada tramo, en bloques por segundo. */
     public final float[] su, sv;
+    /** Espuma en cada tramo, de 0 a 1. Nace donde el agua rompe contra otra, cae o choca; viaja con la corriente, y se deshace en unos segundos. */
+    public final float[] foam;
+    private final float[] came, brought;
     /** Cara que sale de cada tramo hacia +u y hacia +v, y la que le llega desde -u y -v; -1 si hay pared. */
     final int[] east, south, west, north;
+    /** La siguiente cara del mismo tramo por el mismo lado: una columna alta puede dar a dos pisos. */
+    private final int[] alsoA, alsoB;
+
+    /** Tramos que dan al mar por debajo: el agua esta en ellos siempre a la altura del mar, y de ahi sale hacia los lados. Null si no hay ninguno. */
+    public boolean[] sea;
+    private double seaLevel = Double.NaN;
+
+    /** Marca los tramos que dan al mar. */
+    public void wells(boolean[] which) {
+        sea = which;
+    }
+
+    /** Pone el mar a esa altura, contada desde el origen de la rejilla. NaN: ahora mismo no manda. */
+    public void tide(double level) {
+        seaLevel = level;
+        hold();
+    }
+
+    private void hold() {
+        if (sea == null || Double.isNaN(seaLevel)) return;
+        for (int i = 0; i < count; i++) {
+            if (!sea[i]) continue;
+            double d = Math.max(0, along(u[i] + 0.5, v[i] + 0.5, seaLevel) - floor[i]);
+            depth[i] = (float) (d <= cap[i] ? d : cap[i] + (d - cap[i]) / SQUEEZE);
+        }
+    }
+
+    /** Lo que cabe en los tramos de cada sala que no son del mar, y en todos. */
+    public void capacities(double[] own, double[] all) {
+        for (int i = 0; i < count; i++) {
+            all[room[i]] += cap[i];
+            if (sea == null || !sea[i]) own[room[i]] += cap[i];
+        }
+    }
 
     /** Altura de un punto: gu por u, mas gv por v, mas gs por la altura a lo largo del eje. */
     private double gu, gv, gs;
+    /** Sin rozamiento, para comparar con las formulas de los libros. */
+    boolean slick;
     private double fastest;
 
     private Fluid(int axis, int sense, int u0, int v0, int nu, int nv, int count, int[] u, int[] v, int[] room, float[] floor, float[] cap, int[] first, int[] next, Links side, Links down) {
@@ -86,6 +130,9 @@ public final class Fluid {
         out = new float[count];
         su = new float[count];
         sv = new float[count];
+        foam = new float[count];
+        came = new float[count];
+        brought = new float[count];
         level = new double[count];
         change = new double[count];
         stiff = new double[count];
@@ -95,6 +142,7 @@ public final class Fluid {
         high = new float[faces];
         slow = new float[faces];
         pull = new float[faces];
+        carried = new float[faces];
         free = new byte[faces];
         int most = 0;
         for (int r : room) most = Math.max(most, r);
@@ -112,15 +160,15 @@ public final class Fluid {
         Arrays.fill(south, -1);
         Arrays.fill(west, -1);
         Arrays.fill(north, -1);
-        for (int e = 0; e < faces; e++) {
-            // Si dos tramos se tocan por varios sitios manda el mas bajo.
-            if (alongV[e]) {
-                if (south[fa[e]] < 0) south[fa[e]] = e;
-                if (north[fb[e]] < 0) north[fb[e]] = e;
-            } else {
-                if (east[fa[e]] < 0) east[fa[e]] = e;
-                if (west[fb[e]] < 0) west[fb[e]] = e;
-            }
+        alsoA = new int[faces];
+        alsoB = new int[faces];
+        // Si dos tramos se tocan por varios sitios manda el mas bajo: se apuntan de arriba abajo, y queda el primero.
+        for (int e = faces - 1; e >= 0; e--) {
+            int[] out = alongV[e] ? south : east, in = alongV[e] ? north : west;
+            alsoA[e] = out[fa[e]];
+            alsoB[e] = in[fb[e]];
+            out[fa[e]] = e;
+            in[fb[e]] = e;
         }
     }
 
@@ -164,6 +212,14 @@ public final class Fluid {
 
     /** Prepara unas cuantas salas, unidas por los huecos que hay entre ellas. Devuelve null si son demasiado grandes. up es la vertical vista desde el barco. */
     public static Fluid of(HullLayout l, int[] rooms, double ux, double uy, double uz, int current) {
+        return of(l, rooms, null, ux, uy, uz, current);
+    }
+
+    /**
+     * Lo mismo, contando como una sola las salas que son el mismo hueco. same dice, para cada sala, a cual pertenece, o null: un foso y la bodega que tiene encima
+     * comparten el agua, y sus columnas van del fondo del foso al techo de la bodega.
+     */
+    public static Fluid of(HullLayout l, int[] rooms, int[] same, double ux, double uy, double uz, int current) {
         int axis = upright(ux, uy, uz, current), sense = (axis == 0 ? ux : axis == 1 ? uy : uz) >= 0 ? 1 : -1;
         boolean[] in = new boolean[l.roomCount + 1];
         int[] low = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE}, top = {0, 0, 0};
@@ -197,6 +253,7 @@ public final class Fluid {
             for (int k = 0; k <= n; k++) {
                 int c = sense > 0 ? low[axis] + k : top[axis] - 1 - k, label = k < n ? l.labels[base + c * stride[axis]] & 0xFFFF : 0;
                 if (label != 0 && !in[label]) label = 0;
+                if (same != null) label = same[label];
                 if (label == mine) continue;
                 if (mine != 0) {
                     if (count == MOST) return null;
@@ -236,6 +293,8 @@ public final class Fluid {
         // De una sala a otra solo se pasa por donde hay un hueco.
         for (int o = 0; o < l.openingCount; o++) {
             if (l.crack[o] || l.oa[o] == 0 || l.ob[o] == 0 || !in[l.oa[o]] || !in[l.ob[o]]) continue;
+            int one = same == null ? l.oa[o] : same[l.oa[o]], two = same == null ? l.ob[o] : same[l.ob[o]];
+            if (one == two) continue;
             float[] p = {l.px[o], l.py[o], l.pz[o]}, e = {l.ex[o], l.ey[o], l.ez[o]};
             if (l.axis[o] == axis) {
                 // Un agujero en el suelo. El tramo de arriba empieza justo donde acaba el de abajo.
@@ -246,7 +305,7 @@ public final class Fluid {
                     for (int i = first[a - low[au] + nu * (b - low[av])]; i >= 0 && next[i] >= 0; i = next[i]) {
                         int j = next[i];
                         double far = Math.abs(floor[j] - sense * p[axis]);
-                        if (floor[j] - floor[i] - cap[i] > 0.1f || far > close || !joins(l, o, room[i], room[j])) continue;
+                        if (floor[j] - floor[i] - cap[i] > 0.1f || far > close || !joins(one, two, room[i], room[j])) continue;
                         close = far;
                         under = i;
                         over = j;
@@ -265,7 +324,7 @@ public final class Fluid {
                     int at = plane + (turn % 2 == 0 ? turn / 2 : -(turn + 1) / 2), a = way == 0 ? at - 1 : q, b = way == 0 ? q : at - 1, a1 = way == 0 ? at : q, b1 = way == 0 ? q : at;
                     if (a < low[au] || b < low[av] || a1 >= top[au] || b1 >= top[av] || a1 < low[au] || b1 < low[av] || a >= top[au] || b >= top[av]) continue;
                     for (int i = first[a - low[au] + nu * (b - low[av])]; i >= 0; i = next[i]) for (int j = first[a1 - low[au] + nu * (b1 - low[av])]; j >= 0; j = next[j]) {
-                        if (!joins(l, o, room[i], room[j])) continue;
+                        if (!joins(one, two, room[i], room[j])) continue;
                         float s = Math.max(s0, Math.max(floor[i], floor[j])), t = Math.min(t0, Math.min(floor[i] + cap[i], floor[j] + cap[j]));
                         if (t - s < 0.2f) continue;
                         side.add(i, j, way, s, t, open);
@@ -280,8 +339,26 @@ public final class Fluid {
         return f;
     }
 
-    private static boolean joins(HullLayout l, int o, int a, int b) {
-        return a == l.oa[o] && b == l.ob[o] || a == l.ob[o] && b == l.oa[o];
+    private static boolean joins(int one, int two, int a, int b) {
+        return a == one && b == two || a == two && b == one;
+    }
+
+    /**
+     * Que salas son en realidad la misma: las que se tocan de arriba abajo sin suelo de por medio, como un foso y lo que tiene encima. chosen dice cuales entran.
+     * Devuelve, para cada sala, la que las representa a todas.
+     */
+    public static int[] merged(HullLayout l, boolean[] chosen) {
+        int[] same = new int[l.roomCount + 1];
+        for (int r = 0; r < same.length; r++) same[r] = r;
+        for (int o = 0; o < l.openingCount; o++) {
+            if (l.crack[o] || l.axis[o] != 1 || l.oa[o] == 0 || l.ob[o] == 0 || !chosen[l.oa[o]] || !chosen[l.ob[o]]) continue;
+            int a = l.oa[o], b = l.ob[o];
+            while (same[a] != a) a = same[a];
+            while (same[b] != b) b = same[b];
+            if (a != b) same[Math.max(a, b)] = Math.min(a, b);
+        }
+        for (int r = 0; r < same.length; r++) while (same[r] != same[same[r]]) same[r] = same[same[r]];
+        return same;
     }
 
     /** Cambia la vertical, vista desde el barco. Devuelve false si se ha inclinado tanto que hay que volver a repartir las columnas. */
@@ -315,7 +392,7 @@ public final class Fluid {
     /** Agua que hay en cada sala. */
     public void volumes(double[] sum) {
         Arrays.fill(sum, 0);
-        for (int i = 0; i < count; i++) sum[room[i]] += depth[i];
+        for (int i = 0; i < count; i++) if (sea == null || !sea[i]) sum[room[i]] += depth[i];
     }
 
     /** Coloca el agua de una sala en reposo hasta una altura del mundo. */
@@ -347,6 +424,7 @@ public final class Fluid {
             double level = (low + top) / 2, sum = 0;
             for (int k = start[which]; k < start[which + 1]; k++) {
                 int i = sorted[k];
+                if (sea != null && sea[i]) continue;
                 sum += Math.max(0, Math.min(cap[i], along(u[i] + 0.5, v[i] + 0.5, level) - floor[i]));
             }
             if (sum > amount) top = level;
@@ -372,6 +450,7 @@ public final class Fluid {
                 if (w >= 0 && south[j] >= 0) speed[south[j]] = old.speed[w];
                 su[j] = old.su[i];
                 sv[j] = old.sv[i];
+                foam[j] = old.foam[i];
                 break;
             }
         }
@@ -400,6 +479,8 @@ public final class Fluid {
         if (amount <= 0) return;
         depth[i] += (float) amount;
         double share = Math.min(1, amount / Math.max(1e-3, depth[i]));
+        // Lo que cae en un chorro mete aire.
+        foam[i] = (float) Math.min(1, foam[i] + share * 1.6);
         shove(east[i], pushU, share);
         shove(west[i], pushU, share);
         shove(south[i], pushV, share);
@@ -412,6 +493,14 @@ public final class Fluid {
         shove(west[i], withU - apart, share);
         shove(south[i], withV + apart, share);
         shove(north[i], withV - apart, share);
+    }
+
+    /** Por esa puerta pasa agua a esa velocidad: la cara que da a la otra sala va, por lo menos, asi de deprisa. inside es el sentido, a lo largo de u o de v, en el que corre. */
+    public void drive(int i, boolean alongV, int inside, double fast) {
+        int e = alongV ? inside > 0 ? south[i] : north[i] : inside > 0 ? east[i] : west[i];
+        if (e < 0 || high[e] <= 0) return;
+        double now = speed[e] * inside;
+        if (now < fast) speed[e] = (float) (inside * (now + (fast - now) * 0.5));
     }
 
     private void shove(int face, double push, double share) {
@@ -441,7 +530,7 @@ public final class Fluid {
     }
 
     private double share(int i, boolean more) {
-        return depth[i] < 0.02f ? 0 : more && depth[i] >= cap[i] ? 0.02 : Math.min(1, depth[i] / 0.2);
+        return sea != null && sea[i] ? 0 : depth[i] < 0.02f ? 0 : more && depth[i] >= cap[i] ? 0.02 : Math.min(1, depth[i] / 0.2);
     }
 
     /** Guarda como estaba, para dibujar los pasos intermedios. */
@@ -456,7 +545,9 @@ public final class Fluid {
 
     /** Avanza dt segundos. */
     public void step(double dt) {
+        hold();
         fall(dt);
+        carry(dt);
         double tanU = gu / gs, tanV = gv / gs;
         fastest = 0;
         // Altura del agua en cada columna; una columna llena empuja a las de al lado con fuerza en lugar de crecer.
@@ -494,14 +585,14 @@ public final class Fluid {
                 drive = Math.max(drive, -gs * hj - Math.max(0, along));
                 kind = 1;
             }
-            boolean forward = drive != 0 ? drive > 0 : speed[e] > 0;
+            boolean forward = drive != 0 ? drive > 0 : carried[e] > 0;
             int from = forward ? i : j;
             double h = Math.min(Math.min(forward ? hi : hj, room), depth[from] * 1.3 + 0.01);
             if (h <= 0.001) {
                 speed[e] = 0;
                 continue;
             }
-            double w = speed[e], brake = 1 / (1 + dt * (FRICTION * Math.abs(w) / Math.max(h, 0.04) + DRAG)), c = GRAVITY * dt * dt * h * wide[e] * brake;
+            double w = carried[e], thin = Math.max(h, 0.03), brake = slick ? 1 : 1 / (1 + dt * (ROUGH * Math.abs(w) / (thin * Math.cbrt(thin)) + DRAG)), c = GRAVITY * dt * dt * h * wide[e] * brake;
             high[e] = (float) h;
             slow[e] = (float) brake;
             free[e] = kind;
@@ -534,7 +625,7 @@ public final class Fluid {
             if (high[e] <= 0) continue;
             int i = fa[e], j = fb[e];
             double drive = pull[e] + (free[e] == 1 ? 0 : change[i]) - (free[e] == 2 ? 0 : change[j]), h = high[e];
-            double w = slow[e] * (speed[e] + GRAVITY * dt * drive), limit = 1 + 2.2 * Math.sqrt(GRAVITY * h);
+            double w = slow[e] * (carried[e] + GRAVITY * dt * drive), limit = 1 + 2.2 * Math.sqrt(GRAVITY * h);
             w = Math.max(-limit, Math.min(limit, w));
             speed[e] = (float) w;
             pull[e] = (float) (w * h * wide[e] * dt);
@@ -548,8 +639,87 @@ public final class Fluid {
             float q = Math.abs(pull[e]) * out[from];
             depth[from] -= q;
             depth[to] += q;
+            came[to] += q;
+            // Al saltar un escalon se vuelve blanca.
+            brought[to] += q * (free[e] == 0 ? foam[from] : Math.min(1, foam[from] + 0.8f));
         }
-        for (int i = 0; i < count; i++) if (depth[i] < 0) depth[i] = 0;
+        topple(dt);
+        float fade = (float) Math.exp(-dt / LATHER);
+        for (int i = 0; i < count; i++) {
+            if (depth[i] < 0) depth[i] = 0;
+            float had = Math.max(0, depth[i] - came[i]);
+            if (came[i] > 0) foam[i] = (foam[i] * had + brought[i]) / Math.max(1e-6f, had + came[i]);
+            foam[i] = depth[i] < 1e-3f ? 0 : foam[i] * fade;
+            came[i] = brought[i] = 0;
+        }
+    }
+
+    /** Lo que se amontona mas de la cuenta se viene abajo hacia los lados, y se vuelve blanco. */
+    private void topple(double dt) {
+        double share = Math.min(0.22, 5 * dt);
+        for (int e = 0; e < faces; e++) {
+            if (high[e] <= 0 || free[e] != 0) continue;
+            int i = fa[e], j = fb[e];
+            double si = height(u[i], v[i], floor[i] + Math.min(depth[i], cap[i])), sj = height(u[j], v[j], floor[j] + Math.min(depth[j], cap[j])), over = Math.abs(si - sj) / gs - STEEP;
+            if (over <= 0) continue;
+            int from = si > sj ? i : j, to = si > sj ? j : i;
+            float q = (float) Math.min(share * over * wide[e], Math.min(0.24 * depth[from], Math.max(0, cap[to] - depth[to])));
+            if (q <= 0) continue;
+            depth[from] -= q;
+            depth[to] += q;
+            float froth = Math.min(0.12f, 0.6f * q);
+            foam[from] = Math.min(1, foam[from] + froth);
+            foam[to] = Math.min(1, foam[to] + froth);
+        }
+    }
+
+    private double flux(int e) {
+        return e < 0 ? 0 : speed[e] * high[e] * wide[e];
+    }
+
+    /**
+     * El agua lleva consigo su propia velocidad: un chorro sigue recto hasta la pared, da la vuelta y hace remolinos, y el frente de una ola corre lo que
+     * tiene que correr. Se cuenta el impulso que entra en cada cara con el agua que le llega por los cuatro lados (Stelling y Duinmeijer, 2003); como solo se
+     * mezcla con lo que entra, nunca se dispara.
+     */
+    private void carry(double dt) {
+        for (int e = 0; e < faces; e++) {
+            int i = fa[e], j = fb[e];
+            float w = speed[e];
+            carried[e] = w;
+            if (depth[i] < 1e-3f && depth[j] < 1e-3f) continue;
+            boolean v = alongV[e];
+            int back = v ? north[i] : west[i], ahead = v ? south[j] : east[j], pi = v ? east[i] : south[i], pj = v ? east[j] : south[j], mi = v ? west[i] : north[i], mj = v ? west[j] : north[j];
+            double q = flux(e), from = 0.5 * (flux(back) + q), to = 0.5 * (q + flux(ahead)), more = 0.5 * (flux(pi) + flux(pj)), less = 0.5 * (flux(mi) + flux(mj)), in = 0, sum = 0;
+            if (from > 0) {
+                in += from;
+                if (back >= 0) sum += from * speed[back];
+            }
+            if (to < 0) {
+                in -= to;
+                if (ahead >= 0) sum -= to * speed[ahead];
+            }
+            if (more < 0) {
+                int side = pi >= 0 ? v ? south[fb[pi]] : east[fb[pi]] : v ? north[fb[pj]] : west[fb[pj]];
+                in -= more;
+                if (side >= 0) sum -= more * speed[side];
+            }
+            if (less > 0) {
+                int side = mi >= 0 ? v ? south[fa[mi]] : east[fa[mi]] : v ? north[fa[mj]] : west[fa[mj]];
+                in += less;
+                if (side >= 0) sum += less * speed[side];
+            }
+            if (in < 1e-6) continue;
+            double share = Math.min(1, dt * in / Math.max(0.05, 0.5 * (depth[i] + depth[j])));
+            double jolt = sum / in - w;
+            carried[e] = (float) (w + share * jolt);
+            // Donde dos corrientes distintas se mezclan se pierde energia: es agua blanca.
+            float froth = (float) Math.min(0.2, 0.22 * share * Math.max(0, jolt * jolt - 0.25));
+            if (froth > 1e-4f) {
+                foam[i] = Math.min(1, foam[i] + froth);
+                foam[j] = Math.min(1, foam[j] + froth);
+            }
+        }
     }
 
     /** Por los agujeros del suelo el agua cae a la sala de abajo, o sube desde ella cuando ya esta llena. */
@@ -562,6 +732,7 @@ public final class Fluid {
                 double q = Math.min(hole[k] * 0.6 * Math.sqrt(2 * GRAVITY * (depth[a] + 0.02)) * dt, Math.min(0.7 * depth[a], room + 0.01));
                 depth[a] -= (float) q;
                 depth[b] += (float) q;
+                foam[b] = (float) Math.min(1, foam[b] + 2 * q / Math.max(0.05, depth[b]));
                 continue;
             }
             // Llena por abajo: manda la presion. Se reparte la diferencia sin pasarse.
@@ -586,6 +757,45 @@ public final class Fluid {
             su[i] += (a - su[i]) * 0.35f;
             sv[i] += (b - sv[i]) * 0.35f;
         }
+    }
+
+    // ---------------------------------------------------------------- las caras, una a una
+
+    public int faces() {
+        return faces;
+    }
+
+    public int near(int e) {
+        return fa[e];
+    }
+
+    public int far(int e) {
+        return fb[e];
+    }
+
+    public boolean alongV(int e) {
+        return alongV[e];
+    }
+
+    public float sillOf(int e) {
+        return sill[e];
+    }
+
+    public float lintelOf(int e) {
+        return lintel[e];
+    }
+
+    /** La primera cara de un tramo por ese lado, o -1. Las demas, si toca a varios por el mismo, salen con also. */
+    public int side(int i, int way) {
+        return way == 0 ? east[i] : way == 1 ? south[i] : way == 2 ? west[i] : north[i];
+    }
+
+    public int also(int e, int i) {
+        return fa[e] == i ? alsoA[e] : alsoB[e];
+    }
+
+    public int other(int e, int i) {
+        return fa[e] == i ? fb[e] : fa[e];
     }
 
     /** El vecino de un tramo: 0 hacia +u, 1 hacia +v, 2 hacia -u y 3 hacia -v. */

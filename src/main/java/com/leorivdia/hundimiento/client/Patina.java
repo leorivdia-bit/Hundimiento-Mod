@@ -41,6 +41,10 @@ public final class Patina {
         final Direction up;
         /** De 0 a 1: en agua poco honda crecen algas y todo tira a verde. */
         volatile float shallow;
+        /** De 0 a 1: los carambanos de oxido son cosa de aguas hondas y quietas. En los pecios a menos de cien metros casi no hay; a mas de mil cubren un tercio y miden hasta dos. */
+        volatile float deep;
+        /** Lo que un punto de la parcela queda por encima del mar: x, y, z y lo que se suma. null si no asoma nada. */
+        volatile double[] over;
         int[] drawn = new int[0];
 
         Wreck(long plot, float age, float pace, Direction up, long since) {
@@ -81,6 +85,14 @@ public final class Patina {
         tick();
     }
 
+    private static double[] over(ClientShip ship, ClientSubLevel body) {
+        if (ship.sea < -1e8 || body.boundingBox().maxY() < ship.sea - 2) return null;
+        var pose = body.logicalPose();
+        org.joml.Vector3d u = pose.orientation().transformInverse(new org.joml.Vector3d(0, 1, 0));
+        var p = pose.rotationPoint();
+        return new double[]{u.x, u.y, u.z, pose.position().y() - u.x * p.x() - u.y * p.y() - u.z * p.z() - ship.sea};
+    }
+
     static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
@@ -96,7 +108,9 @@ public final class Patina {
             if (old != null && old.up == fresh.up) fresh.drawn = old.drawn;
             WRECKS.put(p.ship(), fresh);
             all = WRECKS.values().toArray(new Wreck[0]);
+            if (p.pace() > 0) Fairs.wreck(p.ship(), time);
         }
+        Fairs.tick(time);
         if (all.length == 0) return;
         // Un trozo cada vez, y cada uno a su hora. Al volver a entrar en el mundo van todos atrasados: entonces se da prisa, que no se vea medio barco nuevo.
         int budget = late > 12 ? 9 : 2, behind = 0;
@@ -108,7 +122,10 @@ public final class Patina {
             BoundingBox3ic box = body.getPlot().getBoundingBox();
             int x0 = box.minX() >> 4, y0 = box.minY() >> 4, z0 = box.minZ() >> 4, nx = (box.maxX() >> 4) - x0 + 1, ny = (box.maxY() >> 4) - y0 + 1, nz = (box.maxZ() >> 4) - z0 + 1, n = nx * ny * nz;
             if (w.drawn.length != n) w.drawn = new int[n];
-            w.shallow = (float) Math.max(0, Math.min(1, (45 - (mc.level.getSeaLevel() - body.logicalPose().position().y())) / 30));
+            w.over = over(ship, body);
+            double depth = (ship.sea > -1e8 ? ship.sea : mc.level.getSeaLevel()) - body.logicalPose().position().y();
+            w.shallow = (float) Math.max(0, Math.min(1, (45 - depth) / 30));
+            w.deep = (float) Math.max(0, Math.min(1, (depth - 15) / 120));
             float age = w.now(time);
             for (int i = 0; i < n; i++) if (age > 0 && (int) (age * STEPS) - w.drawn[i] > 2) behind++;
             for (int k = 0; k < (late > 12 ? n : Math.min(n, 40)) && budget > 0; k++) {
@@ -126,12 +143,13 @@ public final class Patina {
         WRECKS.clear();
         WAITING.clear();
         all = new Wreck[0];
+        Fairs.clear();
     }
 
     // ---------------------------------------------------------------- como se ve un bloque
 
     /** Todos los dibujos: patina de costado y de techo, chorretones y carambanos. */
-    private record Art(TextureAtlas atlas, TextureAtlasSprite probe, TextureAtlasSprite[][] side, TextureAtlasSprite[][] top, TextureAtlasSprite[][] runs, TextureAtlasSprite[] drips) {
+    private record Art(TextureAtlas atlas, TextureAtlasSprite probe, TextureAtlasSprite[][] side, TextureAtlasSprite[][] crust, TextureAtlasSprite[][] top, TextureAtlasSprite[][] runs, TextureAtlasSprite[] drips) {
     }
 
     private static Art art() {
@@ -142,7 +160,7 @@ public final class Patina {
         TextureAtlasSprite[] drips = new TextureAtlasSprite[4];
         for (int v = 0; v < 4; v++) drips[v] = blocks.getSprite(Hundimiento.id("block/patina/carambano" + v));
         OWN.clear();
-        return art = new Art(blocks, probe, load(blocks, "casco", 16, STAGES), load(blocks, "lodo", 16, STAGES), load(blocks, "chorro", 4, 4), drips);
+        return art = new Art(blocks, probe, load(blocks, "casco", 64, STAGES), load(blocks, "costra", 64, STAGES), load(blocks, "lodo", 16, STAGES), load(blocks, "chorro", 4, 4), drips);
     }
 
     private static TextureAtlasSprite[][] load(TextureAtlas blocks, String name, int variants, int stages) {
@@ -176,6 +194,11 @@ public final class Patina {
         return art().runs[variant & 3][Math.min(3, down)];
     }
 
+    /** El color de un bloque de casco del mod, que va tenido, o -1 si es de otra clase. */
+    static int paint(BlockState state) {
+        return state.getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h ? h.paint : -1;
+    }
+
     /** El color medio del dibujo de una cara. */
     static int average(TextureAtlasSprite sprite) {
         return own(sprite) & 0xFFFFFF;
@@ -183,7 +206,8 @@ public final class Patina {
 
     /** El aspecto de un bloque de un pecio. Uno por hilo. */
     static final class Look {
-        private float age, shallow;
+        private float age, shallow, deep;
+        private double[] over;
         private int coat;
         private Direction up;
         private BlockGetter level;
@@ -193,7 +217,7 @@ public final class Patina {
         /** Los dibujos que lleva la cara que se ha preparado con face, o null; y si la patina ya la tapa entera. */
         TextureAtlasSprite veil, run;
         boolean full;
-        private int own;
+        private int own, paint;
         private boolean top, wash;
         /** Donde empieza el cuadro del dibujo que le toca a esta cara. */
         private double u0, v0;
@@ -210,8 +234,11 @@ public final class Patina {
                 if (age <= 0) return false;
                 coat = COATS.computeIfAbsent(state.getBlock(), b -> classify(b, state));
                 if (coat == NONE) return false;
+                paint = paint(state);
                 up = w.up;
                 shallow = w.shallow;
+                deep = w.deep;
+                over = w.over;
                 this.level = level;
                 pos.set(where);
                 art = art();
@@ -225,9 +252,12 @@ public final class Patina {
         boolean alone(BlockState state, BlockPos where, float age) {
             coat = COATS.computeIfAbsent(state.getBlock(), b -> classify(b, state));
             if (coat == NONE) return false;
+            paint = paint(state);
             this.age = age;
             up = Direction.UP;
             shallow = 0;
+            deep = 0.3f;
+            over = null;
             level = net.minecraft.world.level.EmptyBlockGetter.INSTANCE;
             pos.set(where);
             art = art();
@@ -255,12 +285,13 @@ public final class Patina {
 
         private double u(double x, double y, double z) {
             // El eje de una cara vertical que no es ni su frente ni la altura.
+            if (side.getAxis() == up.getAxis() && up.getAxis() == Direction.Axis.X) return across(x, y, z);
             boolean first = side.getAxis() == up.getAxis() || side.getAxis() != (up.getAxis() == Direction.Axis.X ? Direction.Axis.Y : Direction.Axis.X);
             return first ? along(x, y, z) : across(x, y, z);
         }
 
         private double v(double x, double y, double z) {
-            return side.getAxis() == up.getAxis() ? across(x, y, z) : -high(x, y, z);
+            return side.getAxis() != up.getAxis() ? -high(x, y, z) : up.getAxis() == Direction.Axis.X ? along(x, y, z) : across(x, y, z);
         }
 
         /** Prepara una cara: que dibujos lleva encima. */
@@ -269,19 +300,25 @@ public final class Patina {
             veil = run = null;
             full = false;
             int c = own(sprite);
-            own = c & 0xFFFFFF;
+            own = paint >= 0 ? paint : c & 0xFFFFFF;
             // Por una grieta se ve el canto de la chapa: ahi no llega el lodo.
             top = side == up && coat != Tint.GLASS && open(at.setWithOffset(pos, up));
             // Lo que tiene huecos, y lo que ya es claro y con dibujo propio, no se tapa: se tine.
             wash = c >>> 24 != 0 || Tint.cover(coat, 1) == 0 && !top;
             if (wash) return;
-            double cover = top ? Math.min(1, 2.2 * ripe) : Tint.cover(coat, ripe);
+            // En una cubierta de madera el lodo nunca la tapa del todo: entre medias se siguen viendo las tablas.
+            double cover = top ? Math.min(coat == Tint.WOOD ? 0.62 : 1, 2.2 * ripe) : Tint.cover(coat, ripe);
             int stage = (int) Math.ceil(cover * STAGES) - 1;
             if (stage < 0) return;
             u0 = Math.floor(u(0.5, 0.5, 0.5));
             v0 = Math.floor(v(0.5, 0.5, 0.5));
             boolean flat = side.getAxis() == up.getAxis();
-            veil = (flat ? art.top : art.side)[((int) (long) v0 & 3) * 4 + ((int) (long) u0 & 3)][Math.min(STAGES - 1, stage)];
+            // El dibujo del costado sigue de un bloque a otro durante ocho, y cada franja empieza en otro sitio: no se ve que se repite.
+            int row = (int) (long) v0, column = (int) (long) u0;
+            // El costado de un barco tumbado no es una cubierta: se le siguen viendo las planchas, con todo lo que le ha crecido encima.
+            if (flat && up.getAxis() != Direction.Axis.Y && coat != Tint.WOOD && coat != Tint.CLOTH) veil = art.crust[(row & 7) * 8 + (column + 3 * (hash(row >> 3, 5, side.getAxis().ordinal()) & 7) & 7)][Math.min(STAGES - 1, stage)];
+            else veil = flat ? art.top[(row & 3) * 4 + (column & 3)][Math.min(STAGES - 1, stage)]
+                    : art.side[(row & 7) * 8 + (column + 3 * (hash(row >> 3, 5, side.getAxis().ordinal()) & 7) & 7)][Math.min(STAGES - 1, stage)];
             full = stage >= STAGES - 1;
             if (!flat && ripe > 0.35) run = drain();
         }
@@ -292,13 +329,19 @@ public final class Patina {
                 boolean end = open(at.setWithOffset(pos, up.getStepX() * n, up.getStepY() * n, up.getStepZ() * n));
                 if (!end && open(at.move(side))) continue;
                 int h = hash(at.setWithOffset(pos, up.getStepX() * n, up.getStepY() * n, up.getStepZ() * n).getX(), at.getY(), at.getZ() * 7 + side.ordinal()) >>> 5;
-                return (h & 3) == 0 ? null : art.runs[h >> 2 & 3][n - 1];
+                return (h & 1) == 0 ? null : art.runs[h >> 2 & 3][n - 1];
             }
             return null;
         }
 
         private boolean open(BlockPos at) {
             return !level.getBlockState(at).isSolidRender(level, at);
+        }
+
+        /** Para una lengua de chapa que se sale de su bloque: el dibujo sigue en el cuadro de al lado. */
+        void slide(double x, double y, double z) {
+            u0 = Math.floor(u(x, y, z));
+            v0 = Math.floor(v(x, y, z));
         }
 
         double veilU(double x, double y, double z) {
@@ -309,19 +352,25 @@ public final class Patina {
             return Math.max(0, Math.min(1, v(x, y, z) - v0));
         }
 
+        private double above(double x, double y, double z) {
+            double[] o = over;
+            return o == null ? -100 : o[0] * (pos.getX() + x) + o[1] * (pos.getY() + y) + o[2] * (pos.getZ() + z) + o[3];
+        }
+
         /** El tinte de la patina en un punto de la cara preparada. */
         int tint(double x, double y, double z) {
             double a = along(x, y, z), h = high(x, y, z), c = across(x, y, z);
-            return Tint.color(coat, own, top, Tint.ripe(coat, age, a, h, c), shallow, a, h, c);
+            return Tint.color(coat, own, top, Tint.ripe(coat, age, a, h, c), shallow, above(x, y, z), a, h, c);
         }
 
         /** Por lo que se multiplica el dibujo del propio bloque en ese punto, o blanco si no se toca. */
         int wash(int tint) {
-            return wash ? Tint.wash(own, tint) : 0xFFFFFF;
+            return washed() ? Tint.wash(own, tint) : 0xFFFFFF;
         }
 
+        /** Lo que asoma entre las manchas de oxido es la pintura vieja, apagada, y no la recien dada. */
         boolean washed() {
-            return wash;
+            return wash || !full;
         }
 
         /** Lo cambiado que esta, de 0 a 1. */
@@ -332,7 +381,7 @@ public final class Patina {
         /** Los carambanos que cuelgan de este bloque, o null. */
         TextureAtlasSprite drip() {
             int luck = hash(pos.getX(), pos.getY(), pos.getZ()) >>> 7 & 7;
-            if (ripe < 0.45 || coat == Tint.GLASS || coat == Tint.CLOTH || luck > 4) return null;
+            if (ripe < 0.45 || coat == Tint.GLASS || coat == Tint.CLOTH || luck > 1 + 6 * deep) return null;
             Direction down = up.getOpposite();
             if (!open(at.setWithOffset(pos, down)) || open(at.set(pos))) return null;
             boolean edge = false;
@@ -343,7 +392,7 @@ public final class Patina {
         }
 
         float dripLength() {
-            return (float) (0.35 + 0.8 * (ripe - 0.45) / 0.55 * (0.3 + (hash(pos.getX(), pos.getY(), pos.getZ()) >>> 14 & 255) / 255.0));
+            return (float) (0.3 + (0.5 + 1.2 * deep) * (ripe - 0.45) / 0.55 * (0.3 + (hash(pos.getX(), pos.getY(), pos.getZ()) >>> 14 & 255) / 255.0));
         }
 
         int dripTint() {

@@ -102,7 +102,7 @@ final class Stream {
         double sign = jet.dir();
         pose.orientation().transform(N.set(axis == 0 ? sign : 0, axis == 1 ? sign : 0, axis == 2 ? sign : 0));
         // De una sala a la de al lado el agua se ve pasar por la puerta: no hace falta ninguna cascada.
-        if (!crack && Math.abs(N.y) < 0.6 && ship.running.joined(jet.from(), jet.room())) return false;
+        if (!crack && Math.abs(N.y) < 0.6 && ship.running.joined(jet.from(), jet.room()) || ship.running.fused(jet.from(), jet.room())) return false;
         // El mar que se mete por encima de la borda: mas abajo de la linea del agua la cubierta ya esta tapada por el propio mar, y solo se ve caer en esa linea.
         boolean brim = jet.from() == 0 && !crack && N.y < -0.3;
         if (brim) {

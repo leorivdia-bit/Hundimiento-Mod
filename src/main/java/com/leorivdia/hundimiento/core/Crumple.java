@@ -101,33 +101,45 @@ public final class Crumple {
         return low;
     }
 
-    /** Aplasta por abajo segun lo que se ha clavado cada columna. share es la parte que se lleva el casco y done lo ya aplastado antes. */
-    public void press(float[] gap, float[] share, double depth, float[] done) {
+    /**
+     * Aplasta por abajo donde golpea. Un casco es una viga: la chapa cede en el sitio que recibe el golpe, y de ahi hacia el resto se acaba en pocos metros; lo demas
+     * sigue recto. Por eso no copia cada bache del fondo. start es la columna que toca primero y whole, de 0 a 1, si ha caido plano y apoya casi entero.
+     */
+    public void press(float[] gap, float[] share, double depth, float[] done, int start, double whole) {
         float[] field = new float[bottom.length];
+        boolean alongU = nu >= nv;
+        double length = Math.max(nu, nv), reach = Math.max(5, 0.13 * length), at = alongU ? start % nu : start / nu, worst = 0;
+        // Lo que se clava de media en la zona del golpe: ahi cede por igual de lado a lado.
+        double sum = 0, count = 0;
         for (int c = 0; c < field.length; c++) {
-            if (first[c] < 0 || gap[c] >= depth) continue;
-            double d = (depth - Math.max(gap[c], -0.5f)) * share[c] * (0.65 + 0.7 * noise(c % nu, c / nu, Math.max(7, 0.07 * Math.max(nu, nv)), 1));
-            field[c] = (float) Math.min(d / (1 + 1.5 * done[c]), Math.max(0, 0.35 * height - done[c]));
+            if (first[c] < 0) continue;
+            double far = Math.abs((alongU ? c % nu : c / nu) - at);
+            if (far > reach || gap[c] >= depth) continue;
+            sum += (depth - Math.max(gap[c], -0.5f)) * share[c];
+            count++;
+        }
+        if (count == 0) return;
+        worst = sum / count;
+        for (int c = 0; c < field.length; c++) {
+            if (first[c] < 0 || share[c] <= 0) continue;
+            double far = Math.abs((alongU ? c % nu : c / nu) - at), near = Math.max(0, 1 - far / reach);
+            double d = worst * Math.max(near, 0.45 * whole);
+            field[c] = (float) Math.min(d / (1 + 1.5 * done[c]), Math.max(0, 0.3 * height - done[c]));
         }
         settle(field, bottom, realBottom);
     }
 
     /**
-     * Desploma las cubiertas. near va de 0 a 1 segun lo cerca que este la columna del extremo roto, y violence crece con la
-     * velocidad del golpe.
+     * Desploma las cubiertas junto a un extremo roto, que se han quedado sin nada que las sujete: bajan en rampa recta hacia la rotura, como las del Titanic.
+     * Al que ha reventado por el camino se le hunde ademas toda la obra muerta de una pieza, piso sobre piso. En ningun caso se ondulan.
      */
-    public void slump(float[] near, double violence, float[] done) {
+    public void slump(float[] near, double violence, double frail, float[] done) {
         float[] field = new float[top.length];
-        // En un barco grande los hundimientos son anchos: una cubierta entera que cede, no un sembrado de baches.
-        double wide = Math.max(9, 0.11 * Math.max(nu, nv));
-        int tall = roof();
+        int tall = roof(), pancake = frail > 1.25 ? (int) Math.round(Math.min(4, 1.2 * violence * (frail - 1))) : 0;
         for (int c = 0; c < field.length; c++) {
             if (first[c] < 0) continue;
-            int u = c % nu, v = c / nu;
-            double open = near[c] * near[c] * 0.38 * height * Math.min(1, 0.45 + violence * 0.3) * (0.7 + 0.6 * noise(u, v, wide, 2));
-            // Lo que se vence es lo ligero, las cubiertas de arriba; donde solo hay casco aguanta mucho mas.
-            double patch = Math.max(0, noise(u, v, 1.3 * wide, 3) - 0.5) * 7 * Math.min(1.4, violence * 0.45) * (last[c] < 0.72 * tall ? 0.35 : 1);
-            field[c] = (float) Math.min((open + patch) / (1 + 1.5 * done[c]), Math.max(0, 0.42 * height - done[c]));
+            double open = Math.max(0, near[c] - 0.25) / 0.75 * 0.40 * height * Math.min(1, 0.45 + violence * 0.3), flat = last[c] >= 0.72 * tall ? pancake : 0;
+            field[c] = (float) Math.min(Math.max(open, flat) / (1 + 1.5 * done[c]), Math.max(0, 0.42 * height - done[c]));
         }
         settle(field, top, realTop);
     }

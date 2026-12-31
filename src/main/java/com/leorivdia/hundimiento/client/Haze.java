@@ -1,5 +1,7 @@
 package com.leorivdia.hundimiento.client;
 
+import com.leorivdia.hundimiento.Config;
+import net.minecraft.client.renderer.GameRenderer;
 import com.leorivdia.hundimiento.core.HullLayout;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
@@ -12,7 +14,7 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.joml.Vector3d;
 
 /** El humo de un incendio visto desde fuera, saliendo por las aberturas, y desde dentro, cuando no deja ver nada. */
-final class Haze {
+public final class Haze {
     private static final Vector3d TMP = new Vector3d();
     private static float inside;
     private static long last;
@@ -60,6 +62,15 @@ final class Haze {
     /** Solo para las pruebas: agua limpia, para ver el fondo entero. */
     static boolean clear;
 
+    /** Hasta donde llega el color al fondo del mar cuando es transparente: como si nunca hubiera mas de estos bloques de agua encima. */
+    private static final double SHALLOW = 13;
+
+    /** Si se esta mirando bajo el agua y el mar es transparente. */
+    public static boolean bright() {
+        Minecraft mc = Minecraft.getInstance();
+        return Config.MAR_CLARO.get() && mc.level != null && mc.gameRenderer.getMainCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER;
+    }
+
     static void onFog(ViewportEvent.RenderFog event) {
         if (clear) {
             event.setNearPlaneDistance(60);
@@ -68,6 +79,14 @@ final class Haze {
             return;
         }
         float thick = around(event.getCamera().getPosition());
+        if (thick <= 0 && Config.MAR_CLARO.get() && event.getCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER) {
+            // Se va perdiendo en el azul, pero un transatlantico entero se ve de punta a punta.
+            float reach = Math.max(200, Minecraft.getInstance().options.getEffectiveRenderDistance() * 16f);
+            event.setNearPlaneDistance(-0.12f * reach);
+            event.setFarPlaneDistance(reach);
+            event.setCanceled(true);
+            return;
+        }
         if (thick <= 0) return;
         float far = (float) (3 + 40 * Math.pow(1 - thick, 2.5));
         if (far >= event.getFarPlaneDistance()) return;
@@ -76,7 +95,28 @@ final class Haze {
         event.setCanceled(true);
     }
 
+    /**
+     * El agua se come la luz: primero el rojo, a los pocos metros; luego el verde; y el azul el ultimo. Por eso cerca de la superficie todo es turquesa, a
+     * treinta metros azul, y a partir de doscientos no llega nada y solo se ve lo que alumbra un foco. Con vision nocturna queda un resto para orientarse.
+     */
+    private static void depths(ViewportEvent.ComputeFogColor event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null || !Config.PROFUNDIDAD.get() || Shaders.on() && !Shaders.ours() || event.getCamera().getFluidInCamera() != net.minecraft.world.level.material.FogType.WATER) return;
+        Vec3 eye = event.getCamera().getPosition();
+        var at = event.getCamera().getBlockPosition();
+        double depth = Math.max(0, mc.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ()) - eye.y);
+        if (Config.MAR_CLARO.get()) depth = Math.min(depth, SHALLOW);
+        int tint = mc.level.getBiome(at).value().getWaterColor();
+        double day = 0.04 + 0.96 * Math.max(0, Math.min(1, (mc.level.getSkyDarken((float) event.getPartialTick()) - 0.2) / 0.8)), eyes = 0.55 + 0.45 * mc.player.getWaterVision();
+        double r = (tint >> 16 & 255) / 255.0 * 0.38 * day * eyes * Math.exp(-0.20 * depth), g = (tint >> 8 & 255) / 255.0 * 0.80 * day * eyes * Math.exp(-0.050 * depth), b = (tint & 255) / 255.0 * 0.72 * day * eyes * Math.exp(-0.022 * depth);
+        double low = 0.012 + 0.15 * (mc.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION) ? GameRenderer.getNightVisionScale(mc.player, (float) event.getPartialTick()) : 0), lack = Math.max(0, 1 - Math.max(g, b) / low);
+        event.setRed((float) (r + low * 0.14 * lack));
+        event.setGreen((float) (g + low * 0.56 * lack));
+        event.setBlue((float) (b + low * lack));
+    }
+
     static void onFogColor(ViewportEvent.ComputeFogColor event) {
+        depths(event);
         if (inside <= 0.01f) return;
         float k = Math.min(1, inside * 1.3f);
         event.setRed(event.getRed() * (1 - k) + 0.07f * k);

@@ -304,7 +304,7 @@ final class PruebaChoques {
                         check(drift[0] < 6 && drift[1] < 0.7, "y una vez acostada no se mueve: " + num(drift[0]) + " grados y " + num(drift[1]) + " bloques");
                     }
                     // Unas veces se cierran como una navaja, otras la mitad inundada arrastra a la otra, y otras flotan unidas hasta que la chapa cede.
-                    check(hinged > 160 && hinged < 2400, "las mitades aguantan unidas un rato y acaban soltandose: " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados y levantadas hasta " + num(dragged));
+                    check(hinged > 10 && hinged < 2400, "las mitades (de madera, que parte en seco) cuelgan un momento unidas y se sueltan: " + num(hinged / 20.0) + " s, dobladas " + num(bent) + " grados y levantadas hasta " + num(dragged));
                     int now = tally(level, Blocks.ACACIA_PLANKS);
                     check(now == START.get(Blocks.ACACIA_PLANKS), "no se pierde ningun bloque: " + START.get(Blocks.ACACIA_PLANKS) + " -> " + now + where);
                     for (ServerSubLevel piece : ShipManager.SPLITS.keySet()) log("mitad a altura " + num(piece.logicalPose().position().y()) + ", la otra a " + num(liner.body().logicalPose().position().y()));

@@ -33,6 +33,16 @@ public abstract class ModelBlockRendererMixin {
             b3 = Math.max(b3, 0.72f);
             l0 = l1 = l2 = l3 = warp.light(level, quad, l0);
         }
+        // Las lenguas de un canto roto salen de la cara a la que siguen.
+        java.util.List<BakedQuad> fringe = warp.fringe(quad);
+        if (fringe != null) {
+            for (int i = 0; i < fringe.size(); i++) {
+                float k = warp.fringeGlow(i);
+                original.call(level, state, pos, out, pose, fringe.get(i), Math.min(1, b0 * k), Math.min(1, b1 * k), Math.min(1, b2 * k), Math.min(1, b3 * k), l0, l1, l2, l3, overlay);
+            }
+            VertexConsumer over = warp.over();
+            if (over != null) for (BakedQuad q : warp.fringeOver()) original.call(level, state, pos, over, pose, q, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
+        }
         if (!warp.carved()) {
             hundimiento$put(warp, level, state, pos, out, pose, quad, b0, b1, b2, b3, l0, l1, l2, l3, overlay, original);
             return;

@@ -16,7 +16,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -61,7 +60,9 @@ final class Landing {
     private final ArrayDeque<BlockState> spoil = new ArrayDeque<>();
     private final double power;
     private int group, hole, age, cracked, moved;
-    private boolean tidying, done, shaped;
+    private boolean tidying, done, shaped, rock;
+    /** En un fondo blando, lo que se clava cada columna: el casco no se aplasta. */
+    private float @Nullable [] sunk;
     private @Nullable CompletableFuture<List<Loose.Drop>> loose;
     private @Nullable ArrayDeque<PlotChunkHolder> unchecked;
 
@@ -183,7 +184,7 @@ final class Landing {
         Vector3d up = pose.orientation().transformInverse(new Vector3d(0, 1, 0));
         Crumple c = new Crumple(g, up.x, up.y, up.z, random.nextLong());
         int n = c.first.length, start = -1;
-        float[] gap = new float[n], share = new float[n], force = new float[n], doneBelow = new float[n], doneAbove = new float[n], near = new float[n];
+        float[] gap = new float[n], share = new float[n], force = new float[n], doneBelow = new float[n];
         long[] column = new long[n];
         int[] tops = new int[n];
         Vector3d p = new Vector3d();
@@ -216,8 +217,6 @@ final class Landing {
         if (start < 0) return null;
         double resist = Config.RESISTENCIA.get();
         boolean digs = Config.ROMPE_TERRENO.get();
-        double tough = 0;
-        int felt = 0;
         for (int k = 0; k < n; k++) {
             if (gap[k] == Float.MAX_VALUE) continue;
             gap[k] -= (float) Math.max(-0.5, Math.min(2, lowest));
@@ -226,8 +225,6 @@ final class Landing {
             int i = c.index(k, c.first[k]);
             BlockState hull = level.getBlockState(cell(g, i));
             double fh = Math.max(40, Math.min(1200, Toughness.energy(hull) * 0.3)) * resist, fs = !digs ? 1e7 : give(soil);
-            tough += Toughness.energy(hull);
-            felt++;
             boolean soft = digs && Toughness.isSoil(soil);
             // Cada uno cede en proporcion a lo blando que es, pero siempre se nota en los dos.
             double part = fs / (fs + fh);
@@ -250,6 +247,9 @@ final class Landing {
         double most = Math.min(0.45 * c.height, (1 + 1.3 * speed) * (1 + 0.5 * focus) * Math.max(0.3, Math.min(2.5, strength)));
         // El agua que arrastra el casco empuja casi tanto como el propio barco.
         double depth = c.penetration(gap, force, 2 * energy * strength, most);
+        // Que hay justo donde pega: en barro o arena el que se abre es el fondo, y el casco llega casi entero, como en los pecios de verdad. Solo la roca lo aplasta.
+        BlockState under0 = level.getBlockState(at.set(Furrow.x(column[start]), tops[start] - 1, Furrow.z(column[start])));
+        boolean rock = digs && !mud && !Toughness.isSoil(under0) && !Toughness.isSnow(under0) || !digs;
         // En un fondo blando el que cede es el barro, no una caja de hierro: solo se arruga lo que es mas debil que el suelo.
         depth = Math.max(depth, Math.min(most, (mud ? 0.4 : 0.7) * speed * strength));
         if (depth < 0.6) return null;
@@ -260,15 +260,9 @@ final class Landing {
             if (c.first[k] < 0) continue;
             long key = Ship.columnKey(c.axis, cu + k % c.nu, cv + k / c.nu);
             doneBelow[k] = ship.pressed.get(key);
-            doneAbove[k] = ship.slumped.get(key);
-            near[k] = ship.nearBreak(c.axis, cu + k % c.nu, cv + k / c.nu, alongX);
         }
-        c.press(gap, share, depth, doneBelow);
-        // Al que ha llegado entero se le hunden poco las cubiertas; el que ha reventado y perdido chapas por el camino se aplasta como un acordeon.
-        double frail = ship.ruin().frail();
-        // Una caja pequena aguanta lo que a un trasatlantico le hunde las cubiertas: cuanto mas ancho es un techo, menos lo sostienen sus paredes.
-        double wide = Math.max(0, Math.min(1, (Math.min(g.nx, g.nz) - 7) / 12.0)), firm = Math.min(1, 500 / Math.max(1, tough / Math.max(1, felt)));
-        c.slump(near, Math.max(0, speed - 1) * Math.min(1.5, strength) * frail * wide * firm, doneAbove);
+        if (rock && !Config.ARMAZON.get()) c.press(gap, share, Math.min(depth, 5), doneBelow, start, 1 - focus);
+        // Las cubiertas que ceden no bajan cubo a cubo: caen en panos y en laminas, y eso lo pone Scars.
         for (int k = 0; k < n; k++) {
             if (c.bottom[k] == 0 && c.top[k] == 0) continue;
             long key = Ship.columnKey(c.axis, cu + k % c.nu, cv + k / c.nu);
@@ -278,6 +272,11 @@ final class Landing {
         c.run(start);
 
         Landing l = new Landing(ship, c, g, speed);
+        l.rock = rock;
+        if (!rock) {
+            l.sunk = new float[n];
+            for (int k = 0; k < n; k++) if (c.first[k] >= 0 && gap[k] < depth) l.sunk[k] = (float) Math.min(depth, depth - gap[k]);
+        }
         // Como se reparte por el casco el golpe del fondo, y su fuerza: se para en unas decimas de segundo con toda el agua que lleva dentro.
         if (ship.sim() != null) {
             double total = 0;
@@ -373,13 +372,13 @@ final class Landing {
         for (int k = 0; k < most && hole < holes.size() && System.nanoTime() < end; k++) dig(holes.get(hole++));
         if (!shaped && group >= crumple.groups()) {
             shaped = true;
-            ship.plating().landing(crumple, box, power);
+            if (!Config.ARMAZON.get()) ship.plating().landing(crumple, box, power, rock, sunk);
         }
         // Cuando ya se ha arrugado, lo que se ha quedado suelto cae en su sitio.
-        if (hole >= holes.size() && group >= crumple.groups() && age > 20) tidying = true;
+        if (hole >= holes.size() && group >= crumple.groups() && age > (crumple.groups() == 0 ? 2 : 20)) tidying = true;
         if (tidying && !done) done = tidy(end);
         if (age < 70) dust();
-        if (done && age > 40 || age > 1500) {
+        if (done && age > (crumple.groups() == 0 ? 4 : 40) || age > 1500) {
             stop();
             Hundimiento.LOG.info("El casco {} ha tocado fondo: {} bloques recolocados, {} agrietados, {} de terreno", ship.body.getUniqueId(), moved, cracked, spoil.size());
             return true;
@@ -448,7 +447,7 @@ final class Landing {
         Splitting.bulk(level, ship.body, () -> {
             ship.moving = true;
             try {
-                mend();
+                if (!Config.ARMAZON.get()) mend();
             } finally {
                 ship.moving = false;
             }
@@ -472,7 +471,7 @@ final class Landing {
             BlockPos to = p.offset().offset(fall.multiply(Math.max(0, drop.steps())));
             BlockState there = level.getBlockState(to);
             if (drop.steps() >= 0 && (there.isAir() || there.canBeReplaced() || there.getCollisionShape(level, to).isEmpty())) {
-                if (!there.isAir()) level.destroyBlock(to, true);
+                if (!there.isAir()) Spill.smash(level, to);
                 level.setBlock(to, p.state(), Breaker.QUIET);
                 if (p.data() != null) restore(to, p.data());
                 moved++;
@@ -480,8 +479,7 @@ final class Landing {
             }
             Vector3d at = pose.transformPosition(new Vector3d(p.offset().getX() + 0.5, p.offset().getY() + 0.5, p.offset().getZ() + 0.5));
             if (!Rubble.put(level, BlockPos.containing(at.x, at.y, at.z), new Debris.Piece(BlockPos.ZERO, p.state(), p.data()), level.random)) {
-                ItemStack item = new ItemStack(p.state().getBlock());
-                if (!item.isEmpty()) Block.popResource(level, BlockPos.containing(at.x, at.y, at.z), item);
+                Spill.leave(level, BlockPos.containing(at.x, at.y, at.z), p.state());
             }
         }
     }
@@ -496,7 +494,7 @@ final class Landing {
             int x0 = chunk.getPos().getMinBlockX(), y0 = chunk.getSectionYFromSectionIndex(i) << 4, z0 = chunk.getPos().getMinBlockZ();
             for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                 BlockState state = sections[i].getBlockState(x, y, z);
-                if (!state.isAir() && !state.canSurvive(level, at.set(x0 + x, y0 + y, z0 + z))) level.destroyBlock(at.immutable(), true);
+                if (!state.isAir() && !state.canSurvive(level, at.set(x0 + x, y0 + y, z0 + z))) Spill.smash(level, at.immutable());
             }
         }
     }
@@ -525,7 +523,7 @@ final class Landing {
             if (state.isAir() || Toughness.energy(state) >= Toughness.UNBREAKABLE || !ship.hasRoomFor(to)) continue;
             if (!there.isAir()) {
                 if (!there.canBeReplaced() && !there.getCollisionShape(level, to).isEmpty()) continue;
-                level.destroyBlock(to, true);
+                Spill.smash(level, to);
             }
             CompoundTag data = Breaker.lift(level, from);
             level.setBlock(to, state, Breaker.QUIET);
@@ -544,7 +542,7 @@ final class Landing {
     private void fallOff(BlockPos from, BlockState state) {
         if (state.isAir() || Toughness.energy(state) >= Toughness.UNBREAKABLE) return;
         if (state.hasBlockEntity() || state.getCollisionShape(level, from).isEmpty()) {
-            level.destroyBlock(from, true);
+            Spill.smash(level, from);
             return;
         }
         level.setBlock(from, Blocks.AIR.defaultBlockState(), Breaker.QUIET);
@@ -571,7 +569,7 @@ final class Landing {
             BlockState state = level.getBlockState(at.set(h.x, y, h.z));
             if (Toughness.energy(state) >= Toughness.UNBREAKABLE) return;
             state = com.leorivdia.hundimiento.wreck.Scrap.origin(level, at, state);
-            if (state.hasBlockEntity()) level.destroyBlock(at, true);
+            if (state.hasBlockEntity()) Spill.smash(level, at);
             else if (Rubble.isLoose(level, at) && !state.isAir() && state.getFluidState().isEmpty()) {
                 ship.litter().add(state);
                 Rubble.pick(level, at);

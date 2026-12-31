@@ -4,10 +4,10 @@ set -euo pipefail
 mkdir -p "$1"
 get() {
   local url
-  url=$(curl -fsSL -A "hundimiento-ci" "https://api.modrinth.com/v2/project/$1/version?loaders=%5B%22neoforge%22%5D&game_versions=%5B%221.21.1%22%5D" |
+  url=$(curl -fsSL --retry 5 --retry-all-errors -A "hundimiento-ci" "https://api.modrinth.com/v2/project/$1/version?loaders=%5B%22neoforge%22%5D&game_versions=%5B%221.21.1%22%5D" |
     jq -r --arg v "$2" '[.[] | select(.version_number | contains($v))][0].files | (map(select(.primary))[0] // .[0]).url')
   echo "$1 -> $url"
-  curl -fsSL -A "hundimiento-ci" -o "$3/$1.jar" "$url"
+  curl -fsSL --retry 5 --retry-all-errors -A "hundimiento-ci" -o "$3/$1.jar" "$url"
 }
 get sable 2.0.7 "$1"
 get create 6.0.10 "$1"

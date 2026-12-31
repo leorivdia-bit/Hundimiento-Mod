@@ -55,14 +55,15 @@ float streak(vec2 p, vec2 way) {
 
 // Agua que cae por un hueco entre dos salas, o la pared de mar que asoma por una via: baja con hebras de espuma.
 vec4 curtain(vec3 face, float rough) {
-    vec2 p = vec2(uv.x, uv.y + Seconds * 2.4);
+    // Baja deprisa, con hilos blancos de aire y huecos por los que se ve lo de detras: no es una lamina de plastico.
+    vec2 p = vec2(uv.x, uv.y + Seconds * 3.4);
     vec2 cell = floor(p * 16.0) / 16.0;
-    vec2 dx = dFdx(uv) * SpriteRect.zw, dy = dFdy(uv) * SpriteRect.zw;
-    vec4 texel = textureGrad(Sampler0, SpriteRect.xy + fract(p) * SpriteRect.zw, dx, dy);
-    float strand = noise(vec2(cell.x * 3.1, cell.y * 0.7)) * 0.6 + noise(vec2(cell.x * 8.0 + 5.0, cell.y * 1.7)) * 0.4;
-    float foam = step(0.74 - 0.16 * rough, strand) * 0.32 + step(0.86 - 0.14 * rough, strand) * 0.4;
-    vec3 color = mix(texel.rgb * WaterTint * light, light * vec3(0.88, 0.94, 1.0), foam);
-    return vec4(color, min(0.96, 0.74 + foam * 0.25));
+    float strand = noise(vec2(cell.x * 2.4, cell.y * 0.45)) * 0.45 + noise(vec2(cell.x * 6.3 + 5.0, cell.y * 0.9)) * 0.33 + noise(vec2(cell.x * 14.0 + 9.0, cell.y * 1.9)) * 0.22;
+    float white = clamp((0.25 + 0.75 * rough) * (0.20 + 1.5 * strand * strand), 0.0, 1.0);
+    white = floor(white * 6.0 + 0.5) / 6.0;
+    vec4 texel = textureLod(Sampler0, SpriteRect.xy + fract(p) * SpriteRect.zw, 0.0);
+    vec3 color = mix(mix(texel.rgb, vec3(0.75), 0.35) * WaterTint * light * 1.2, light * vec3(0.90, 0.95, 1.0), white);
+    return vec4(color, mix(0.38, 0.78, white) * (0.55 + 0.45 * smoothstep(0.25, 0.5, strand)));
 }
 
 void sheet(float rough) {
@@ -90,10 +91,11 @@ void sheet(float rough) {
         // Agua de sala de maquinas: turbia y parda, con manchas que hacen aguas de colores.
         vec2 q = floor(one * 16.0) / 16.0;
         float film = noise(q * 0.45 + vec2(Seconds * 0.05, -Seconds * 0.04)) * 0.65 + noise(q * 1.7 - vec2(Seconds * 0.07, 0.0)) * 0.35;
-        water = mix(water, light * vec3(0.10, 0.085, 0.06), 0.62);
-        slick = smoothstep(0.46, 0.60, film);
-        float band = film * 9.0 + dot(ripple, vec2(3.0));
-        sheen = 0.5 + 0.5 * cos(6.2832 * (band + vec3(0.0, 0.33, 0.67)));
+        water = mix(water, water * vec3(0.72, 0.68, 0.58), 0.7);
+        // Una pelicula de aceite es finisima: plateada en el borde, con colores muy lavados en el centro, y sin contorno marcado.
+        slick = smoothstep(0.44, 0.78, film) * smoothstep(0.05, 0.4, deep);
+        float band = film * 4.0 + dot(ripple, vec2(1.2));
+        sheen = mix(vec3(0.55), 0.5 + 0.5 * cos(6.2832 * (band + vec3(0.0, 0.33, 0.67))), 0.45);
     }
 
     // Reflejo: casi nada mirando hacia abajo, casi un espejo a ras del agua.
@@ -107,7 +109,7 @@ void sheet(float rough) {
     float glint = pow(max(dot(reflect(view, normal), sun), 0.0), 120.0);
     color += light * glint * (0.08 + 0.35 * open);
 
-    color = mix(color, light * (vec3(0.05, 0.045, 0.04) + 0.20 * sheen * clamp(0.35 + fresnel * 2.0, 0.0, 1.0)), slick * 0.6);
+    color = mix(color, light * sheen * vec3(0.52, 0.52, 0.50), slick * (0.10 + 0.22 * clamp(fresnel * 2.5, 0.0, 1.0)));
 
     // Espuma en los bordes y donde cae el agua, dibujada en la rejilla de 16 pixeles por bloque del juego.
     float beat = floor(Seconds * 6.0) / 6.0;
@@ -121,14 +123,21 @@ void sheet(float rough) {
         pattern = mix(still, strands, smoothstep(0.4, 2.5, rapid) * 0.8);
     }
     float cover = pattern + rough * 0.78;
-    float foam = step(0.94, cover) * 0.34 + step(1.06, cover) * 0.38;
-    color = mix(color, light * vec3(0.88, 0.94, 1.0), foam);
+    // Sin agua revuelta no hay espuma: ni un cuadradito suelto.
+    // El agua batida se llena de burbujas: toda ella se aclara, y encima lleva hebras de espuma que van de menos a mas, no manchas recortadas.
+    float milky = 0.42 * smoothstep(0.12, 0.8, rough);
+    color = mix(color, light * vec3(0.50, 0.64, 0.74), milky);
+    float foam = floor(smoothstep(0.82, 1.42, cover) * 5.0 + 0.5) / 5.0 * 0.62 * smoothstep(0.05, 0.16, rough);
+    color = mix(color, light * vec3(0.84, 0.91, 0.97), foam);
 
     // Una lamina fina deja ver el suelo mojado que tiene debajo.
     float alpha = clamp(max(texel.a, 0.72) * mix(0.42, 1.0, smoothstep(0.0, 0.6, deep)) + fresnel * 0.2 + foam * 0.3, 0.0, 0.97);
+    // En la orilla la lamina se afina hasta desaparecer.
+    float shore = smoothstep(0.0, 0.10, deep);
+    alpha *= shore;
     if (Veil > 0.5) {
         // Un velo del color del agua, para que en una bodega a oscuras tambien se note que esta inundada.
-        alpha = max(0.10 + 0.24 * smoothstep(0.0, 0.6, deep) + slick * 0.30, foam > 0.0 ? foam + 0.12 : 0.0);
+        alpha = max(0.10 + 0.24 * smoothstep(0.0, 0.6, deep) + slick * 0.05, foam > 0.02 ? foam + 0.12 : 0.0) * shore;
     }
     fragColor = linear_fog(vec4(color, alpha), fogDistance, FogStart, FogEnd, FogColor);
 }

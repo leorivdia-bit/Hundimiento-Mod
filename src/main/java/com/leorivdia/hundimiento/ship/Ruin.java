@@ -85,7 +85,7 @@ final class Ruin {
         Pose3dc pose = ship.body.logicalPose();
         Vector3d cut = pose.transformPositionInverse(new Vector3d(end[0])), way = pose.orientation().transformInverse(new Vector3d(end[1]));
         int at = (int) Math.floor(alongX ? cut.x : cut.z), into = (alongX ? way.x : way.z) > 0 ? -1 : 1, cross = alongX ? g.nz : g.nx;
-        for (int k = 0, done = 0; k < 40 && done < Math.min(6, 1 + cross / 6); k++) {
+        for (int k = 0, done = ship.plating().moulded() ? 99 : 0; k < 40 && done < Math.min(6, 1 + cross / 6); k++) {
             BlockPos from = spot(g, alongX, at + into * (1 + random.nextInt(4)), random);
             if (from == null || !ship.isWall(from)) continue;
             // Una plancha de cubierta o de costado, segun lo que haya.
@@ -274,13 +274,8 @@ final class Ruin {
             if (p == null || ship.roomAt(p.below()) == 0) continue;
             // Una hondonada suave: el centro baja mas que los bordes.
             int reach = 2 + random.nextInt(2);
-            boolean any = false;
-            for (int depth = 0; depth < 2; depth++) for (int a = -reach; a <= reach; a++) for (int b = -reach; b <= reach; b++) {
-                if (a * a + b * b > (reach - 1.4 * depth) * (reach - 1.4 * depth) + 0.5) continue;
-                BlockPos c = p.offset(a, -depth, b);
-                if (ship.isWall(c) && ship.roomAt(c.below()) != 0) any |= Breaker.dent(ship, c, Direction.DOWN);
-            }
-            if (any) sunken++;
+            ship.plating().push(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, new Vector3d(0, -1, 0), reach + 1.5, 0.5 + 0.12 * speed);
+            sunken++;
         }
         ship.jolt(1.4 * speed);
         Vector3d q = ship.somewhere(random);

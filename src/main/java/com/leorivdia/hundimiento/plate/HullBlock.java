@@ -1,0 +1,27 @@
+package com.leorivdia.hundimiento.plate;
+
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.Block;
+import org.jetbrains.annotations.Nullable;
+
+/** Un bloque de casco: de que clase es, de que color va pintado y el tono exacto con el que se tine su dibujo. */
+public final class HullBlock extends Block {
+    public final Hulls.Style style;
+    public final @Nullable DyeColor dye;
+    /** El color que se ve de lejos, en rojo, verde y azul. */
+    public final int paint;
+
+    HullBlock(Properties properties, Hulls.Style style, @Nullable DyeColor dye, int paint) {
+        super(properties);
+        this.style = style;
+        this.dye = dye;
+        this.paint = paint;
+    }
+
+    /** El dibujo es gris claro, y no blanco: el tinte va algo por encima para que el resultado sea el color. */
+    public int tint() {
+        int out = 0;
+        for (int s = 0; s < 24; s += 8) out |= Math.min(255, (int) ((paint >> s & 255) * 1.25)) << s;
+        return 0xFF000000 | out;
+    }
+}

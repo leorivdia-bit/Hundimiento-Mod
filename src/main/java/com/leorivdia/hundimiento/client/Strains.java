@@ -51,6 +51,25 @@ public final class Strains {
         return null;
     }
 
+    /** Todas las de un barco, en coordenadas de su parcela. */
+    static List<Strain.Entry> every(BlockPos center) {
+        List<Strain.Entry> out = new ArrayList<>();
+        KNOWN.forEach((id, list) -> {
+            ClientShip ship = ClientShips.byId(id);
+            ClientSubLevel body = ship == null ? null : ClientShips.body(ship);
+            if (body == null || !body.getPlot().getCenterBlock().equals(center)) return;
+            for (Strain.Entry e : list) out.add(e.moved(center.getX(), center.getY(), center.getZ()));
+        });
+        return out;
+    }
+
+    /** Si algun bloque de ese barco ya no esta donde lo pusieron. */
+    static boolean stirred(UUID ship) {
+        List<Strain.Entry> list = KNOWN.get(ship);
+        if (list != null) for (Strain.Entry e : list) if (e.shift() > 0) return true;
+        return false;
+    }
+
     static void receive(StrainPayload p) {
         List<Strain.Entry> fresh;
         try {
@@ -64,6 +83,11 @@ public final class Strains {
         // Si falta algo por el medio, llegara entero mas tarde.
         if (list.size() < p.from()) return;
         list.addAll(fresh);
+        // El casco alisado se mide donde estaba cada bloque antes del golpe: hay que volver a mirarlo.
+        for (Strain.Entry e : fresh) if (e instanceof Strain.Cast && Minecraft.getInstance().level != null) {
+            Fairs.wreck(p.ship(), Minecraft.getInstance().level.getGameTime());
+            break;
+        }
         WAITING.merge(p.ship(), p.from(), Math::min);
         tick();
     }

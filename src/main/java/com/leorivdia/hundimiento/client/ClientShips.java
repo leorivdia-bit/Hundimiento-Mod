@@ -54,6 +54,7 @@ public final class ClientShips {
     }
 
     public static void receive(LayoutPayload p) {
+        settle();
         if (p.parts() < 1 || p.parts() > 1024 || p.part() < 0 || p.part() >= p.parts()) return;
         ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         if (ship.partVersion != p.version() || ship.parts == null || ship.parts.length != p.parts()) {
@@ -93,11 +94,12 @@ public final class ClientShips {
                 }
             }
             MaskMesh mask = MaskMesh.build(layout);
-            RoomBoxes boxes = RoomBoxes.of(layout);
+            com.leorivdia.hundimiento.core.Wells wells = new com.leorivdia.hundimiento.core.Wells(layout);
+            RoomBoxes boxes = RoomBoxes.of(layout, wells);
             Panel.Profile profile = layout.roomCount == 0 ? null : new Panel.Profile(layout);
             com.leorivdia.hundimiento.core.FloodSim.Transfer carry = before == null ? null : new com.leorivdia.hundimiento.core.FloodSim.Transfer(before, layout);
             return (Runnable) () -> {
-                if (SHIPS.get(ship.id) == ship && version > ship.version) ship.setLayout(version, layout, full, mask, boxes, profile, before == ship.layout ? carry : null);
+                if (SHIPS.get(ship.id) == ship && version > ship.version) ship.setLayout(version, layout, full, mask, boxes, wells, profile, before == ship.layout ? carry : null);
                 else mask.close();
             };
         }).whenComplete((task, error) -> Minecraft.getInstance().execute(() -> {
@@ -109,35 +111,36 @@ public final class ClientShips {
     }
 
     public static void receive(WaterPayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).setWater(p);
     }
 
     public static void receive(WoundsPayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         Wounds.receive(p);
     }
 
     public static void receive(com.leorivdia.hundimiento.net.BendPayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         Bends.receive(p);
     }
 
     public static void receive(com.leorivdia.hundimiento.net.StrainPayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         Strains.receive(p);
     }
 
     public static void receive(com.leorivdia.hundimiento.net.PatinaPayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         Patina.receive(p);
     }
 
-    public static void receive(com.leorivdia.hundimiento.net.FoulPayload p) {
-        SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
-        Foul.receive(p);
-    }
-
     public static void receive(StatePayload p) {
+        settle();
         SHIPS.computeIfAbsent(p.ship(), ClientShip::new).lights.set(p.power());
     }
 
@@ -146,18 +149,31 @@ public final class ClientShips {
     }
 
     public static void receive(PanelPayload p) {
+        settle();
         Panel.receive(p);
     }
 
     public static void receive(com.leorivdia.hundimiento.net.SiltPayload p) {
+        settle();
         SiltCloud.receive(p);
     }
 
+    public static void receive(com.leorivdia.hundimiento.net.FlarePayload p) {
+        Flare.receive(p);
+    }
+
+    public static void receive(com.leorivdia.hundimiento.net.SeaPayload p) {
+        settle();
+        Foam.receive(p);
+    }
+
     public static void receive(FlotsamPayload p) {
+        settle();
         Flotsam.receive(p);
     }
 
     public static void receive(SmokePayload p) {
+        settle();
         ClientShip ship = SHIPS.computeIfAbsent(p.ship(), ClientShip::new);
         if (p.thick().length == 0 || p.version() == ship.version) ship.smoke = p.thick();
         else if (p.version() > ship.version) {
@@ -174,12 +190,20 @@ public final class ClientShips {
         return ship == null || ship.layout == null || ship.sim == null ? null : ship;
     }
 
-    static void tick() {
+    /**
+     * Al cambiar de mundo se olvida lo del anterior. Tambien antes de guardar nada de lo que llega: lo primero que manda el servidor suele llegar antes de que
+     * el juego haya dado su primer paso, y si se olvidara entonces se perderia para siempre.
+     */
+    private static void settle() {
         ClientLevel current = Minecraft.getInstance().level;
-        if (current != level) {
-            level = current;
-            clear();
-        }
+        if (current == level) return;
+        level = current;
+        clear();
+    }
+
+    static void tick() {
+        settle();
+        ClientLevel current = level;
         // Un barco puede tardar un momento en aparecer en el cliente; solo se olvida si sigue faltando.
         if (current != null && ++orphanTicks % 100 == 0) {
             SHIPS.values().removeIf(ship -> {
@@ -199,7 +223,6 @@ public final class ClientShips {
         Patina.clear();
         Wounds.clear();
         Aboard.clear();
-        Foul.clear();
         Panel.clear();
         SeaMask.disable();
     }

@@ -209,7 +209,8 @@ final class Mire {
         // Apoyado en cuatro puntos todavia le queda por asentarse, aunque ahora mismo parezca quieto.
         // Un barco largo clavado por la proa no se queda con la popa en el aire: el fondo va cediendo hasta que se tumba. Solo si es tan firme que no
         // hay manera, acaba quedandose de pie, como el acorazado Victoria.
-        leaning = slender && reach < 0.45;
+        // Tampoco aguanta de pie medio barco corto que se ha clavado de punta, aunque el pico toque el fondo en casi media planta.
+        leaning = slender && (reach < 0.45 || ship.steepness() > 0.4 && points * each < 0.5 * area);
         tired = leaning && speed < 0.8 ? tired + 1 : leaning ? tired : 0;
         boolean settled = !leaning && points * each > 0.3 * area || calm > (leaning ? 2400 : 600);
         if (stoppedAt < 0) {

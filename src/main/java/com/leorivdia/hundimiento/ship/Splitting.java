@@ -253,10 +253,65 @@ public final class Splitting {
         if (splitting != null) splitting.drawing.remove(player);
     }
 
+    /** Los bloques de los que hay que avisar al motor de fisicas al acabar. Null si no se esta cambiando nada de golpe. */
+    private static it.unimi.dsi.fastutil.longs.@Nullable LongOpenHashSet later;
+
+    public static boolean telling() {
+        return later != null;
+    }
+
+    /**
+     * Apunta un bloque que ha cambiado. Cada aviso pone al dia un bloque y sus seis vecinos, y las celdas en las que x + 2y + 3z es multiplo de siete cubren asi todo el espacio sin
+     * repetir ninguna: basta con avisar de esas.
+     */
+    public static boolean tellLater(int x, int y, int z) {
+        if (later == null) return false;
+        cover(x, y, z);
+        cover(x + 1, y, z);
+        cover(x - 1, y, z);
+        cover(x, y + 1, z);
+        cover(x, y - 1, z);
+        cover(x, y, z + 1);
+        cover(x, y, z - 1);
+        return true;
+    }
+
+    private static void cover(int x, int y, int z) {
+        switch (Math.floorMod(x + 2 * y + 3 * z, 7)) {
+            case 1 -> x--;
+            case 2 -> y--;
+            case 3 -> z--;
+            case 4 -> z++;
+            case 5 -> y++;
+            case 6 -> x++;
+            default -> {
+            }
+        }
+        later.add(BlockPos.asLong(x, y, z));
+    }
+
+    private static void tell(ServerLevel level, ServerSubLevel body) {
+        var all = later;
+        later = null;
+        if (body.isRemoved() || all == null || all.isEmpty()) return;
+        var pipeline = SubLevelPhysicsSystem.require(level).getPipeline();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (var it = all.iterator(); it.hasNext(); ) {
+            at.set(it.nextLong());
+            var chunk = level.getChunk(at.getX() >> 4, at.getZ() >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false);
+            if (!(chunk instanceof net.minecraft.world.level.chunk.LevelChunk) || level.isOutsideBuildHeight(at)) continue;
+            var state = chunk.getBlockState(at);
+            pipeline.handleBlockChange(net.minecraft.core.SectionPos.of(at), chunk.getSection(chunk.getSectionIndex(at.getY())), at.getX() & 15, at.getY() & 15, at.getZ() & 15, state, state);
+        }
+        pipeline.wakeUp(body);
+    }
+
     /** Cambia muchos bloques de un cuerpo de una vez: la caja, la masa y el equilibrio se vuelven a medir una sola vez al final. */
     static void bulk(ServerLevel level, ServerSubLevel body, Runnable work) {
         boolean before = SubLevelPhysicsSystem.IN_PHYSICS_STEP;
         batching = true;
+        boolean first = later == null;
+        if (first) later = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
         SubLevelPhysicsSystem.IN_PHYSICS_STEP = true;
         try {
             work.run();
@@ -265,6 +320,7 @@ public final class Splitting {
             batching = false;
             for (Shrinkable chunk : TOUCHED) chunk.hundimiento$measure();
             TOUCHED.clear();
+            if (first) tell(level, body);
         }
         if (body.isRemoved()) return;
         body.getPlot().updateBoundingBox();

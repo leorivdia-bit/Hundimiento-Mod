@@ -8,6 +8,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.SoundType;
@@ -67,9 +69,39 @@ public final class Blasts {
         // Columna de agua que levanta la burbuja al llegar a la superficie.
         BlockPos.MutableBlockPos top = center.mutable();
         for (int k = 0; k < 40 && level.getFluidState(top).is(FluidTags.WATER); k++) top.move(0, 1, 0);
-        level.sendParticles(ParticleTypes.SPLASH, at.x, top.getY(), at.z, (int) (60 * power), power * 0.5, 1, power * 0.5, 0.6);
-        level.sendParticles(ParticleTypes.CLOUD, at.x, top.getY() + 1, at.z, (int) (8 * power), power * 0.3, power * 0.5, power * 0.3, 0.12);
+        double sky = top.getY() - 1 + level.getFluidState(top.below()).getHeight(level, top.below());
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(level, null, at.x, sky, at.z, 256, new com.leorivdia.hundimiento.net.SeaPayload(true, at.x, at.y, at.z, sky, (float) power, 1, 0));
+        // El gas se pasa de grande, se encoge y vuelve a crecer varias veces, cada vez con menos fuerza (Willis): cada latido es otro golpe por debajo.
+        double depth = Math.max(0, sky - at.y), beat = 1.1 * Math.max(0.5, power / 4) * Math.pow(20 / (depth + 10), 5 / 6.0);
+        // Si esta tan cerca de la superficie que el gas se escapa, no late.
+        if (depth > 1.2 * power) for (int n = 1; n <= 3; n++) {
+            double pulses = beat * (n == 1 ? 1 : n == 2 ? 1.75 : 2.35);
+            PULSES.add(new Pulse(level, at.add(0, Math.min(depth, 0.35 * n * power), 0), power * (n == 1 ? 0.45 : n == 2 ? 0.25 : 0.14), level.getGameTime() + Math.round(20 * pulses)));
+        }
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, at.x, at.y, at.z, (int) (30 * power), power * 0.5, power * 0.5, power * 0.5, 0.3);
+    }
+
+    /** Un latido de la burbuja que todavia no ha llegado. */
+    private record Pulse(ServerLevel level, Vec3 at, double power, long when) {
+    }
+
+    private static final List<Pulse> PULSES = new ArrayList<>();
+
+    /** Los latidos no rompen nada: levantan el casco de un empujon y lo hacen temblar entero. */
+    public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+        if (PULSES.isEmpty() || !(event.getLevel() instanceof ServerLevel level)) return;
+        for (int k = PULSES.size() - 1; k >= 0; k--) {
+            Pulse p = PULSES.get(k);
+            if (p.level != level || level.getGameTime() < p.when) continue;
+            PULSES.remove(k);
+            level.playSound(null, p.at.x, p.at.y, p.at.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, (float) Math.min(4, 1 + p.power), 0.45f);
+            level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, p.at.x, p.at.y, p.at.z, (int) (20 * p.power), p.power * 0.6, p.power * 0.6, p.power * 0.6, 0.2);
+            for (Ship ship : List.copyOf(ShipManager.ships(level))) if (!ship.isLocked() && ship.sim() != null && away(ship, p.at) < 60 * p.power * p.power) ship.heave(p.at, p.power);
+        }
+    }
+
+    static void forget() {
+        PULSES.clear();
     }
 
     /** Distancia al cuadrado de un punto a la caja del barco. */
@@ -160,6 +192,7 @@ public final class Blasts {
             emptied.addAll(Breaker.tear(ship, cell, 1 + random.nextInt(3), out, random));
         }
         ship.magazine().shock(level, ship, local, power);
+        ship.helm.steam.shaken(level, local, power);
         if (hit == 0) return;
         ship.hurt();
         mark(ship, local, emptied, power);

@@ -1,0 +1,18 @@
+HUNDIMIENTO SHADERS 1.0
+Paquete de shaders hecho para el mod Hundimiento (Minecraft 1.21.1, NeoForge).
+
+COMO SE INSTALA
+1. Necesitas Iris y Sodium en la carpeta mods.
+2. Copia este .zip, sin descomprimir, en la carpeta shaderpacks de Minecraft.
+3. En el juego: Opciones > Video > Paquetes de shaders, y elige Hundimiento.
+   No le cambies el nombre al .zip: el mod reconoce el paquete por el.
+
+CALIDAD
+En Opciones del paquete, arriba:
+- Media: la recomendada.
+- Baja: para barcos enormes, o si va justo.
+- Alta: si te sobra grafica.
+Tambien puedes cambiar la viveza de los colores, la luz, el brillo, la neblina, las sombras y los reflejos.
+
+SI VA A TIRONES
+Prueba en este orden: calidad Baja, menos alcance de las sombras, reflejos en "Solo el cielo".

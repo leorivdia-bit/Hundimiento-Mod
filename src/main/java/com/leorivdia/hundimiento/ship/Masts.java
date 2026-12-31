@@ -87,7 +87,7 @@ final class Masts {
 
     void tick(long now) {
         // Lo que ha llegado en pie al fondo, en pie se queda: tambien al volver a entrar en el mundo.
-        if (Config.DEFORMACION.get() <= 0 || ship.isBuried()) return;
+        if (Config.DEFORMACION.get() <= 0 || ship.isBuried() && ship.upright() > LYING) return;
         if (standing == null) {
             look();
             return;
@@ -108,8 +108,11 @@ final class Masts {
         fell(falling, mast);
     }
 
+    /** Con el casco mas tumbado que esto en el fondo no queda ningun palo tieso en el aire: vence por la base y acaba apoyado en la arena. */
+    private static final double LYING = Math.cos(Math.toRadians(36));
+
     private boolean gives(Tower t, double tilt) {
-        if (tilt > t.lean) return true;
+        if (tilt > t.lean || ship.landings() > 0 && ship.upright() < LYING) return true;
         if (!t.hollow) return false;
         // El mar entra por la base y la aplasta mientras la punta sigue fuera.
         Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(t.base));
@@ -120,7 +123,7 @@ final class Masts {
     void jolt(double speed) {
         if (standing == null) return;
         RandomSource random = ship.level().random;
-        for (Tower t : standing) if (t.delay < 0 && random.nextDouble() < Math.max(0.2, Math.min(0.85, 0.17 * speed)) * (t.hollow ? 1.3 : 1)) t.delay = random.nextInt(25);
+        for (Tower t : standing) if (t.delay < 0 && random.nextDouble() < Math.max(0.35, Math.min(0.92, 0.2 * speed)) * (t.hollow ? 1.3 : 1)) t.delay = random.nextInt(25);
     }
 
     private void look() {

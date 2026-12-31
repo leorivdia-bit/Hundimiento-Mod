@@ -45,6 +45,7 @@ final class Effects {
             Pose3dc pose = body.logicalPose();
             ship.wake.tick(mc.level, ship, body, ear);
             ship.feel(body);
+            ship.level();
             ship.updatePose(pose);
             ship.running.tick(mc.level, pose, ear);
             ship.aboard.tick(mc.level, body, pose, ear);
@@ -93,6 +94,7 @@ final class Effects {
         double dx = Math.max(0, Math.max(box.minX() - ear.x, ear.x - box.maxX())), dy = Math.max(0, Math.max(box.minY() - ear.y, ear.y - box.maxY())), dz = Math.max(0, Math.max(box.minZ() - ear.z, ear.z - box.maxZ()));
         double far = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (far > 30) return;
+        if (body.logicalPose().position().distance(body.lastPose().position()) < 0.02) SiltCloud.stir(level, body, ear);
         for (int k = 0; k < 3; k++) if (level.random.nextDouble() > far / 30) {
             level.addParticle(ParticleTypes.WHITE_ASH, ear.x + (level.random.nextDouble() - 0.5) * 22, ear.y + (level.random.nextDouble() - 0.3) * 12, ear.z + (level.random.nextDouble() - 0.5) * 22, 0, -0.01, 0);
         }

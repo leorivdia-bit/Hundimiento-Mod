@@ -38,6 +38,8 @@ void main() {
     // Se estira en lenguas y deja calvas de agua limpia.
     float thick = 1.05 - length(p) / radius - (warp - 0.42) * 1.5;
     thick -= smoothstep(0.55, 0.8, noise(q * 3.1 + vec2(7.3, t))) * 0.35;
+    // Se acaba siempre antes del borde del dibujo, para que nunca quede un corte recto.
+    thick -= smoothstep(0.68, 0.97, length(p) / radius) * 0.75;
     if (thick < 0.02) discard;
     float film = clamp(thick * 1.8, 0.0, 1.0);
     // La capa fina del borde refleja en colores, como un charco de gasolina; la gruesa es casi negra.

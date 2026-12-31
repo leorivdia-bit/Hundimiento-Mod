@@ -151,6 +151,7 @@ public final class ShipManager {
             return true;
         });
         long now = level.getGameTime();
+        Helms.tick(level);
         for (ServerSubLevel body : List.copyOf(container.getAllSubLevels())) {
             if (body.isRemoved() || Splitting.GUESTS.contains(body)) continue;
             Ship ship = map.computeIfAbsent(body, b -> new Ship(body));
@@ -228,10 +229,12 @@ public final class ShipManager {
         SHIPS.clear();
         Impacts.clear();
         Slicks.clear();
+        Blasts.forget();
         Splitting.clear();
         CRUMBS.clear();
         SUNK.clear();
         Power.clear();
+        Helms.clear();
         Stale.clear();
         SeaGap.clear();
         SeaFloor.clear();

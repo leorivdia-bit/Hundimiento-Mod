@@ -188,6 +188,14 @@ public final class Prueba {
             if (PruebaLana.run(server, level)) finish(server, !failed);
             return;
         }
+        if (step == 0 && GUION.equals("raros")) {
+            if (PruebaRaros.run(server, level)) finish(server, !failed);
+            return;
+        }
+        if (step == 0 && GUION.equals("medidas")) {
+            if (PruebaMedidas.run(server, level)) finish(server, !failed);
+            return;
+        }
         if (step == 0 && GUION.equals("larga")) {
             if (PruebaLarga.run(server, level)) finish(server, !failed);
             return;
@@ -272,10 +280,9 @@ public final class Prueba {
                 pig.moveTo(in.x, in.y, in.z);
                 level.addFreshEntity(pig);
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento");
-                server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento salas");
                 var orders = server.getCommands().getDispatcher().getRoot().getChild("hundimiento");
                 List<String> names = orders.getChildren().stream().map(n -> n.getName() + (n.getChildren().isEmpty() ? "" : " ...")).sorted().toList();
-                check(orders.getCommand() != null && names.equals(List.of("ayuda", "panel", "partir", "pronostico", "salas")), "estan solo las ordenes acordadas: " + names);
+                check(orders.getCommand() != null && names.equals(List.of("ayuda", "panel", "partir", "pronostico")), "estan solo las ordenes acordadas: " + names);
                 for (String order : List.of("ayuda", "pronostico"))
                     server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento " + order);
                 // Vuelve a flote si se empuja; despues, hueco bajo el agua en la proa.
@@ -485,7 +492,7 @@ public final class Prueba {
                     if (last > 60_000_000) log("tick " + (tick - 2241) + " tras la rotura: " + last / 1_000_000 + " ms, " + (ShipManager.SPLITS.isEmpty() ? "separandose" : "ya separado"));
                 }
                 // En los mas grandes la separacion dura mas: se espera a que termine.
-                if (tick == 2399 && ShipManager.SPLITS.isEmpty() && waited++ < 2000) tick--;
+                if (tick == 2399 && (ShipManager.SPLITS.isEmpty() || ShipManager.get(level, big.body) == null || ShipManager.get(level, big.body).sim() == null) && waited++ < 2000) tick--;
                 if (tick == 2400) {
                     log("separacion terminada en " + (160 + waited) + " ticks");
                     waited = 0;
