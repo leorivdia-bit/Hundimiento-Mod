@@ -958,7 +958,7 @@ public final class Mould {
         boolean[] taken = new boolean[total];
         // Lo que no entra en la cuenta sigue en su sitio.
         for (int i = 0; i < total; i++) taken[i] = hull.what[i] > LOOSE && node[i] == 0;
-        float[] corners = corners();
+        float[] corners = soothe(corners());
         shape = corners;
         for (int pass = 0; pass < 2; pass++) for (int k = 0; k < solid.length; k++) {
             int from = solid[k], g = node[from] - 1;
@@ -1315,6 +1315,41 @@ public final class Mould {
         if (g == h) return false;
         int bond = up ? frame.up[3 * g + axis] : frame.down[3 * g + axis];
         return bond < 0 || frame.cut[bond];
+    }
+
+    /**
+     * Las cuentas dejan cada nudo un poco mas dentro o mas fuera que sus vecinos, y al sol eso se ve como un mosaico de cuadros claros y oscuros. Una chapa de verdad no puede: se
+     * abomba o se pliega, pero seguida. Cada esquina se acerca a las que tiene al lado en su misma chapa; las de los dos labios de un desgarro no son la misma, y no se tocan.
+     */
+    private float[] soothe(float[] corners) {
+        int layer = hull.nx * hull.nz, px = hull.nx + 1, floor = px * (hull.nz + 1), all = 8 * solid.length, groups = 0;
+        int[] head = new int[floor * (hull.ny + 1)], next = new int[all], of = new int[all];
+        float[] at = new float[3 * all], sum = new float[3 * all];
+        int[] many = new int[all];
+        for (int k = 0; k < solid.length; k++) for (int c = 0; c < 8; c++) {
+            int o = 24 * k + 3 * c, q = knot(solid[k], c, hull.nx, layer, px, floor), g = head[q] - 1;
+            while (g >= 0 && Math.abs(at[3 * g] - corners[o]) + Math.abs(at[3 * g + 1] - corners[o + 1]) + Math.abs(at[3 * g + 2] - corners[o + 2]) > 2e-3f) g = next[g] - 1;
+            if (g < 0) {
+                g = groups++;
+                next[g] = head[q];
+                head[q] = g + 1;
+                for (int d = 0; d < 3; d++) at[3 * g + d] = corners[o + d];
+            }
+            of[8 * k + c] = g;
+        }
+        for (int turn = 0; turn < 3; turn++) {
+            Arrays.fill(sum, 0, 3 * groups, 0);
+            Arrays.fill(many, 0, groups, 0);
+            for (int k = 0; k < solid.length; k++) for (int c = 0; c < 8; c++) for (int a = 0; a < 3; a++) {
+                int g = of[8 * k + c], h = of[8 * k + (c ^ 1 << a)];
+                many[g]++;
+                for (int d = 0; d < 3; d++) sum[3 * g + d] += at[3 * h + d];
+            }
+            for (int g = 0; g < groups; g++) for (int d = 0; d < 3; d++) at[3 * g + d] += 0.55f * (sum[3 * g + d] / many[g] - at[3 * g + d]);
+        }
+        float[] out = new float[corners.length];
+        for (int k = 0; k < all; k++) for (int d = 0; d < 3; d++) out[3 * k + d] = at[3 * of[k] + d];
+        return out;
     }
 
     /** El dibujo, en trozos de unos miles de bloques para que quepan en un paquete. */

@@ -2270,7 +2270,13 @@ public final class Ship {
         // El agua que arrastra lo va atravesando hasta que baja de plano (momento de Munk).
         double water = WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length() * (simVolume + roomVolume);
         double ax = 0.9 * (y + z) / (y + z + 2 * x), ay = 0.9 * (x + z) / (x + z + 2 * y), az = 0.9 * (x + y) / (x + y + 2 * z);
-        turn.fma(-1.5, linear.cross(tmp.set(ax * linear.x, ay * linear.y, az * linear.z).mul(water), new Vector3d()));
+        Vector3d munk = linear.cross(tmp.set(ax * linear.x, ay * linear.y, az * linear.z).mul(water), new Vector3d());
+        // De costado no cuenta, igual que en planing: la seccion de un casco es casi tan ancha como alta, y los palos y las chimeneas no son casco. Contandolo, los pecios bajaban medio tumbados.
+        if (slender > 0) {
+            if (sim.alongX) munk.x = 0;
+            else munk.z = 0;
+        }
+        turn.fma(-1.5, munk);
         turn.add(sim.dragTorqueX, sim.dragTorqueY, sim.dragTorqueZ);
         // Lo que pesa bajo el agua no cae en el centro de lo que pesan los bloques: si la parte maciza queda hacia una punta, esa punta va delante.
         if (!Double.isNaN(heavy)) {
