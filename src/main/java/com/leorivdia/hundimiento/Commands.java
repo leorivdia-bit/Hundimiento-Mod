@@ -29,7 +29,7 @@ import static net.minecraft.commands.Commands.literal;
 /** /hundimiento: estado del barco mas cercano, cuadro de averias, pronostico y partirlo en dos. */
 final class Commands {
     private static final String KEY = "hundimiento.orden.";
-    private static final String[] ALL = {"panel", "pronostico", "partir"};
+    private static final String[] ALL = {"panel", "pronostico", "partir", "rajar"};
 
     private Commands() {
     }
@@ -39,7 +39,8 @@ final class Commands {
                 .then(literal("ayuda").executes(Commands::help))
                 .then(literal("panel").executes(Commands::panel))
                 .then(literal("pronostico").executes(Commands::forecast))
-                .then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split)));
+                .then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split))
+                .then(literal("rajar").requires(s -> s.hasPermission(2)).then(net.minecraft.commands.Commands.argument("bloque", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(Commands::crack))));
     }
 
     private static Ship nearest(CommandContext<CommandSourceStack> c) {
@@ -182,6 +183,17 @@ final class Commands {
         }
         ship.backbone().force();
         say(c, text("partir.hecho").withStyle(ChatFormatting.RED));
+        return 1;
+    }
+
+    /** Abre una costura del casco en ese bloque: entra agua, pero poca, como por donde el iceberg solto los remaches del Titanic. */
+    private static int crack(CommandContext<CommandSourceStack> c) {
+        net.minecraft.core.BlockPos pos = net.minecraft.commands.arguments.coordinates.BlockPosArgument.getBlockPos(c, "bloque");
+        Ship ship = ShipManager.at(c.getSource().getLevel(), pos);
+        if (ship == null || !ship.openSeam(pos)) {
+            c.getSource().sendFailure(text(ship == null ? "sin_barco" : "rajar.nada"));
+            return 0;
+        }
         return 1;
     }
 }

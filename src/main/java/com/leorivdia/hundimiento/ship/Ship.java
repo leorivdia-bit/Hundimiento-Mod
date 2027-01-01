@@ -3114,6 +3114,15 @@ public final class Ship {
         return wounds.size();
     }
 
+    /** Le abre las costuras a ese bloque del casco. Devuelve false si ahi no hay chapa. */
+    public boolean openSeam(BlockPos pos) {
+        int i = grid == null ? -1 : grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
+        if (i < 0 || grid.solid[i] == 0) return false;
+        setWound(pos, 0.95f);
+        trace(pos, inward(pos), sim != null && sim.alongX ? 1 : 3, 6, 0);
+        return true;
+    }
+
     void setWound(BlockPos pos, float value) {
         if (grid == null) return;
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());

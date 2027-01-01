@@ -34,7 +34,7 @@ jobs:
           MAPA_BARCO: ${{ github.workspace }}/tools/mapa/barco.bin.gz
           MAPA_REAL: ${{ contains(github.event.head_commit.message, '[real]') && 'si' || '' }}
           MAPA_PARTIR: ${{ contains(github.event.head_commit.message, '[partido]') && 'si' || '' }}
-          MAPA_HUNDIR: ${{ contains(github.event.head_commit.message, '[hundir] torpedo') && 'torpedo' || contains(github.event.head_commit.message, '[hundir]') && 'si' || '' }}
+          MAPA_HUNDIR: ${{ contains(github.event.head_commit.message, '[hundir] torpedo') && 'torpedo' || contains(github.event.head_commit.message, '[hundir] 1912') && 'iceberg_real' || contains(github.event.head_commit.message, '[hundir]') && 'si' || '' }}
         run: |
           timeout 2400 gradle runPruebaServidor || true
           grep -aE '\[prueba\]|ERROR|Exception|WARN' run/servidor/logs/latest.log | cut -c1-400 | head -150
