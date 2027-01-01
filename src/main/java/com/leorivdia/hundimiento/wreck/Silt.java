@@ -264,7 +264,7 @@ public final class Silt {
                 if (cap < OPEN && t.cap[i] > cap + 0.05f) around(x, z);
                 if (resting) {
                     float fill = Math.min(t.cap[i], t.first[i] + 1.5f);
-                    if (t.now[i] < fill) t.now[i] = Math.min(fill, t.now[i] + 0.35f);
+                    if (t.now[i] < fill) t.now[i] = Math.min(fill, t.now[i] + 0.5f);
                 }
                 double out = t.now[i] - t.cap[i];
                 if (out > 0) {

@@ -96,9 +96,15 @@ final class ScrapModel implements IDynamicBakedModel {
         List<Warp.Shard> shards = Warp.spare().shard(state, look.at, (px, py, pz) -> px == x && py == y && pz == z ? mark : Wear.NOTHING, Minecraft.getInstance().getBlockRenderer().getBlockModel(state), RandomSource.create(42), age);
         if (shards == null) return List.of();
         float tall = under ? 0.95f : Scrap.height(state) * (float) (0.7 + 0.6 * c), wide = (float) (kind == Wear.WOOD ? 0.5 + 0.35 * b : kind == Wear.STONE ? 0.7 + 0.2 * b : 0.95 + 0.15 * b);
-        float lean = (float) ((under ? 0.12 : kind == Wear.STONE ? 0.5 : 0.3) * (d - 0.5) * 2);
+        // Un colchon queda tumbado.
+        boolean soft = state.is(net.minecraft.tags.BlockTags.WOOL);
+        if (soft) {
+            tall = 0.24f;
+            wide = 0.85f;
+        }
+        float lean = (float) ((under ? 0.12 : kind == Wear.STONE ? 0.5 : soft ? 0.1 : 0.3) * (d - 0.5) * 2);
         // Aplastado, inclinado hacia un lado cualquiera y girado: ninguno cae a escuadra.
-        Matrix3f turn = new Matrix3f().rotateY((float) (Math.PI * 2 * a)).rotateX(lean).rotateY((float) (Math.PI * 2 * c)).scale(wide, tall, kind == Wear.WOOD ? 1.15f : wide);
+        Matrix3f turn = new Matrix3f().rotateY((float) (Math.PI * 2 * a)).rotateX(lean).rotateY((float) (Math.PI * 2 * c)).scale(wide, tall, soft ? 1.5f : kind == Wear.WOOD ? 1.15f : wide);
         List<BakedQuad> out = new ArrayList<>(shards.size());
         float low = 9;
         float[][] all = new float[shards.size()][12];
