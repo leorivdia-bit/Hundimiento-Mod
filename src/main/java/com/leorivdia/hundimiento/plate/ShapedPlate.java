@@ -66,6 +66,8 @@ public class ShapedPlate extends HullBlock {
     /** Para chocar basta con cuatro escalones: uno por cuarto de cara, a su altura media. */
     @Override
     protected VoxelShape getCollisionShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) {
+        // La de un casco alisado a mano se pisa como el cubo que era.
+        if (s.getValue(A) == 0 && s.getValue(B) == 4 && s.getValue(C) == 0 && s.getValue(D) == 4) return Shapes.block();
         Direction face = s.getValue(FACING);
         int key = face.ordinal() * 625 + s.getValue(A) * 125 + s.getValue(B) * 25 + s.getValue(C) * 5 + s.getValue(D);
         return SHAPES.computeIfAbsent(key, k -> {

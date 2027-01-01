@@ -39,7 +39,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
      * c, las esquinas de cada cara abierta (ver Plates.face); inner, las caras que dan al interior; outer, si su hilada va por fuera; low, si es el bloque de abajo de la hilada; strake, cual es;
      * rims, en que cantos asoma (1, el de abajo; 2, el de arriba); deck, la cubierta que llega hasta el borde por arriba, si la hay; glow, la luz que le da a cada cara.
      */
-    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int rims, int strake, boolean alongX, @Nullable BlockState deck, int[] glow, float[][] dim, int @Nullable [] cabin, int torn) {
+    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int rims, int strake, boolean alongX, @Nullable BlockState deck, int[][] glow, float[][] dim, int @Nullable [][] cabin, int torn) {
     }
 
     private static final ModelProperty<Place> WHERE = new ModelProperty<>();
@@ -73,11 +73,11 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         Plates plates = Loft.plates(level, pos);
         float[][] c = new float[6][];
         int plane = Loft.plane(hull, pos);
-        int[] glow = new int[6];
+        int[][] glow = new int[6][];
         for (int f = 0; f < 6; f++) {
             c[f] = plates.face(pos.getX(), pos.getY(), pos.getZ(), f);
             if (c[f] == null) continue;
-            glow[f] = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos.relative(Direction.from3DDataValue(f)));
+            glow[f] = soft(level, pos.relative(Direction.from3DDataValue(f)), f);
         }
         int inner = Loft.inner(hull, plates, pos, state, c);
         // La cara de la traca del filete que queda por dentro de una amurada, al pie de un frente, no es costado: va pintada como el resto de la pared.
@@ -91,12 +91,14 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         // Las caras que han quedado al aire porque falta la chapa de al lado: no son pared pintada, son el canto del desgarro.
         int torn = 0;
         for (int f = 0; f < 6; f++) if (c[f] != null && Loft.gone(pos.relative(Direction.from3DDataValue(f)))) torn |= 1 << f;
-        // La luz de dentro del barco, para la cara de dentro de la chapa. -1 si detras hay algo macizo y no se llega a ver.
-        int[] cabin = new int[6];
+        // Un casco alisado a mano: todas sus caras van con la curva, tambien los frentes de los escalones.
+        if (c.length > 0 && com.leorivdia.hundimiento.core.Skin.faired(SkinLook.code(state))) torn |= 64;
+        // La luz de dentro del barco, para la cara de dentro de la chapa. null si detras hay algo macizo y no se llega a ver.
+        int[][] cabin = new int[6][];
+        boolean bent = state.getBlock() instanceof ShapedPlate && (state.getValue(ShapedPlate.A) != 2 || state.getValue(ShapedPlate.B) != 2 || state.getValue(ShapedPlate.C) != 2 || state.getValue(ShapedPlate.D) != 2);
         for (int f = 0; f < 6; f++) {
             BlockPos behind = pos.relative(Direction.from3DDataValue(f).getOpposite());
-            cabin[f] = c[f] == null || f == 1 || (inner >> f & 1) != 0 || SkinLook.at(level, behind).isSolidRender(level, behind) && !(SkinLook.at(level, behind).getBlock() instanceof ShapedPlate) ? -1
-                    : net.minecraft.client.renderer.LevelRenderer.getLightColor(level, behind);
+            cabin[f] = c[f] == null || f == 1 || (inner >> f & 1) != 0 || !bent && SkinLook.at(level, behind).isSolidRender(level, behind) ? null : soft(level, behind, f);
         }
         // La cubierta llega hasta la borda: el canto de la chapa no asoma por arriba como una sierra blanca.
         BlockState deck = null;
@@ -141,7 +143,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             draw(quads, place, d, c, pane != null && d.getAxis() == facing(state).getAxis());
             // Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna: lleva la de la calle.
             if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d));
-            if (place.cabin != null && place.cabin[d.get3DDataValue()] >= 0 && pane == null) quads.add(lit(lining(place, d, c), place.cabin[d.get3DDataValue()], NO_SHADE, d));
+            if (place.cabin != null && place.cabin[d.get3DDataValue()] != null && pane == null) quads.add(lit(lining(place, d, c), place.cabin[d.get3DDataValue()], NO_SHADE, d));
         }
         return quads;
     }
@@ -200,14 +202,44 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         return !(s.getBlock() instanceof ShapedPlate) && s.isCollisionShapeFullBlock(level, p) && s.canOcclude();
     }
 
-    static BakedQuad lit(BakedQuad q, int light, float[] dim, Direction d) {
+    /** La luz en las cuatro esquinas de una cara: en cada una, la media de las celdas que la tocan. Si no, la pared de dentro sale a cuadros, cada plancha con la suya. */
+    private static int[] soft(BlockAndTintGetter level, BlockPos front, int f) {
+        Direction across = f < 4 ? Direction.EAST : Direction.SOUTH, up = f < 2 ? Direction.SOUTH : Direction.UP;
+        int[] near = new int[9];
+        int own = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, front);
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int k = 0; k < 9; k++) {
+            int a = k % 3 - 1, b = k / 3 - 1;
+            int l = k == 4 ? own : net.minecraft.client.renderer.LevelRenderer.getLightColor(level, at.set(front.getX() + a * across.getStepX() + b * up.getStepX(), front.getY() + a * across.getStepY() + b * up.getStepY(), front.getZ() + a * across.getStepZ() + b * up.getStepZ()));
+            // Una celda maciza no tiene luz ninguna: no cuenta.
+            near[k] = l == 0 ? own : l;
+        }
+        int[] out = new int[4];
+        for (int k = 0; k < 4; k++) {
+            int a = k == 1 || k == 2 ? 1 : 0, b = k >= 2 ? 1 : 0, block = 0, sky = 0;
+            for (int q = 0; q < 4; q++) {
+                int l = near[a + (q & 1) + 3 * (b + (q >> 1))];
+                block += l & 0xFFFF;
+                sky += l >> 16 & 0xFFFF;
+            }
+            out[k] = sky / 4 << 16 | block / 4;
+        }
+        return out;
+    }
+
+    private static int mix(int[] light, float a, float b, int shift) {
+        float v = ((light[0] >> shift & 0xFFFF) * (1 - a) + (light[1] >> shift & 0xFFFF) * a) * (1 - b) + ((light[3] >> shift & 0xFFFF) * (1 - a) + (light[2] >> shift & 0xFFFF) * a) * b;
+        return Math.round(v);
+    }
+
+    static BakedQuad lit(BakedQuad q, int[] light, float[] dim, Direction d) {
         int[] v = q.getVertices().clone();
         boolean shade = dim[0] + dim[1] + dim[2] + dim[3] < 3.99f;
         for (int k = 0, stride = v.length / 4; k < 4; k++) {
             int o = k * stride;
-            v[o + net.neoforged.neoforge.client.model.IQuadTransformer.UV2] = light;
-            if (!shade) continue;
             float x = clamp(Float.intBitsToFloat(v[o])), y = clamp(Float.intBitsToFloat(v[o + 1])), z = clamp(Float.intBitsToFloat(v[o + 2])), a = d.getAxis() == Direction.Axis.X ? z : x, b = d.getAxis() == Direction.Axis.Y ? z : y;
+            v[o + net.neoforged.neoforge.client.model.IQuadTransformer.UV2] = mix(light, a, b, 16) << 16 | mix(light, a, b, 0);
+            if (!shade) continue;
             float m = (dim[0] * (1 - a) + dim[1] * a) * (1 - b) + (dim[3] * (1 - a) + dim[2] * a) * b;
             int at = o + net.neoforged.neoforge.client.model.IQuadTransformer.COLOR, c = v[at];
             v[at] = c & 0xFF000000 | Math.round((c >> 16 & 255) * m) << 16 | Math.round((c >> 8 & 255) * m) << 8 | Math.round((c & 255) * m);
@@ -242,11 +274,12 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     private PortLook.Sheet sheet(Place place, Direction d, float raise) {
         float[] c = place.c[d.get3DDataValue()];
         if (c == null) return PortLook.Sheet.flat(d, 1);
-        Vector3f n = look(c, d);
+        boolean inside = (place.inner >> d.get3DDataValue() & 1) != 0;
+        Vector3f n = inside ? new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()) : look(c, d);
         float lap = 0;
-        if (place.outer && (place.inner >> d.get3DDataValue() & 1) == 0) lap = Plates.LAP;
+        if (place.outer && !inside) lap = Plates.LAP;
         Vector3f[] p = new Vector3f[4];
-        for (int k = 0; k < 4; k++) p[k] = corner(c, k).add(way(c, k, n).mul(raise)).add(abeam(place, way(c, k, n)).mul(lap));
+        for (int k = 0; k < 4; k++) p[k] = corner(c, k).add((inside ? new Vector3f(n) : way(c, k, n)).mul(raise)).add(abeam(place, way(c, k, n)).mul(lap));
         return new PortLook.Sheet(p, n);
     }
 
@@ -281,10 +314,11 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         boolean inner = (place.inner >> f & 1) != 0 && !(d == Direction.DOWN && (block.dark() || block.mark == HullBlock.Mark.STRIPE)), level = d.getAxis() == Direction.Axis.Y;
         Vector3f n = inner ? new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()) : look(c, d);
         // El frente de un escalon (donde acaba el castillo o la toldilla) hace esquina con el costado y lleva sus mismas puntas, pero mira a otro lado: con la del costado saldria del reves y no se veria.
-        if (!inner && !level && g[3] > 0.2f && n.x * d.getStepX() + n.z * d.getStepZ() < 0.35f) n.set(d.getStepX(), 0, d.getStepZ());
+        boolean faired = (place.torn & 64) != 0 && !inner;
+        if (!inner && !level && !faired && g[3] > 0.2f && n.x * d.getStepX() + n.z * d.getStepZ() < 0.35f) n.set(d.getStepX(), 0, d.getStepZ());
         // La de arriba de la borda mira arriba, aunque sus esquinas sean del costado.
         if (d == Direction.UP) n.set(0, 1, 0);
-        float lit = light(n, d);
+        float lit = faired && d != Direction.UP ? tone(n) : light(n, d);
         Vector3f[] p = new Vector3f[4];
         for (int k = 0; k < 4; k++) p[k] = corner(c, k);
         float[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
@@ -315,9 +349,9 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         boolean out = !inner && !level && place.outer && !torn;
         Vector3f[] q = new Vector3f[4];
         for (int k = 0; k < 4; k++) q[k] = out ? new Vector3f(p[k]).add(abeam(place, way(c, k, n)).mul(Plates.LAP)) : new Vector3f(p[k]);
-        if (!inner && !level) swell(q);
+        if (!inner && !level && block instanceof ShapedPlate) swell(q);
         // Donde el casco se cierra por debajo las filas se cruzan en diagonal: un forro oscuro detras, para que por las juntas no asome la pintura de dentro.
-        if (!inner && Math.abs(n.y) > 0.10f) {
+        if (!inner && d != Direction.UP && block instanceof ShapedPlate && Math.abs(n.y) > 0.10f) {
             Vector3f[] back = new Vector3f[4];
             Vector3f mid = new Vector3f(p[0]).add(p[1]).add(p[2]).add(p[3]).mul(0.25f);
             for (int k = 0; k < 4; k++) back[k] = new Vector3f(p[k]).add(new Vector3f(p[k]).sub(mid).mul(0.14f)).sub(way(c, k, n).mul(0.05f));
@@ -388,10 +422,14 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
 
     /** La luz de Minecraft cambia de golpe de una cara a otra; aqui va con lo que mira la chapa. Las cuestas suaves, con el tono de la cara: asi casan con los cubos de al lado. */
     static float light(Vector3f normal, Direction face) {
-        float light = normal.x * normal.x * 0.6f + normal.z * normal.z * 0.8f + normal.y * normal.y * (normal.y < 0 ? 0.5f : 1);
+        float light = tone(normal);
         float side = Math.abs(normal.dot(face.getStepX(), face.getStepY(), face.getStepZ())), plain = face.getAxis() == Direction.Axis.X ? 0.6f : face.getAxis() == Direction.Axis.Z ? 0.8f : face == Direction.UP ? 1 : 0.5f;
         float mix = clamp((side - 0.72f) / 0.18f);
         return light + (plain - light) * mix * mix * (3 - 2 * mix);
+    }
+
+    private static float tone(Vector3f n) {
+        return n.x * n.x * 0.6f + n.z * n.z * 0.8f + n.y * n.y * (n.y < 0 ? 0.5f : 1);
     }
 
     private static float clamp(float v) {

@@ -6,8 +6,7 @@ package com.leorivdia.hundimiento.core;
  */
 public final class Fair {
     /** Hasta donde se mira alrededor, y como va pesando menos. */
-    private static final int REACH = 4;
-    private static final double WIDE = 2.0;
+    private static final int REACH = 3;
     /** Lo que puede entrar o salir la pared en ese trecho sin dejar de ser la misma. */
     private static final int DEEP = 4;
     /** Hasta donde se busca otra pared del barco enfrente, para saber si una cara da a la calle o a una bodega. */
@@ -52,6 +51,13 @@ public final class Fair {
             many++;
         }
         if (many == 0) return -1;
+        // La roda: una fila de un bloque de ancho, con mar a los dos lados, mira hacia delante y se cierra en canto.
+        for (int a = 2; a < 5; a += 2) for (int b = 0; b < 2; b++) if (open[a] && open[a + 1] && open[(a ^ 6) + b] && !open[(a ^ 6) + 1 - b]) return (a ^ 6) + b;
+        // Una esquina viva, con una pared larga a cada lado, no es una curva: manda la mas larga, que es la del costado, para que sus filas de abajo arriba sigan seguidas.
+        for (int a = 4; a < 6; a++) for (int b = 2; b < 4; b++) if (open[a] && open[b]) {
+            int along = run(x, y, z, a, 2, -Corners.SIGN[b]), across = run(x, y, z, b, 0, -Corners.SIGN[a]);
+            if (along >= 3 && across >= 3) return along >= across ? a : b;
+        }
         double[] n = new double[3];
         for (int dy = -2; dy <= 2; dy++) for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++) {
             int cx = x + dx, cy = y + dy, cz = z + dz;
@@ -73,35 +79,33 @@ public final class Fair {
         return best;
     }
 
+    /** Cuantos cubos seguidos, por ese eje y hacia ese lado, ensenan la misma cara sin escalon. */
+    private int run(int x, int y, int z, int face, int axis, int way) {
+        int k = 0;
+        while (k < 8) {
+            int cx = x + (axis == 0 ? way * (k + 1) : 0), cz = z + (axis == 2 ? way * (k + 1) : 0);
+            if (!hull(cx, y, cz) || !Corners.open(cells, cx, y, cz, face)) break;
+            k++;
+        }
+        return k + 1;
+    }
+
     /** La plancha que le toca a ese cubo (ver Skin.plate), o 0 si se queda en cubo porque no da a la calle. */
     public int plate(int x, int y, int z) {
         if (!hull(x, y, z)) return 0;
         int face = facing(x, y, z);
         if (face < 0) return 0;
-        int axis = Corners.AXIS[face], sign = Corners.SIGN[face];
-        double[][] m = new double[6][7];
-        double sum = 0;
+        for (int f = 0; f < 6; f++) if (f != 1 && Corners.open(cells, x, y, z, f) && outside(x, y, z, f) && !level(x, y, z, f)) return Skin.faired(face, true);
+        return Skin.faired(face, false);
+    }
+
+    /** Si esa cara esta en mitad de una pared plana: el costado de una caseta, el espejo de popa. Esa no se mueve, y sus esquinas siguen vivas. */
+    private boolean level(int x, int y, int z, int f) {
         for (int i = -REACH; i <= REACH; i++) for (int j = -REACH; j <= REACH; j++) {
-            int h = height(x, y, z, face, axis, sign, i, j);
-            if (h == Integer.MIN_VALUE) continue;
-            double w = Math.exp(-(i * i + j * j) / (2 * WIDE * WIDE));
-            double[] q = {1, i, j, i * i, i * j, j * j};
-            sum += w;
-            for (int r = 0; r < 6; r++) {
-                for (int c = 0; c < 6; c++) m[r][c] += w * q[r] * q[c];
-                m[r][6] += w * q[r] * h;
-            }
+            int h = height(x, y, z, f, Corners.AXIS[f], Corners.SIGN[f], i, j);
+            if (h != 0 && h != Integer.MIN_VALUE) return false;
         }
-        for (int r = 1; r < 6; r++) m[r][r] += (r < 3 ? 0.02 : 0.6) * sum;
-        double[] s = Skin.solve(m);
-        if (s == null) return 0;
-        int[] v = new int[4];
-        for (int k = 0; k < 4; k++) {
-            double a = k == 1 || k == 2 ? 0.5 : -0.5, b = k >= 2 ? 0.5 : -0.5;
-            double out = s[0] + s[1] * a + s[2] * b + s[3] * a * a + s[4] * a * b + s[5] * b * b;
-            v[k] = (int) Math.max(0, Math.min(4, Math.round(2 + 4 * out)));
-        }
-        return Skin.plate(face, v[0], v[1], v[2], v[3]);
+        return true;
     }
 
     /** Lo que sale la pared en la columna que esta a i a lo largo y j a lo alto, contado desde la cara del cubo. */

@@ -50,6 +50,7 @@ public final class Corners {
         boolean plated = false;
         for (int k = 0; k < 8 && !plated; k++) plated = (cells.at(x - 1 + (k & 1), y - 1 + (k >> 1 & 1), z - 1 + (k >> 2)) & 3) == 2;
         if (!plated) return null;
+        for (int k = 0; k < 8; k++) if (Skin.faired(cells.at(x - 1 + (k & 1), y - 1 + (k >> 1 & 1), z - 1 + (k >> 2)))) return fair(cells, x, y, z, up);
         double[] pts = POINTS.get();
         int count = gather(cells, x, y, z, pts);
         // Hacia donde miran las planchas de alrededor: una cara de cubo que mire a otro lado es de dentro del barco, o el frente de un escalon.
@@ -117,6 +118,101 @@ public final class Corners {
             }
         }
         for (int k = 0; k < 3; k++) out[3 + k] = (float) n[k];
+        sharpen(cells, x, y, z, out);
+        return out;
+    }
+
+    /** Hasta donde se mira en un casco alisado, y como va pesando menos. */
+    private static final double SOFT = 1.7;
+
+    /** Si esa cara de un cubo de casco alisado es de las de fuera: da al aire, no es la de atras de su plancha y el casco no sigue por delante de ella. */
+    public static boolean sea(Skin.Cells cells, int x, int y, int z, int cell, int f) {
+        if (!open(cells, x, y, z, f)) return false;
+        if ((cell & 3) != 2) return false;
+        int out = cell >> 2 & 7;
+        if (f == out) return true;
+        if (f == (out ^ 1)) return false;
+        int dx = AXIS[out] == 0 ? SIGN[out] : 0, dy = AXIS[out] == 1 ? SIGN[out] : 0, dz = AXIS[out] == 2 ? SIGN[out] : 0;
+        int nx = x + (AXIS[f] == 0 ? SIGN[f] : 0), ny = y + (AXIS[f] == 1 ? SIGN[f] : 0), nz = z + (AXIS[f] == 2 ? SIGN[f] : 0);
+        for (int k = 1; k <= 2; k++) if (hull(cells.at(nx + k * dx, ny + k * dy, nz + k * dz))) return false;
+        return true;
+    }
+
+    /**
+     * La esquina de un casco hecho a mano y alisado. No se fia de cada plancha: los centros de todas las caras de los escalones de alrededor caen, de media, en la superficie que los une, y lo
+     * que miran todas juntas es justo hacia donde mira ella. Como sale de sumar lo de alrededor, de una esquina a la siguiente cambia poco a poco y no hay arrugas.
+     */
+    private static float[] fair(Skin.Cells cells, int x, int y, int z, double up) {
+        double[] p = POINTS.get();
+        int count = 0;
+        double nx = 0, ny = 0, nz = 0;
+        boolean top = false, wet = false;
+        for (int dz = -REACH; dz < REACH; dz++) for (int dy = -REACH; dy < REACH; dy++) for (int dx = -REACH; dx < REACH; dx++) {
+            int cx = x + dx, cy = y + dy, cz = z + dz, cell = cells.at(cx, cy, cz);
+            if (!hull(cell)) continue;
+            if (dy == -1 && dx >= -1 && dx < 1 && dz >= -1 && dz < 1 && sea(cells, cx, cy, cz, cell, 1)) top = true;
+            for (int f = 0; f < 6; f++) {
+                if (f == 1 || !sea(cells, cx, cy, cz, cell, f)) continue;
+                int s = SIGN[f];
+                double px = dx + 0.5 + (AXIS[f] == 0 ? 0.5 * s : 0), py = dy + 0.5 + (AXIS[f] == 1 ? 0.5 * s : 0), pz = dz + 0.5 + (AXIS[f] == 2 ? 0.5 * s : 0), far = px * px + py * py + pz * pz;
+                if (Math.abs(px) < 0.9 && Math.abs(py) < 0.9 && Math.abs(pz) < 0.9 && far < 0.6) wet = true;
+                if (far > FAR || 7 * count + 7 > p.length) continue;
+                int i = 7 * count++;
+                p[i] = px;
+                p[i + 1] = py;
+                p[i + 2] = pz;
+                p[i + 3] = AXIS[f] == 0 ? s : 0;
+                p[i + 4] = AXIS[f] == 1 ? s : 0;
+                p[i + 5] = AXIS[f] == 2 ? s : 0;
+                double w = p[i + 6] = Math.exp(-far / (2 * SOFT * SOFT));
+                nx += w * p[i + 3];
+                ny += w * p[i + 4];
+                nz += w * p[i + 5];
+            }
+        }
+        double l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (l < 1e-6) return null;
+        double[] n = {nx / l, ny / l, nz / l};
+        double tx = n[2], tz = -n[0], flat = Math.sqrt(tx * tx + tz * tz);
+        if (flat < 0.05) {
+            tx = 1;
+            tz = 0;
+        } else {
+            tx /= flat;
+            tz /= flat;
+        }
+        double ux = n[1] * tz, uy = n[2] * tx - n[0] * tz, uz = -n[1] * tx, sum = 0;
+        double[][] m = new double[6][7];
+        for (int k = 0; k < count; k++) {
+            int i = 7 * k;
+            // Cada cara pesa lo que se ve de ella de frente: asi los escalones dan su media justa.
+            double look = p[i + 3] * n[0] + p[i + 4] * n[1] + p[i + 5] * n[2], h = p[i] * n[0] + p[i + 1] * n[1] + p[i + 2] * n[2];
+            if (look <= 0.02 || Math.abs(h) > 2.2) continue;
+            double a = p[i] * tx + p[i + 2] * tz, b = p[i] * ux + p[i + 1] * uy + p[i + 2] * uz, w = look * p[i + 6];
+            double[] q = {1, a, b, a * a, a * b, b * b};
+            sum += w;
+            for (int r = 0; r < 6; r++) {
+                for (int c = 0; c < 6; c++) m[r][c] += w * q[r] * q[c];
+                m[r][6] += w * q[r] * h;
+            }
+        }
+        float[] out = {0, (float) up, 0, (float) n[0], (float) n[1], (float) n[2]};
+        if (sum < 1e-6) return out;
+        for (int r = 1; r < 6; r++) m[r][r] += (r < 3 ? 0.05 : 0.6) * sum;
+        double[] f = Skin.solve(m);
+        if (f == null) return out;
+        double h = Math.max(-1.3, Math.min(1.3, f[0]));
+        // Una esquina que no toca ninguna cara de fuera es de dentro del barco: no sale a la chapa, y si la chapa le pasa por detras se mete con ella.
+        if (!wet) h = Math.min(0, h - 0.25);
+        double[] d = new double[3];
+        double dot = 0;
+        for (int k = 0; k < 3; k++) {
+            // Mientras la pared no sea casi suelo se mueve a nivel: las filas de chapa y la raya de la pintura salen rectas.
+            double soft = Math.max(0, Math.min(1, (Math.abs(n[1]) - 0.72) / 0.2));
+            d[k] = k == 1 ? top ? 0 : n[k] * soft * soft * (3 - 2 * soft) : n[k];
+            dot += d[k] * n[k];
+        }
+        if (dot > 1e-3) for (int k = 0; k < 3; k++) out[k] += (float) (h * d[k] / dot);
         sharpen(cells, x, y, z, out);
         return out;
     }

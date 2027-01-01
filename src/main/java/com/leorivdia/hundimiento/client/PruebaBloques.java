@@ -89,10 +89,6 @@ final class PruebaBloques {
                 int x = 41 + 4 * i;
                 for (int[] q : new int[][]{{0, 0, 0}, {1, 0, 0}, {0, 0, 1}, {0, 1, 0}, {0, 0, 5}, {1, 0, 5}, {0, 0, 6}, {1, 0, 6}, {0, 0, 9}, {1, 0, 9}, {2, 0, 9}}) level.setBlock(new BlockPos(x + q[0], Y + q[1], q[2]), s, Block.UPDATE_ALL);
             }
-            for (int y = 0; y < 26; y++) for (int z = 0; z < LZ; z++) for (int x = 0; x < 15; x++) {
-                BlockState s = shape(x, y, z);
-                if (s != null) level.setBlock(SHIP.offset(x, y, z), s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            }
             view(10, Y + 15, 29, 10, Y, 8);
         });
         if (eye == null) return false;
@@ -125,6 +121,12 @@ final class PruebaBloques {
             shot(mc, "b6-monton-cerca");
             view(sx + 30, sy + 10, 62, sx + 7, sy + 5, 30);
         }
+        if (tick == 420) server(level -> {
+            for (int y = 0; y < 26; y++) for (int z = 0; z < LZ; z++) for (int x = 0; x < 15; x++) {
+                BlockState s = shape(x, y, z);
+                if (s != null) level.setBlock(SHIP.offset(x, y, z), s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            }
+        });
         if (tick == 460) {
             shot(mc, "c0-proa-cubos");
             view(sx + 30, sy + 8, -14, sx + 7, sy + 5, 12);

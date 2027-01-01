@@ -134,9 +134,13 @@ public final class Refit {
             if (c < 0) known.put(key, c = (byte) code(level, at.set(x, y, z)));
             return c;
         }, far);
+        // Un casco trazado con sus medidas, como el del Titanic, ya tiene su curva: no se le toca, solo se alisa lo que se le anada.
+        boolean drawn = false;
+        for (BlockPos p : all) drawn |= drawn(level.getBlockState(p));
         Map<BlockPos, BlockState> out = new HashMap<>();
         for (BlockPos p : all) {
             BlockState was = level.getBlockState(p);
+            if (drawn && was.getBlock() instanceof ShapedPlate) continue;
             HullBlock block = (HullBlock) was.getBlock();
             int plate = fair.plate(p.getX(), p.getY(), p.getZ());
             BlockState to;
@@ -149,6 +153,12 @@ public final class Refit {
             if (to != was) out.put(p, to);
         }
         return out;
+    }
+
+    private static boolean drawn(BlockState s) {
+        if (!(s.getBlock() instanceof ShapedPlate)) return false;
+        int a = s.getValue(ShapedPlate.A), b = s.getValue(ShapedPlate.B), c = s.getValue(ShapedPlate.C), d = s.getValue(ShapedPlate.D);
+        return !(a == 2 && b == 2 && c == 2 && d == 2) && !(a == 0 && b == 4 && c == 0 && d == 4);
     }
 
     private static BlockState straight(BlockState was) {

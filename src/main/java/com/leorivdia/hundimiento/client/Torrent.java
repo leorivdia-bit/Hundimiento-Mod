@@ -157,7 +157,7 @@ final class Torrent {
                     double in = (q < 0.5 ? -1 : 1) * (0.5 * slim + 0.22 * loose * q), to = (r - 0.5) * (0.06 + 0.7 * loose);
                     P.fma(in, N).fma(to, s.side);
                     double size = 0.022 + 0.035 * h * lod;
-                    clump(out, P, V, camera, size, size + 0.022 * fast, s.strength, Math.min(1, 0.30 + 0.25 * h + 0.9 * t + 0.25 * Math.min(1, thick)), q, light);
+                    clump(out, P, V, camera, size, size + 0.006 * fast, s.strength, Math.min(1, 0.30 + 0.25 * h + 0.9 * t + 0.25 * Math.min(1, thick)), q, light);
                 } else if (s.wet[near] || s.jet.room() != 0) burst(out, s, camera, near, t - end, h, q, r, m, lod, light);
             }
         }
@@ -247,7 +247,7 @@ final class Torrent {
         double inside = Math.min(1, 2 * thick);
         for (int q = 0; q < 4; q++) {
             double rough = Math.min(0.10, 0.25 * t[q]) * wrinkle(u[q] * 2.2, (now - t[q]) * 4.5, 20 + salt);
-            out.addVertex((float) (c[q][0] + rough * bulge(c, 0)), (float) c[q][1], (float) (c[q][2] + rough * bulge(c, 2))).setColor(channel(alpha) << 24 | channel(inside) << 16 | 255 << 8).setUv(SHEET + (float) Math.floorMod((long) Math.floor(u[q]), 64L) + (float) (u[q] - Math.floor(u[q])), (float) t[q]).setLight(light).setNormal(0, 1, 0);
+            out.addVertex((float) (c[q][0] + rough * bulge(c, 0)), (float) c[q][1], (float) (c[q][2] + rough * bulge(c, 2))).setColor(channel(alpha) << 24 | channel(inside) << 16 | 255 << 8).setUv(SHEET + (float) Math.floorMod((long) Math.floor(u[q]), 64L) + (float) (u[q] - Math.floor(u[q])), (float) (0.12 + 1.5 * t[q])).setLight(light).setNormal(0, 1, 0);
         }
         V.set((c[3][0] + c[2][0] - c[0][0] - c[1][0]) / 2, (c[3][1] + c[2][1] - c[0][1] - c[1][1]) / 2, (c[3][2] + c[2][2] - c[0][2] - c[1][2]) / 2).div(t1 - t0);
         double fast = V.length();
@@ -261,7 +261,7 @@ final class Torrent {
                 P.setComponent(m, top + (low - top) * b + (m == 1 ? 0 : 0.30 * loose * ((m == 0 ? q : r) - 0.5)));
             }
             double size = 0.02 + 0.03 * h * lod;
-            clump(out, P, V, Vec3.ZERO, size, size + 0.022 * fast, alpha, Math.min(1, 0.30 + 0.25 * h + 0.9 * age + 0.25 * Math.min(1, thick)), q, light);
+            clump(out, P, V, Vec3.ZERO, size, size + 0.006 * fast, alpha, Math.min(1, 0.30 + 0.25 * h + 0.9 * age + 0.25 * Math.min(1, thick)), q, light);
         }
     }
 }

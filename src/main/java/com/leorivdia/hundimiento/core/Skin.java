@@ -24,6 +24,15 @@ public final class Skin {
         return 2 | face << 2 | a << 5 | b << 8 | c << 11 | d << 14;
     }
 
+    /** La plancha de un casco alisado a mano. Sus cuatro numeros no son una forma (ninguna chapa va en silla de montar): dicen que su sitio sale de los escalones de alrededor. */
+    public static int faired(int face, boolean yes) {
+        return yes ? plate(face, 0, 4, 0, 4) : plate(face, 2, 2, 2, 2);
+    }
+
+    public static boolean faired(int cell) {
+        return (cell & 3) == 2 && cell >> 5 == (4 << 3 | 4 << 9);
+    }
+
     private static int corner(int plate, int k) {
         return plate >> 5 + 3 * k & 7;
     }

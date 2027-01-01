@@ -35,6 +35,12 @@ public final class Plates {
         return Corners.hull(cells.at(x, y, z));
     }
 
+    /** En un casco alisado a mano, si esa cara da a la mar (1) o al interior (0). -1 si no es de esos. */
+    public int sea(int x, int y, int z, int f) {
+        int c = whole.at(x, y, z);
+        return Skin.faired(c) ? Corners.sea(whole, x, y, z, c, f) ? 1 : 0 : -1;
+    }
+
     private int plane(int x, int z) {
         return rise.alongX ? x : z;
     }

@@ -40,20 +40,20 @@ float soft(vec2 p) {
 void sheet() {
     float age = max(0.0, uv.y), born = mod(Seconds, 512.0) - age;
     vec2 cell = vec2(floor(uv.x * 16.0) / 16.0, floor(born * 30.0) / 30.0);
-    float vein = soft(vec2(cell.x * 7.0, cell.y * 2.2)), lump = soft(vec2(cell.x * 2.3 + 9.0, cell.y * 4.5)), grain = hash(cell * vec2(16.0, 30.0) + 0.5);
+    float vein = soft(vec2(cell.x * 9.0, cell.y * 3.0)), lump = soft(vec2(cell.x * 4.6 + 9.0, cell.y * 8.0)), grain = hash(cell * vec2(16.0, 30.0) + 0.5);
     float air = smoothstep(0.05, 0.75, age);
     // Los cantos y las laminas finas se rompen antes.
     float weak = air * 0.55 + (1.0 - tint.g) * (0.25 + 0.5 * air) + (1.0 - tint.r) * 0.10;
     if (lump * 0.65 + vein * 0.35 + (grain - 0.5) * 0.18 < weak * 0.62 - 0.06) discard;
     if (grain > tint.a * 1.6 + 0.1) discard;
     float white = air * 0.75 + vein * 0.55 + (lump - 0.5) * 0.45 + (grain - 0.5) * 0.14 - 0.34 + (1.0 - tint.g) * 0.25;
-    vec3 deep = mix(vec3(0.16, 0.36, 0.44), WaterTint, 0.30);
+    vec3 deep = mix(vec3(0.30, 0.47, 0.50), WaterTint, 0.10);
     vec3 color;
     float alpha;
     if (white > 0.62) { color = vec3(0.95, 0.985, 1.0); alpha = 0.95; }
     else if (white > 0.42) { color = vec3(0.77, 0.88, 0.93); alpha = 0.88; }
-    else if (white > 0.24) { color = mix(vec3(0.50, 0.69, 0.77), SkyTint, 0.15); alpha = 0.72; }
-    else { color = mix(deep, SkyTint, 0.22); alpha = 0.50 + 0.12 * tint.r; }
+    else if (white > 0.24) { color = mix(vec3(0.56, 0.71, 0.75), SkyTint, 0.08); alpha = 0.70; }
+    else { color = mix(deep, SkyTint, 0.10); alpha = 0.42 + 0.12 * tint.r; }
     fragColor = linear_fog(vec4(color * max(light, vec3(0.06)), alpha), fogDistance, FogStart, FogEnd, FogColor);
 }
 

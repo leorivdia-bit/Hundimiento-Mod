@@ -200,6 +200,11 @@ public final class Loft {
         for (int f = 0; f < 6; f++) {
             if (c[f] == null) continue;
             Direction d = Direction.from3DDataValue(f);
+            int sea0 = f == 1 ? -1 : plates.sea(pos.getX(), pos.getY(), pos.getZ(), f);
+            if (sea0 >= 0) {
+                if (sea0 == 0) inner |= 1 << f;
+                continue;
+            }
             // Las esquinas saben hacia donde queda la mar: si esa cara mira claramente a ella o claramente al reves, no hay mas que hablar.
             float nx = 0, ny = 0, nz = 0;
             for (int k = 0; k < 4; k++) {
