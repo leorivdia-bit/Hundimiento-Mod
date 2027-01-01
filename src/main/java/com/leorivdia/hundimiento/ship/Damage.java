@@ -19,7 +19,7 @@ import org.joml.Vector3d;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Averias a la carta para las pruebas: las que hundieron a los grandes barcos de verdad. */
+/** Averias a la carta, para la orden rajar y para las pruebas: las que hundieron a los grandes barcos de verdad. */
 public final class Damage {
     public enum Kind {
         ICEBERG, TORPEDO, MINA, ROCA, FUEGO

@@ -291,7 +291,7 @@ public final class Prueba {
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento");
                 var orders = server.getCommands().getDispatcher().getRoot().getChild("hundimiento");
                 List<String> names = orders.getChildren().stream().map(n -> n.getName() + (n.getChildren().isEmpty() ? "" : " ...")).sorted().toList();
-                check(orders.getCommand() != null && names.equals(List.of("ayuda", "panel", "partir", "pronostico")), "estan solo las ordenes acordadas: " + names);
+                check(orders.getCommand() != null && names.equals(List.of("ayuda", "panel", "partir", "pronostico", "rajar")), "estan solo las ordenes acordadas: " + names);
                 for (String order : List.of("ayuda", "pronostico"))
                     server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(new Vec3(in.x, in.y, in.z)), "hundimiento " + order);
                 // Vuelve a flote si se empuja; despues, hueco bajo el agua en la proa.

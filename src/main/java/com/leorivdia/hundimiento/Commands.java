@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.Forecast;
 import com.leorivdia.hundimiento.net.PanelPayload;
+import com.leorivdia.hundimiento.ship.Damage;
 import com.leorivdia.hundimiento.ship.Power;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
@@ -26,10 +27,10 @@ import java.util.UUID;
 
 import static net.minecraft.commands.Commands.literal;
 
-/** /hundimiento: estado del barco mas cercano, cuadro de averias, pronostico y partirlo en dos. */
+/** /hundimiento: estado del barco mas cercano, cuadro de averias, pronostico, abrirle el costado y partirlo en dos. */
 final class Commands {
     private static final String KEY = "hundimiento.orden.";
-    private static final String[] ALL = {"panel", "pronostico", "partir"};
+    private static final String[] ALL = {"panel", "pronostico", "rajar", "partir"};
 
     private Commands() {
     }
@@ -39,6 +40,7 @@ final class Commands {
                 .then(literal("ayuda").executes(Commands::help))
                 .then(literal("panel").executes(Commands::panel))
                 .then(literal("pronostico").executes(Commands::forecast))
+                .then(literal("rajar").requires(s -> s.hasPermission(2)).executes(Commands::gash))
                 .then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split)));
     }
 
@@ -171,6 +173,19 @@ final class Commands {
     private static String time(double seconds) {
         long s = Math.round(seconds);
         return s < 60 ? s + " s" : s < 3600 ? s / 60 + " min " + s % 60 + " s" : s / 3600 + " h " + s % 3600 / 60 + " min";
+    }
+
+    /** Lo que le hizo el iceberg al Titanic: le abre las costuras del costado, por la proa. Por la banda y la punta que queden mas cerca de quien lo pide. */
+    private static int gash(CommandContext<CommandSourceStack> c) {
+        Ship ship = nearest(c);
+        if (ship == null) return 0;
+        boolean locked = ship.isLocked();
+        if (locked || !Damage.strike(ship, Damage.Kind.ICEBERG, c.getSource().getPosition())) {
+            c.getSource().sendFailure(text(locked ? "bloqueado" : "rajar.seco"));
+            return 0;
+        }
+        say(c, text("rajar.hecho").withStyle(ChatFormatting.RED));
+        return 1;
     }
 
     private static int split(CommandContext<CommandSourceStack> c) {

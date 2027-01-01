@@ -106,7 +106,11 @@ public final class PruebaMapa {
             com.leorivdia.hundimiento.ship.Vigil.always = true;
             com.leorivdia.hundimiento.Config.VEJEZ.set(0.03);
         }
-        if (tick == 1300) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "function mapa:" + (List.of("torpedo", "iceberg_real").contains(String.valueOf(System.getenv("MAPA_HUNDIR"))) ? System.getenv("MAPA_HUNDIR") : "iceberg"));
+        if (tick == 1300) {
+            boolean own = "rajar".equals(System.getenv("MAPA_HUNDIR"));
+            var who = server.createCommandSourceStack().withPosition(net.minecraft.world.phys.Vec3.atCenterOf(new BlockPos(48, SEA + 1, 70)));
+            server.getCommands().performPrefixedCommand(who, own ? "hundimiento rajar" : "function mapa:" + ("torpedo".equals(System.getenv("MAPA_HUNDIR")) ? "torpedo" : "iceberg"));
+        }
         if (tick > 1300) {
             Ship s = ShipManager.get(level, hull.body());
             if (tick % 600 == 0 && s != null && s.sim() != null) Hundimiento.LOG.info("[prueba] hundiendose {} s: proa {} popa {}, cabeceo {}, escora {}, agua {} de {}, chimeneas caidas {}, {}, mod {} ms, tick {} ms", (tick - 1300) / 20, hull.world(15, 25, 268).y - SEA,
