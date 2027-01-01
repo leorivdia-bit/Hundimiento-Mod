@@ -51,6 +51,28 @@ public final class Plates {
         return v;
     }
 
+    /** Lo que se mueven en x y en z las cuatro esquinas de un bloque de cubierta que da al costado por una esquina, a la altura y: si no fueran con la chapa quedaria un triangulo de aire. */
+    public float[] hem(int x, int y, int z, int floor) {
+        if (!curved) return null;
+        float[] out = null;
+        for (int k = 0; k < 4; k++) {
+            int vx = x + (k & 1), vz = z + (k >> 1);
+            boolean bare = false;
+            int hulls = 0;
+            for (int i = 0; i < 4; i++) {
+                int c = cells.at(vx - 1 + (i & 1), floor, vz - 1 + (i >> 1));
+                bare |= c == Skin.EMPTY;
+                if (Corners.hull(c)) hulls++;
+            }
+            if (!bare || hulls < 2) continue;
+            float[] c = corner(vx, y, vz, x, z);
+            if (out == null) out = new float[8];
+            out[2 * k] = c[0];
+            out[2 * k + 1] = c[2];
+        }
+        return out;
+    }
+
     /**
      * Las cuatro esquinas de esa cara del bloque, en bloques desde su esquina de abajo, cada una con hacia donde mira el casco ahi: seis numeros por esquina, en el orden de ShapedPlate (A, B,
      * C, D). null si la cara no da a la calle.

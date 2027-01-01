@@ -41,6 +41,8 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     /** Planchas distintas de cada clase: ver tools/remachado.py. */
     private static final int VARIANTS = 4;
     private static final ModelProperty<BlockPos> WHERE = new ModelProperty<>();
+    /** Lo que se mueven las esquinas de abajo y las de arriba para llegar a la chapa (ver Plates.hem). */
+    private static final ModelProperty<float[][]> HEM = new ModelProperty<>();
     private static final FaceBakery BAKERY = new FaceBakery();
     /** Por dibujo: seis lados por cada trozo. Los bloques del mismo dibujo comparten caras y solo cambia el tinte. */
     private static final Map<String, List<BakedQuad>[][]> READY = new HashMap<>();
@@ -134,6 +136,9 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         ModelData.Builder out = data.derive().with(WHERE, pos.immutable());
+        com.leorivdia.hundimiento.core.Plates plates = Loft.plates(level, pos);
+        float[] low = plates.hem(pos.getX(), pos.getY(), pos.getZ(), pos.getY()), high = plates.hem(pos.getX(), pos.getY() + 1, pos.getZ(), pos.getY());
+        if (low != null || high != null) out.with(HEM, new float[][]{low, high});
         return out.build();
     }
 
@@ -141,7 +146,22 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
         if (side == null) return List.of();
         BlockPos pos = data.get(WHERE);
-        return faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, false)];
+        List<BakedQuad> quads = faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, false)];
+        float[][] hem = side.getAxis() == Direction.Axis.Y ? data.get(HEM) : null;
+        float[] h = hem == null ? null : hem[side == Direction.UP ? 1 : 0];
+        if (h == null) return quads;
+        List<BakedQuad> out = new java.util.ArrayList<>(quads.size());
+        for (BakedQuad q : quads) {
+            int[] v = q.getVertices().clone();
+            for (int k = 0, stride = v.length / 4; k < 4; k++) {
+                float x = Float.intBitsToFloat(v[k * stride]), z = Float.intBitsToFloat(v[k * stride + 2]);
+                int c = (x > 0.5f ? 1 : 0) | (z > 0.5f ? 2 : 0);
+                v[k * stride] = Float.floatToRawIntBits(x + h[2 * c]);
+                v[k * stride + 2] = Float.floatToRawIntBits(z + h[2 * c + 1]);
+            }
+            out.add(new BakedQuad(v, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), q.hasAmbientOcclusion()));
+        }
+        return out;
     }
 
     @Override

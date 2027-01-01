@@ -199,7 +199,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         Spot s = SPOTS.get(key);
         if (s != null) return s;
         List<BlockPos> near = beside(level, pos);
-        boolean smooth = com.leorivdia.hundimiento.Config.CASCO_CURVO.get() && near.size() == 2 && !corner(level, near.get(0), pos, near.get(1));
+        boolean smooth = block.kind != TrimBlock.Kind.BOOM && com.leorivdia.hundimiento.Config.CASCO_CURVO.get() && near.size() == 2 && !corner(level, near.get(0), pos, near.get(1));
         boolean[] h0 = {true}, h1 = {true};
         List<BlockPos> a = List.of(), b = List.of();
         if (smooth) {
@@ -238,6 +238,14 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             float[] m = {(c[0] + there.x + q.getX() - pos.getX()) / 2, (c[1] + there.y + q.getY() - pos.getY()) / 2, (c[2] + there.z + q.getZ() - pos.getZ()) / 2};
             arms.add(new float[][]{c, {(c[0] + m[0]) / 2, (c[1] + m[1]) / 2, (c[2] + m[2]) / 2}, m});
         }
+        // La punta de una pluma llega hasta lo que tenga detras: la caseta de la grua, el puntal del pescante.
+        if (boom && near.size() == 1) {
+            Direction back = Direction.getNearest(pos.getX() - near.getFirst().getX(), 0, pos.getZ() - near.getFirst().getZ());
+            if (!SkinLook.at(level, pos.relative(back)).isAir()) {
+                float ex = 0.5f + 0.5f * back.getStepX(), ez = 0.5f + 0.5f * back.getStepZ();
+                arms.add(new float[][]{c, {(c[0] + ex) / 2, c[1], (c[2] + ez) / 2}, {ex, c[1], ez}});
+            }
+        }
         if (arms.isEmpty()) {
             arms.add(new float[][]{c, {c[0] + 0.2f, c[1], c[2]}, {c[0] + 0.4f, c[1], c[2]}});
             arms.add(new float[][]{c, {c[0] - 0.2f, c[1], c[2]}, {c[0] - 0.4f, c[1], c[2]}});
@@ -270,14 +278,14 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         switch (block.kind) {
             case MAST -> column(out, 0.375f);
             case TOPMAST -> column(out, 0.1875f);
-            case STANCHION -> column(out, 0.09375f);
+            case STANCHION -> column(out, 0.125f);
             default -> {
                 Run run = data.get(RUN);
                 if (run == null) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.25f, 0, 0.5f}, {0, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.75f, 0, 0.5f}, {1, 0, 0.5f}}}, null, false, new boolean[]{true});
                 if (block.kind == TrimBlock.Kind.BOOM) {
-                    for (float[][] arm : run.arms) for (int k = 0; k < 2; k++) bar(out, raised(arm[k], 0.5f), raised(arm[k + 1], 0.5f), 0.085f, paint);
+                    for (float[][] arm : run.arms) for (int k = 0; k < 2; k++) bar(out, raised(arm[k], 0.5f), raised(arm[k + 1], 0.5f), 0.125f, paint);
                     // Encima de un puntal, sale de el sin dejar hueco.
-                    if (run.capped) bar(out, new Vector3f(0.5f, 0, 0.5f), raised(run.arms[0][0], 0.5f), 0.085f, paint);
+                    if (run.capped) bar(out, new Vector3f(0.5f, 0, 0.5f), raised(run.arms[0][0], 0.5f), 0.125f, paint);
                 }
                 else if (block.kind == TrimBlock.Kind.RAIL_CAP) cap(out, run, CAP);
                 else if (block.kind == TrimBlock.Kind.BULWARK) {
