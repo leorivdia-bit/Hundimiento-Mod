@@ -457,7 +457,8 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                 wall(out, raised2(ao, ShapedModel.LINE1), raised2(bo, ShapedModel.LINE1), raised2(bo, CAP), raised2(ao, CAP), new Vector3f(side), s, plate, paint);
             } else wall(out, raised2(ao, foot), raised2(bo, foot), raised2(bo, CAP), raised2(ao, CAP), new Vector3f(side), s, plate, paint);
             wall(out, raised2(ai, foot), raised2(bi, foot), raised2(bi, CAP), raised2(ai, CAP), in, s, plate, paint);
-            // El pasamanos de teca, que asoma un poco por cada lado.
+            // El pasamanos, que asoma un poco por cada lado: de teca en la borda del casco, y pintado en los antepechos de arriba.
+            int TEAK = block.kind == TrimBlock.Kind.BULWARK && !banded ? paint : TrimModel.TEAK;
             Vector3f to = new Vector3f(side).mul(0.05f), ti = new Vector3f(side).mul(-0.05f);
             Vector3f a0 = raised2(ao, CAP).add(to), b0 = raised2(bo, CAP).add(to), a1 = raised2(ai, CAP).add(ti), b1 = raised2(bi, CAP).add(ti), h = new Vector3f(0, 0.05f, 0);
             face(out, new Vector3f(a0).add(h), new Vector3f(b0).add(h), new Vector3f(b1).add(h), new Vector3f(a1).add(h), new Vector3f(0, 1, 0), TEAK);
