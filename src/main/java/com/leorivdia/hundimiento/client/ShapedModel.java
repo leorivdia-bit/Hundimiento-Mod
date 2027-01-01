@@ -28,7 +28,7 @@ import java.util.function.Function;
 /** El dibujo de una plancha conformada. Lleva el mismo remachado que las planas, y sigue el de sus vecinas: solo cambia donde cae cada esquina. */
 final class ShapedModel extends BakedModelWrapper<BakedModel> {
     /** Donde esta, por donde pasa la superficie en sus cuatro esquinas (en cuartos, contados desde el fondo de la celda: puede caer fuera de ella) y que cantos dan al aire. */
-    private record Place(BlockPos pos, int a, int b, int c, int d, int bare) {
+    private record Place(BlockPos pos, int a, int b, int c, int d, int bare, int ramp) {
     }
 
     private static final ModelProperty<Place> WHERE = new ModelProperty<>();
@@ -62,7 +62,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         BlockPos behind = pos.relative(face.getOpposite());
         BlockState back = level.getBlockState(behind);
         if (!back.isSolidRender(level, behind) && !(back.getBlock() instanceof ShapedPlate)) bare |= 16;
-        return data.derive().with(WHERE, new Place(pos.immutable(), reach(level, pos, state, face, 0), reach(level, pos, state, face, 1), reach(level, pos, state, face, 2), reach(level, pos, state, face, 3), bare)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), reach(level, pos, state, face, 0), reach(level, pos, state, face, 1), reach(level, pos, state, face, 2), reach(level, pos, state, face, 3), bare, mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE ? ramp(level, pos, face) : 4)).build();
     }
 
     /**
@@ -101,11 +101,12 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         int piece = place == null ? 4 : HullModel.piece(place.pos, face, true, true), flat = place == null ? 4 : HullModel.piece(place.pos, Direction.DOWN, true, true),
                 end = place == null ? 4 : HullModel.piece(place.pos, ahead(face), true, true), bare = place == null ? 31 : place.bare;
         int[] q = place == null ? new int[]{value(state, 0), value(state, 1), value(state, 2), value(state, 3)} : new int[]{place.a, place.b, place.c, place.d};
+        int ramp = place == null ? 4 : place.ramp;
         // Siete bits por esquina, para cada una de las cuatro; luego la cara, los cantos y los dos trozos de dibujo.
         long key = 0;
         for (int v : q) key = key << 7 | v + 60;
-        key = ((key << 3 | face.ordinal()) << 5 | bare) << 24 | (long) end << 16 | (long) piece << 8 | flat;
-        return ready.computeIfAbsent(key, k -> bake(q, face, new TextureAtlasSprite[]{art[piece], art[flat], art[end]}, bare, mark, new TextureAtlasSprite[]{blank, blank, blank}));
+        key = ((key << 3 | face.ordinal()) << 5 | bare) << 24 | (long) end << 16 | (long) piece << 8 | flat | (long) ramp << 60;
+        return ready.computeIfAbsent(key, k -> bake(q, face, new TextureAtlasSprite[]{art[piece], art[flat], art[end]}, bare, ramp, mark, new TextureAtlasSprite[]{blank, blank, blank}));
     }
 
     private static Vector3f at(Direction face, float u, float v, float out) {
@@ -117,14 +118,13 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         };
     }
 
-    private static List<BakedQuad> bake(int[] q, Direction face, TextureAtlasSprite[] paint, int bare, com.leorivdia.hundimiento.plate.HullBlock.Mark mark, TextureAtlasSprite[] blank) {
+    private static List<BakedQuad> bake(int[] q, Direction face, TextureAtlasSprite[] paint, int bare, int ramp, com.leorivdia.hundimiento.plate.HullBlock.Mark mark, TextureAtlasSprite[] blank) {
         List<BakedQuad> quads = new ArrayList<>();
         float[] o = {q[0] / 4f, q[1] / 4f, q[2] / 4f, q[3] / 4f};
         sheet(quads, face, o, 0, 0, 1, 1, 0, paint, -1, 0);
         float middle = (o[0] + o[1] + o[2] + o[3]) / 4, steep = Math.abs(o[0] + o[1] - o[2] - o[3]) / 2;
         if (face.getAxis() != Direction.Axis.Y && steep < 1.5f) {
-            if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) sheet(quads, face, o, 0, STRIPE_LOW / 16f, 1, STRIPE_HIGH / 16f, 0.004f, blank, GOLD, -1);
-            else if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.PORT && middle >= 0 && middle < 1) quads.addAll(over(mark, face, o, blank[0]));
+            if (mark != com.leorivdia.hundimiento.plate.HullBlock.Mark.NONE && middle >= 0 && middle <= 1) quads.addAll(over(mark, face, o, ramp, blank[0]));
         }
         float[][] c = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
         float[] in = new float[4];
@@ -140,8 +140,26 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         return List.copyOf(quads);
     }
 
-    private static final int GOLD = 0xFFE8B848;
-    private static final float STRIPE_LOW = 11, STRIPE_HIGH = 13.6f;
+    private static final int GOLD = 0xFFE8B848, ABOVE = 0xFFF2F1EC, BELOW = 0xFF26272B;
+    /** Altura del centro del filete en su bloque, y lo que tiene de ancho. */
+    private static final float LINE = 0.77f, WIDE = 0.15f;
+
+    /** Si el filete sigue a su altura por cada lado, o un bloque mas arriba o mas abajo: 4 si va recto. Con eso se dibuja en cuesta, y no a saltos. */
+    static int ramp(BlockAndTintGetter level, BlockPos pos, Direction face) {
+        int code = 0;
+        for (int side = -1; side <= 1; side += 2) {
+            BlockPos at = pos.relative(Direction.fromAxisAndDirection(ShapedPlate.u(face), Direction.AxisDirection.POSITIVE), side);
+            int step = striped(level, at, face) ? 0 : striped(level, at.above(), face) ? 1 : striped(level, at.below(), face) ? -1 : 0;
+            code += (step + 1) * (side < 0 ? 1 : 3);
+        }
+        return code;
+    }
+
+    /** Mira tambien un bloque hacia dentro y otro hacia fuera: en la curva, el vecino no cae en la misma fila. */
+    private static boolean striped(BlockAndTintGetter level, BlockPos pos, Direction face) {
+        for (int k = -1; k <= 1; k++) if (level.getBlockState(pos.relative(face, k)).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h && h.mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) return true;
+        return false;
+    }
 
     /** El trozo de la superficie que pasa por dentro de la celda, entre esos dos puntos de la cara. Lo que se sale por dentro o por fuera lo dibuja la plancha de al lado. */
     private static void sheet(List<BakedQuad> quads, Direction face, float[] o, float u0, float v0, float u1, float v1, float lift, TextureAtlasSprite[] paint, int color, int tint) {
@@ -216,10 +234,14 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     }
 
     /** Lo pintado encima de una cara que sale o[] en cada esquina: rectangulos lisos, de abajo arriba, cada uno un pelo por fuera del anterior. */
-    static List<BakedQuad> over(com.leorivdia.hundimiento.plate.HullBlock.Mark mark, Direction face, float[] o, TextureAtlasSprite blank) {
+    static List<BakedQuad> over(com.leorivdia.hundimiento.plate.HullBlock.Mark mark, Direction face, float[] o, int ramp, TextureAtlasSprite blank) {
         List<BakedQuad> out = new ArrayList<>();
         if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) {
-            out.add(patch(face, o, 0, STRIPE_LOW, 16, STRIPE_HIGH, 0.004f, GOLD, blank));
+            float l = LINE + 0.5f * (ramp % 3 - 1), r = LINE + 0.5f * (ramp / 3 - 1), t = WIDE / 2;
+            out.add(strip(face, o, l - t, r - t, l + t, r + t, 0.006f, GOLD, blank));
+            // Por encima va el blanco y por debajo el negro, aunque el escalon del bloque diga otra cosa.
+            out.add(strip(face, o, l + t, r + t, Math.max(1, l + t), Math.max(1, r + t), 0.004f, ABOVE, blank));
+            if (l - t > 1 || r - t > 1) out.add(strip(face, o, 1, 1, Math.max(1, l - t), Math.max(1, r - t), 0.005f, BELOW, blank));
             return out;
         }
         // El aro de bronce y el cristal: dos cruces de rectangulos hacen un circulo de pixeles.
@@ -230,6 +252,17 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         out.add(patch(face, o, 6, 6, 10, 12, 0.0102f, glass, blank));
         out.add(patch(face, o, 6, 9, 8, 11, 0.013f, shine, blank));
         return out;
+    }
+
+    /** Una banda de lado a lado, de l0 a l1 por el principio de la cara y de r0 a r1 por el final. */
+    private static BakedQuad strip(Direction face, float[] o, float l0, float r0, float l1, float r1, float lift, int color, TextureAtlasSprite blank) {
+        float[][] c = {{0, l0}, {1, r0}, {1, r1}, {0, l1}};
+        Vector3f[] p = new Vector3f[4];
+        for (int k = 0; k < 4; k++) {
+            float u = c[k][0], v = c[k][1];
+            p[k] = at(face, u, v, o[0] * (1 - u) * (1 - v) + o[1] * u * (1 - v) + o[2] * u * v + o[3] * (1 - u) * v + lift);
+        }
+        return quad(p, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, face, blank, 0, color, -1);
     }
 
     /** Un rectangulo pegado a la cara, en dieciseisavos, siguiendo su forma. */

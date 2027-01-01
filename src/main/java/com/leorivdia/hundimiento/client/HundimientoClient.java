@@ -31,6 +31,9 @@ import java.io.IOException;
 
 @Mod(value = Hundimiento.MOD_ID, dist = Dist.CLIENT)
 public final class HundimientoClient {
+    /** La pintura blanca de los techos. */
+    private static final int CEILING = 0xFFFFFFFF;
+
     /** Abre y cierra el cuadro de averias. */
     private static final KeyMapping PANEL = new KeyMapping("key.hundimiento.panel", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.KEY_H, "key.categories.hundimiento");
 
@@ -72,7 +75,7 @@ public final class HundimientoClient {
             all.addAll(com.leorivdia.hundimiento.plate.Hulls.SHAPED.values());
             for (var b : all) {
                 int tint = b.get().tint();
-                event.register((state, level, pos, index) -> index == 0 ? tint : -1, b.get());
+                event.register((state, level, pos, index) -> index == 0 ? tint : index == 1 ? CEILING : -1, b.get());
             }
         });
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Item event) -> {
@@ -80,7 +83,7 @@ public final class HundimientoClient {
             all.addAll(com.leorivdia.hundimiento.plate.Hulls.SHAPED.values());
             for (var b : all) {
                 int tint = b.get().tint();
-                event.register((stack, index) -> index == 0 ? tint : -1, b.get());
+                event.register((stack, index) -> index == 0 ? tint : index == 1 ? CEILING : -1, b.get());
             }
         });
         ScrapModel.listen();
