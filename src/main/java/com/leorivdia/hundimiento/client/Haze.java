@@ -107,7 +107,7 @@ public final class Haze {
         double depth = Math.max(0, mc.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ()) - eye.y);
         if (Config.MAR_CLARO.get()) depth = Math.min(depth, SHALLOW);
         int tint = mc.level.getBiome(at).value().getWaterColor();
-        double day = 0.04 + 0.96 * Math.max(0, Math.min(1, (mc.level.getSkyDarken((float) event.getPartialTick()) - 0.2) / 0.8)), eyes = clear ? 1 : 0.55 + 0.45 * mc.player.getWaterVision();
+        double day = 0.04 + 0.96 * Math.max(0, Math.min(1, (mc.level.getSkyDarken((float) event.getPartialTick()) - 0.2) / 0.8)), eyes = 0.55 + 0.45 * mc.player.getWaterVision();
         double r = (tint >> 16 & 255) / 255.0 * 0.38 * day * eyes * Math.exp(-0.20 * depth), g = (tint >> 8 & 255) / 255.0 * 0.80 * day * eyes * Math.exp(-0.050 * depth), b = (tint & 255) / 255.0 * 0.72 * day * eyes * Math.exp(-0.022 * depth);
         double low = 0.012 + 0.15 * (mc.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION) ? GameRenderer.getNightVisionScale(mc.player, (float) event.getPartialTick()) : 0), lack = Math.max(0, 1 - Math.max(g, b) / low);
         event.setRed((float) (r + low * 0.14 * lack));

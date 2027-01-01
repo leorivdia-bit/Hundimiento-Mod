@@ -79,7 +79,8 @@ final class PruebaMapaVista {
                 }
             });
         }
-        Haze.clear = String.valueOf(System.getenv("MAPA_CAMARAS")).contains("pecio") || String.valueOf(System.getenv("MAPA_CAMARAS")).contains("video2");
+// Como lo tiene puesto el: con el mar transparente.
+        if (tick == 30 && (String.valueOf(System.getenv("MAPA_CAMARAS")).contains("pecio") || String.valueOf(System.getenv("MAPA_CAMARAS")).contains("video2"))) com.leorivdia.hundimiento.Config.MAR_CLARO.set(true);
         if (tick < 60) return false;
         if (hull == null) return tick > 3000;
         if (next >= VIEWS.size()) {
