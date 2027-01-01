@@ -83,6 +83,10 @@ final class PruebaMapaVista {
         if (tick == 30 && (String.valueOf(System.getenv("MAPA_CAMARAS")).contains("pecio") || String.valueOf(System.getenv("MAPA_CAMARAS")).contains("video2"))) com.leorivdia.hundimiento.Config.MAR_CLARO.set(true);
         if (tick < 60) return false;
         if (hull == null) return tick > 3000;
+        if (rate > 0) PruebaCliente.server(level -> {
+            var ship = com.leorivdia.hundimiento.ship.ShipManager.get(level, hull.body());
+            if (ship != null) ship.pourWater(tap, rate / 20, false);
+        });
         if (next >= VIEWS.size()) {
             PruebaCaja.write(mc, "caja");
             return true;
@@ -169,6 +173,9 @@ final class PruebaMapaVista {
         return false;
     }
 
+    private static BlockPos tap;
+    private static double rate;
+
     /** Ordenes propias, en coordenadas del barco: agua x y z m3, para llenar una sala, y quita x y z, para romper un bloque. */
     private static void order(net.minecraft.server.level.ServerLevel level, String text) {
         String[] p = text.split(" ");
@@ -181,6 +188,12 @@ final class PruebaMapaVista {
             until = Double.parseDouble(p[1]);
             pace = Float.parseFloat(p[2]);
             level.getServer().tickRateManager().requestGameToSprint(400_000);
+            return;
+        }
+        if (p[0].equals("grifo")) {
+            // grifo x y z m3s: agua sin parar en esa sala, para ver bien las cascadas; con 0 se cierra.
+            tap = hull.inPlot(Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+            rate = Double.parseDouble(p[4]);
             return;
         }
         if (p[0].equals("parte")) {
