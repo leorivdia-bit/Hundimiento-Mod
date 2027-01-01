@@ -1,6 +1,5 @@
 package com.leorivdia.hundimiento.plate;
 
-import com.leorivdia.hundimiento.Config;
 import com.leorivdia.hundimiento.core.Rise;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
@@ -20,7 +19,7 @@ import java.util.function.Function;
 
 /** La cubierta que se ve sube con el arrufo, y la que se pisa tiene que ser la misma: lo que choca contra un bloque de un barco choca con el donde esta dibujado. */
 public final class Sheer {
-    /** En el cliente, la curva es la misma con la que se dibuja. */
+    /** En el cliente, la curva es la misma con la que se dibuja, y no hay ninguna si se ha elegido ver los bloques. Ese ajuste es del cliente: un servidor no lo tiene, y preguntarlo lo tira. */
     public static @Nullable Function<BlockPos, Rise> client;
 
     private record Known(@Nullable Rise rise, int size) {
@@ -56,7 +55,7 @@ public final class Sheer {
     /** La forma de un bloque de un barco, subida a donde se ve. */
     public static VoxelShape shift(VoxelShape shape, BlockPos pos) {
         Walk w = WALK.get();
-        if (w.level == null || shape.isEmpty() || !Config.CASCO_CURVO.get()) return shape;
+        if (w.level == null || shape.isEmpty()) return shape;
         long patch = BlockPos.asLong(pos.getX() >> 4, 0, pos.getZ() >> 4);
         if (patch != w.patch) {
             w.patch = patch;

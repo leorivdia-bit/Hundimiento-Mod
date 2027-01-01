@@ -198,6 +198,25 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
     private static volatile int known = -1;
     private static volatile long born;
 
+    /** Si la fila cambia de rumbo por los dos lados, a no mas de seis bloques. */
+    private boolean bends(BlockAndTintGetter level, BlockPos pos, List<BlockPos> near) {
+        for (BlockPos first : near) {
+            List<BlockPos> way = walk(level, pos, first, new boolean[1]);
+            int dx = first.getX() - pos.getX(), dz = first.getZ() - pos.getZ(), turns = 0;
+            BlockPos last = first;
+            for (int k = 1; k < Math.min(6, way.size()); k++) {
+                BlockPos q = way.get(k);
+                int ex = q.getX() - last.getX(), ez = q.getZ() - last.getZ();
+                if (ex != dx || ez != dz) turns++;
+                dx = ex;
+                dz = ez;
+                last = q;
+            }
+            if (turns == 0) return false;
+        }
+        return true;
+    }
+
     private Spot spot(BlockAndTintGetter level, BlockPos pos) {
         int now = Loft.version();
         if (known != now || System.nanoTime() - born > 2_000_000_000L || SPOTS.size() > 20000) {
@@ -209,7 +228,8 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         Spot s = SPOTS.get(key);
         if (s != null) return s;
         List<BlockPos> near = beside(level, pos);
-        boolean smooth = block.kind != TrimBlock.Kind.BOOM && com.leorivdia.hundimiento.Config.CASCO_CURVO.get() && near.size() == 2 && !corner(level, near.get(0), pos, near.get(1));
+        // Solo se alisa una fila que de verdad describe una curva: varios quiebros a cada lado. Una recta o una pared en diagonal van de bloque a bloque, y una esquina es una esquina.
+        boolean smooth = block.kind != TrimBlock.Kind.BOOM && com.leorivdia.hundimiento.Config.CASCO_CURVO.get() && near.size() == 2 && bends(level, pos, near) && !corner(level, near.get(0), pos, near.get(1));
         boolean[] h0 = {true}, h1 = {true};
         List<BlockPos> a = List.of(), b = List.of();
         if (smooth) {
