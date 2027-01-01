@@ -34,4 +34,11 @@ public abstract class BlockEntityRenderDispatcherMixin {
     private void hundimiento$unbend(BlockEntity entity, float partial, PoseStack pose, MultiBufferSource buffers, CallbackInfo ci) {
         pose.popPose();
     }
+
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V", at = @At("HEAD"), argsOnly = true)
+    private MultiBufferSource hundimiento$age(MultiBufferSource buffers, BlockEntity entity) {
+        if (!entity.hasLevel()) return buffers;
+        int tint = com.leorivdia.hundimiento.client.Patina.worn(entity.getBlockState(), entity.getBlockPos());
+        return tint < 0 ? buffers : new com.leorivdia.hundimiento.client.WornBuffers(buffers, tint);
+    }
 }

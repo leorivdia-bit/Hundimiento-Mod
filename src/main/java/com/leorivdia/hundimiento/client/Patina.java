@@ -211,6 +211,25 @@ public final class Patina {
         return art().runs[variant & 3][Math.min(3, down)];
     }
 
+    /** Por lo que hay que multiplicar el color de lo que no es un bloque corriente, como un cofre, una cama o un cartel, para que tambien se vea viejo; o -1 si no esta en un pecio. */
+    public static int worn(BlockState state, BlockPos p) {
+        Wreck[] list = all;
+        if (list.length == 0) return -1;
+        long key = key(p.getX(), p.getZ());
+        for (Wreck w : list) {
+            if (w.plot != key) continue;
+            float age = w.now(time);
+            if (age <= 0) return -1;
+            int coat = COATS.computeIfAbsent(state.getBlock(), b -> classify(b, state));
+            if (coat == NONE) return -1;
+            double ripe = Tint.ripe(coat, age, p.getX(), p.getY(), p.getZ());
+            if (ripe <= 0) return -1;
+            int own = coat == Tint.CLOTH ? 0xC8B8A8 : coat == Tint.WOOD ? 0xA88050 : 0xB0B0B0;
+            return Tint.wash(own, Tint.color(coat, own, false, ripe, w.shallow, p.getX(), p.getY(), p.getZ()));
+        }
+        return -1;
+    }
+
     /** El color de un bloque de casco del mod, que va tenido, o -1 si es de otra clase. */
     static int paint(BlockState state) {
         return state.getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h ? h.paint : -1;

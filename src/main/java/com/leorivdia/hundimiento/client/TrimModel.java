@@ -162,12 +162,12 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         if (upright()) return data;
         List<BlockPos> near = beside(level, pos);
         boolean cap = block.kind == TrimBlock.Kind.RAIL_CAP;
-        boolean capped = !cap && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && t.kind == TrimBlock.Kind.RAIL_CAP;
+        boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = !cap && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
         List<float[][]> arms = new ArrayList<>();
         float[] sea = new float[2];
         if (near.size() == 2 && !corner(level, near.get(0), pos, near.get(1))) {
-            arms.addAll(pair(level, pos, near.get(0), near.get(1), cap || capped, sea));
-        } else for (BlockPos n : near) arms.add(pair(level, pos, null, n, cap || capped, sea).getFirst());
+            arms.addAll(pair(level, pos, near.get(0), near.get(1), !boom && (cap || capped), sea));
+        } else for (BlockPos n : near) arms.add(pair(level, pos, null, n, !boom && (cap || capped), sea).getFirst());
         return data.derive().with(RUN, new Run(arms.toArray(new float[0][][]), capped, near.size() != 2 || (pos.getX() + pos.getZ() & 1) == 0, sea[0], sea[1])).build();
     }
 
@@ -219,7 +219,11 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                 Run run = data.get(RUN);
                 if (run == null) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.25f, 0, 0.5f}, {0, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.75f, 0, 0.5f}, {1, 0, 0.5f}}}, false, true, 0, 0);
                 if (run.arms.length == 0) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.7f, 0, 0.5f}, {0.9f, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.3f, 0, 0.5f}, {0.1f, 0, 0.5f}}}, run.capped, true, run.ox, run.oz);
-                if (block.kind == TrimBlock.Kind.BOOM) for (float[][] arm : run.arms) for (int k = 0; k < 2; k++) bar(out, raised(arm[k], 0.5f), raised(arm[k + 1], 0.5f), 0.13f, paint);
+                if (block.kind == TrimBlock.Kind.BOOM) {
+                    for (float[][] arm : run.arms) for (int k = 0; k < 2; k++) bar(out, raised(arm[k], 0.5f), raised(arm[k + 1], 0.5f), 0.085f, paint);
+                    // Encima de un puntal, sale de el sin dejar hueco.
+                    if (run.capped) bar(out, new Vector3f(0.5f, 0, 0.5f), raised(run.arms[0][0], 0.5f), 0.085f, paint);
+                }
                 else if (block.kind == TrimBlock.Kind.RAIL_CAP) cap(out, run);
                 else railing(out, run);
             }

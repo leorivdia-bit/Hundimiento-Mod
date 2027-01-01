@@ -307,6 +307,7 @@ final class Plating {
             return s.isAir() ? 0 : s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate ? 2 : ship.isWall(at) ? 1 : 0;
         }, cells, new double[]{way.x, way.y, way.z}, Math.min(1.6, depth), ship.level().random.nextInt());
         if (made != null) keep(List.of(made.press()));
+        Hundimiento.LOG.info("Borde de un agujero en {}: {} bloques fuera, {} doblados hacia {} {} {}, {} deformaciones", ship.body.getUniqueId(), gone.size(), made == null ? 0 : made.count(), way.x, way.y, way.z, entries.size());
     }
 
     /** Un hueco con los bordes doblados hacia way: hacia fuera si ha reventado, hacia dentro si algo lo ha atravesado. */
@@ -410,6 +411,11 @@ final class Plating {
             PacketDistributor.sendToPlayer(player, new PatinaPayload(ship.body.getUniqueId(), (float) aged, down ? (float) (1 / (hours * 72000)) : 0, (byte) Direction.getNearest(up.x, up.y, up.z).get3DDataValue()));
             told.put(id, turn);
         }
+    }
+
+    /** Lo viejo que es el pecio, de 0 a 1. */
+    double aged() {
+        return aged;
     }
 
     /** Para las pruebas: lo envejece de golpe. */

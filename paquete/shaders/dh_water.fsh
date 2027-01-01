@@ -8,6 +8,7 @@
 uniform sampler2D depthtex1;
 uniform sampler2D dhDepthTex1;
 uniform mat4 dhProjectionInverse;
+uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
@@ -28,8 +29,14 @@ layout(location = 0) out vec4 salida;
 void main() {
     float enPlano = length(pie.xz);
     vec2 donde = gl_FragCoord.xy / vec2(viewWidth, viewHeight);
-    // Cada uno lleva su propia profundidad: lo de cerca, que ya esta dibujado, tapa a lo lejano.
-    if (enPlano < far - 14.0 || texture(depthtex1, donde).r < 1.0) discard;
+    if (enPlano < far - 14.0) discard;
+    // Cada uno lleva su propia profundidad: lo que ya esta dibujado tapa al agua de detras, y el casco de un barco lejano se ve a traves de la que tiene delante.
+    float dCerca = texture(depthtex1, donde).r, fondoCerca = -1.0e9;
+    if (dCerca < 1.0) {
+        vec4 c4 = gbufferProjectionInverse * vec4(vec3(donde, dCerca) * 2.0 - 1.0, 1.0);
+        fondoCerca = c4.z / c4.w;
+        if (fondoCerca > (gbufferModelView * vec4(pie, 1.0)).z) discard;
+    }
     vec3 n = normalize(normalVista), nm = mat3(gbufferModelViewInverse) * n;
     float h = altoSol();
     if (cosa != DH_BLOCK_WATER) {
@@ -44,7 +51,7 @@ void main() {
     vec3 sol = hasSkylight ? luzDirecta(h) * smoothstep(0.3, 0.8, lm.y) : vec3(0.0);
     vec3 ambiente = (hasSkylight ? luzCielo(h) * lm.y * lm.y : luz(fogColor) * 0.4) + luzAntorcha(lm.x) * 0.7 + 0.004 + nightVision * 0.10;
     vec4 f4 = dhProjectionInverse * vec4(vec3(donde, texture(dhDepthTex1, donde).r) * 2.0 - 1.0, 1.0);
-    float grueso = max(0.0, -f4.z / f4.w + vista.z) / max(0.2, -mira.z), hondo = grueso * mix(1.0, max(0.15, -(mat3(gbufferModelViewInverse) * mira).y), plana);
+    float grueso = max(0.0, -max(f4.z / f4.w, fondoCerca) + vista.z) / max(0.2, -mira.z), hondo = grueso * mix(1.0, max(0.15, -(mat3(gbufferModelViewInverse) * mira).y), plana);
     vec3 tinte = luz(color.rgb);
     tinte /= max(0.05, max(tinte.r, max(tinte.g, tinte.b)));
     vec3 mar = mix(vec3(0.050, 0.420, 0.430), vec3(0.012, 0.115, 0.300), 1.0 - exp(-0.13 * hondo)) * mix(vec3(1.0), tinte * vec3(1.6, 1.15, 1.0), 0.35);

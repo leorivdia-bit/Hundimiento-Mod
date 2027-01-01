@@ -34,8 +34,11 @@ final class Aftermath {
     private final Long2FloatOpenHashMap drifted = new Long2FloatOpenHashMap();
     private int nextPearl = 600;
 
+    private final Decay decay;
+
     Aftermath(Ship ship) {
         this.ship = ship;
+        decay = new Decay(ship);
     }
 
     void save(CompoundTag data) {
@@ -64,6 +67,7 @@ final class Aftermath {
         }
         if (!ship.sunk()) return;
         lying++;
+        decay.tick(level, now);
         // Todavia un rato le va saliendo el aire que le quedaba en los rincones.
         if (lying < 3600 && lying % (30 + lying / 40) == 0) seethe(level, 1 - lying / 3600.0);
         if (lying % 20 != 0) return;
