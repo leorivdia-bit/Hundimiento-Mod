@@ -80,6 +80,15 @@ final class Plating {
         if (all != null && entries.size() < 2 * MOST) entries.add(all);
     }
 
+    /** Lo que se ha ido de su sitio deja pasar el agua. */
+    void gaps(Gaps gaps, HullGrid grid) {
+        gaps.tick(entries, grid, Math.min(touched, entries.size()));
+        touched = Integer.MAX_VALUE;
+    }
+
+    /** Desde donde ha cambiado la lista sin que haya crecido. */
+    private int touched = Integer.MAX_VALUE;
+
     private void keep(List<Strain.Entry> fresh) {
         settle();
         BlockPos c = ship.body.getPlot().getCenterBlock();
@@ -142,6 +151,7 @@ final class Plating {
                 entries.remove(i);
             }
             int first = at;
+            touched = Math.min(touched, at);
             for (var e : sent.entrySet()) e.setValue(Math.min(e.getValue(), first));
         }
         List<Strain.Entry> stage = new ArrayList<>();

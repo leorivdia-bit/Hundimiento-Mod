@@ -1255,7 +1255,7 @@ public final class Ship {
                 solidVolume += volume;
                 beam(at, state, 1);
                 if (i >= 0) {
-                    grid.mask[i] = BlockPassage.of(state);
+                    grid.mask[i] = gaps.contains(at.asLong()) ? HullGrid.OPEN : BlockPassage.of(state);
                     grid.solid[i] = HullGrid.packVolume(volume);
                     if (com.leorivdia.hundimiento.plate.PortBlock.isOpen(state)) grid.cracks.put(i, com.leorivdia.hundimiento.plate.PortBlock.AREA);
                 }
@@ -1277,6 +1277,7 @@ public final class Ship {
     }
 
     private final Severed severed = new Severed();
+    private final Gaps gaps = new Gaps(this);
 
     void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
         if (grid == null) return;
@@ -1293,14 +1294,15 @@ public final class Ship {
         power.track(level, pos, after);
         helm.steam.track(pos, after);
         smoke.track(pos, after);
-        byte mask = BlockPassage.of(after);
+        if (before.getBlock() != after.getBlock()) gaps.forget(pos.asLong());
+        byte mask = gaps.contains(pos.asLong()) ? HullGrid.OPEN : BlockPassage.of(after);
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i < 0) {
             if (mask == HullGrid.OPEN && volumeOf(after, pos) == 0 || !grow(pos)) return;
             i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         }
         beam(pos, after, 1);
-        byte old = grid.mask[i], solid = HullGrid.packVolume(volumeOf(after, pos));
+        byte solid = HullGrid.packVolume(volumeOf(after, pos));
         if (grid.solid[i] != solid) {
             grid.solid[i] = solid;
             dirty = true;
@@ -1314,6 +1316,16 @@ public final class Ship {
                 nextAnalysis = 0;
             }
         }
+        pass(i, pos, mask);
+    }
+
+    /** La chapa se ha ido de esa celda: el bloque sigue ahi, pero el agua ya pasa. */
+    void unplug(int i, BlockPos pos) {
+        pass(i, pos, (byte) HullGrid.OPEN);
+    }
+
+    private void pass(int i, BlockPos pos, byte mask) {
+        byte old = grid.mask[i];
         if (old == mask) return;
         grid.mask[i] = mask;
         boolean wasBarrier = (old & HullGrid.OPEN) == 0;
@@ -1684,6 +1696,7 @@ public final class Ship {
             plating.weather(now);
             plating.sync();
         }
+        if (landings == 0 && splitting == null && sim != null && !tower) plating.gaps(gaps, grid);
         Meter.lap("chapa");
         updateAnalysis(now);
         Meter.lap("planos");
