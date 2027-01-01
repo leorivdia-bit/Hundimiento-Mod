@@ -179,7 +179,7 @@ public final class Loft {
 
     /** Si esa pieza ya sale de su modelo puesta en la curva. */
     private static boolean placed(BlockState s) {
-        return s.getBlock() instanceof HullBlock h && h.style.plated && !(h instanceof com.leorivdia.hundimiento.plate.FunnelBlock) || s.getBlock() instanceof TrimBlock t && t.curved();
+        return s.getBlock() instanceof HullBlock h && h.style.plated && !(h instanceof com.leorivdia.hundimiento.plate.FunnelBlock) || s.getBlock() instanceof TrimBlock t && (t.curved() || t.kind != TrimBlock.Kind.STANCHION);
     }
 
     /** Todo lo que va a bordo, sea de quien sea el bloque, sube con el arrufo lo mismo que la cubierta en la que esta: si no, las puertas y los muebles de las puntas quedarian a medio suelo. */

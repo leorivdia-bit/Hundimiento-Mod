@@ -83,11 +83,20 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
      * Un palo caido se pone a tramos, cada uno un bloque mas alla que el de debajo y montado con el una fila. Se dibuja como lo que es, un palo derecho: la linea pasa por la mitad de
      * cada junta.
      */
-    private float @Nullable [] lean(BlockAndTintGetter level, BlockPos pos) {
+    private float[] lean(BlockAndTintGetter level, BlockPos pos) {
         int up = run(level, pos, 1), down = run(level, pos, -1);
         BlockPos top = pos.above(up), foot = pos.below(down);
         Direction ahead = joint(level, top, 1), back = joint(level, foot, -1);
-        if (ahead == null && back == null) return null;
+        // Sube con la cubierta en la que esta plantado, todo el palo por igual: no con lo que suba el arrufo en cada rebanada por la que pasa.
+        BlockPos base = foot;
+        for (int k = 0; k < 20; k++) {
+            Direction b = k == 0 ? back : joint(level, base, -1);
+            if (b == null) break;
+            BlockPos q = base.relative(b);
+            base = q.below(run(level, q, -1));
+        }
+        float lift = Loft.lift(Loft.hull(base), base, 0.5, 0, 0.5);
+        if (ahead == null && back == null) return new float[]{0, 0, 0, 0, lift, 1 + lift};
         int n = up + down;
         // Lo que se aparta por bloque: la punta de un palo sigue con la caida del tramo que tiene al lado.
         float dx, dz, x0, z0;
@@ -108,7 +117,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         }
         // En el centro de la fila de abajo del tramo el palo esta en x0; cada junta la dibujan a medias los dos tramos.
         float y0 = down == 0 && back != null ? 0.5f : 0, y1 = up == 0 && ahead != null ? 0.5f : 1;
-        return new float[]{x0 + (down + y0 - 0.5f) * dx, z0 + (down + y0 - 0.5f) * dz, x0 + (down + y1 - 0.5f) * dx, z0 + (down + y1 - 0.5f) * dz, y0, y1};
+        return new float[]{x0 + (down + y0 - 0.5f) * dx, z0 + (down + y0 - 0.5f) * dz, x0 + (down + y1 - 0.5f) * dx, z0 + (down + y1 - 0.5f) * dz, y0 + lift, y1 + lift};
     }
 
     private boolean follows(BlockAndTintGetter level, BlockPos p) {
@@ -343,7 +352,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         for (BlockPos q : near) {
             if (boom) {
                 // Una pluma va de centro a centro de sus bloques, y nada mas.
-                float[] m = {0.5f + 0.5f * (q.getX() - pos.getX()), c[1] + 0.5f * (q.getY() - pos.getY()), 0.5f + 0.5f * (q.getZ() - pos.getZ())};
+                float[] m = {0.5f + 0.5f * (q.getX() - pos.getX()), (c[1] + spot(level, q).y + (q.getY() - pos.getY())) / 2, 0.5f + 0.5f * (q.getZ() - pos.getZ())};
                 arms.add(new float[][]{{0.5f, c[1], 0.5f}, {(0.5f + m[0]) / 2, (c[1] + m[1]) / 2, (0.5f + m[2]) / 2}, m});
                 continue;
             }
