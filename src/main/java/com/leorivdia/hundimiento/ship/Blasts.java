@@ -169,7 +169,8 @@ public final class Blasts {
         double[] slices = ship.newSlices();
         int hit = 0;
         for (BlockPos p : BlockPos.betweenClosed(middle.offset(-reach, -reach, -reach), middle.offset(reach, reach, reach))) {
-            if (!ship.isWall(p)) continue;
+            // La chapa conformada no es estanca por si sola, pero la explosion se la lleva igual.
+            if (!ship.isWall(p) && !(level.getBlockState(p).getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate)) continue;
             double dx = p.getX() + 0.5 - local.x, dy = p.getY() + 0.5 - local.y, dz = p.getZ() + 0.5 - local.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             BlockPos cell = p.immutable();
             BlockState state = level.getBlockState(cell);

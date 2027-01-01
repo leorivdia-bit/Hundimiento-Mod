@@ -2,6 +2,8 @@ package com.leorivdia.hundimiento.client;
 
 import com.leorivdia.hundimiento.Hundimiento;
 import com.leorivdia.hundimiento.plate.HullBlock;
+import com.leorivdia.hundimiento.plate.PortBlock;
+import com.leorivdia.hundimiento.plate.ShapedPlate;
 import com.leorivdia.hundimiento.plate.Hulls;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -39,24 +41,26 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     /** Planchas distintas de cada clase: ver tools/remachado.py. */
     private static final int VARIANTS = 4;
     private static final ModelProperty<BlockPos> WHERE = new ModelProperty<>();
-    /** Como sube o baja el filete en cada costado: ver ShapedModel.ramp. */
-    private static final ModelProperty<int[]> RAMPS = new ModelProperty<>();
+    /** Lo que cambia en cada costado: por donde pasa la chapa si no es plana, hacia donde mira, y por donde va el filete. */
+    private record Side(float @Nullable [] o, @Nullable Vector3f normal, float @Nullable [] line) {
+    }
+
+    private static final ModelProperty<Side[]> SIDES = new ModelProperty<>();
     private static final FaceBakery BAKERY = new FaceBakery();
     /** Por dibujo: seis lados por cada trozo. Los bloques del mismo dibujo comparten caras y solo cambia el tinte. */
     private static final Map<String, List<BakedQuad>[][]> READY = new HashMap<>();
 
     private final List<BakedQuad>[][] faces;
     private final boolean staggered, plated;
-    /** Lo que lleva encima cada costado: el filete o el portillo. */
-    private final List<BakedQuad>[][] over;
-    private final boolean striped;
+    private final HullBlock.Mark mark;
+    private final int paint;
+    private final TextureAtlasSprite blank;
 
-    @SuppressWarnings("unchecked")
-    private HullModel(BakedModel plain, List<BakedQuad>[][] faces, boolean staggered, boolean plated, HullBlock.Mark mark, TextureAtlasSprite blank) {
+    private HullModel(BakedModel plain, List<BakedQuad>[][] faces, boolean staggered, boolean plated, HullBlock block, TextureAtlasSprite blank) {
         super(plain);
-        striped = mark == HullBlock.Mark.STRIPE;
-        over = new List[6][striped ? 17 * 17 : 1];
-        if (mark != HullBlock.Mark.NONE) for (Direction d : Direction.Plane.HORIZONTAL) for (int r = 0; r < over[0].length; r++) over[d.get3DDataValue()][r] = ShapedModel.over(mark, d, new float[]{1, 1, 1, 1}, r, blank);
+        mark = block.mark;
+        paint = block.paint;
+        this.blank = blank;
         this.plated = plated;
         this.faces = faces;
         this.staggered = staggered;
@@ -72,9 +76,9 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
         if (block.style.role == com.leorivdia.hundimiento.plate.Hulls.Role.STEEL_DECK) {
             List<BakedQuad>[][] deck = READY.computeIfAbsent(block.style.art, art -> bake(art, false, sprites)).clone();
             deck[Direction.DOWN.get3DDataValue()] = READY.computeIfAbsent("techo", art -> bake("soldada", false, 1, sprites))[Direction.DOWN.get3DDataValue()];
-            return new HullModel(plain, deck, block.style.staggered, false, block.mark, sprites.apply(ShapedModel.BLANK));
+            return new HullModel(plain, deck, block.style.staggered, false, block, sprites.apply(ShapedModel.BLANK));
         }
-        return new HullModel(plain, READY.computeIfAbsent(block.style.art + (block.dark() ? "_o" : plated ? "_c" : ""), art -> bake(art, plated, sprites)), block.style.staggered, plated, block.mark, sprites.apply(ShapedModel.BLANK));
+        return new HullModel(plain, READY.computeIfAbsent(block.style.art + (block.dark() ? "_o" : plated ? "_c" : ""), art -> bake(art, plated, sprites)), block.style.staggered, plated, block, sprites.apply(ShapedModel.BLANK));
     }
 
     @SuppressWarnings("unchecked")
@@ -117,22 +121,78 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
         return Math.floorMod(u, LONG) + LONG * row + (plated ? PIECES * set(strake, Math.floorDiv(u, LONG)) : 0);
     }
 
+    /** Las caras por las que puede pasar el casco. */
+    private static final Direction[] HULL = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN};
+
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-        if (!striped) return data.derive().with(WHERE, pos.immutable()).build();
-        int[] ramps = new int[6];
-        for (Direction d : Direction.Plane.HORIZONTAL) ramps[d.get3DDataValue()] = ShapedModel.ramp(level, pos, d);
-        return data.derive().with(WHERE, pos.immutable()).with(RAMPS, ramps).build();
+        ModelData.Builder out = data.derive().with(WHERE, pos.immutable());
+        if (!plated) return out.build();
+        Side[] sides = null;
+        for (Direction d : HULL) {
+            BlockPos front = pos.relative(d);
+            BlockState beside = level.getBlockState(front);
+            if (beside.canOcclude() && beside.isSolidRender(level, front) || beside.getBlock() instanceof ShapedPlate && beside.getValue(ShapedPlate.FACING) == d) continue;
+            double[] skin = SkinLook.skin(level, pos, d);
+            float[] o = null, line = d.getAxis() == Direction.Axis.Y ? null : SkinLook.line(level, pos, d);
+            Vector3f normal = null;
+            if (skin != null) for (int k = 0; k < 4 && o == null; k++) if (Math.abs(skin[k] - 1) > 2e-3) {
+                o = new float[]{(float) skin[0], (float) skin[1], (float) skin[2], (float) skin[3]};
+                normal = ShapedModel.normal(d, (float) (skin[4] + skin[5] + skin[6] + skin[7]) / 4, (float) (skin[8] + skin[9] + skin[10] + skin[11]) / 4);
+            }
+            if (o == null && line == null) continue;
+            if (sides == null) sides = new Side[6];
+            sides[d.get3DDataValue()] = new Side(o, normal, line);
+        }
+        if (sides != null) out.with(SIDES, sides);
+        if (mark == HullBlock.Mark.PORT) {
+            BlockState before = level.getBlockState(pos.relative(state.getValue(PortBlock.FACING)));
+            out.with(COVERED, before.getBlock() instanceof ShapedPlate);
+        }
+        return out.build();
+    }
+
+    /** Si delante lleva una plancha conformada, que ya dibuja el cristal y el aro. */
+    private static final ModelProperty<Boolean> COVERED = new ModelProperty<>();
+    private static final float[] FLAT = {1, 1, 1, 1};
+
+    @Override
+    public net.neoforged.neoforge.client.ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
+        return mark == HullBlock.Mark.PORT ? net.neoforged.neoforge.client.ChunkRenderTypeSet.of(RenderType.solid(), RenderType.translucent()) : super.getRenderTypes(state, random, data);
     }
 
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-        if (side == null) return List.of();
+        boolean port = mark == HullBlock.Mark.PORT, clear = type == RenderType.translucent();
+        Direction out = port ? state == null ? Direction.NORTH : state.getValue(PortBlock.FACING) : null;
+        if (side == null) {
+            if (!port) return List.of();
+            List<BakedQuad> all = new java.util.ArrayList<>();
+            boolean covered = Boolean.TRUE.equals(data.get(COVERED));
+            Side there = data.get(SIDES) == null ? null : data.get(SIDES)[out.get3DDataValue()];
+            float[] o = there != null && there.o != null ? there.o : FLAT;
+            if (!covered && (clear || type == null)) PortLook.glass(all, out, o, state == null ? PortBlock.Pane.CERRADO : state.getValue(PortBlock.PANE), 0, blank);
+            if (!clear) {
+                if (covered) PortLook.tube(all, out, blank);
+                else PortLook.ring(all, out, o, 0, blank);
+                PortLook.trim(all, out.getOpposite(), FLAT, blank);
+            }
+            return all;
+        }
+        if (clear) return List.of();
         BlockPos pos = data.get(WHERE);
-        List<BakedQuad> base = faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, plated)], extra = over[side.get3DDataValue()][striped && data.get(RAMPS) != null ? data.get(RAMPS)[side.get3DDataValue()] : striped ? ShapedModel.LEVEL : 0];
-        if (extra == null) return base;
-        List<BakedQuad> all = new java.util.ArrayList<>(base);
-        all.addAll(extra);
+        List<BakedQuad> base = faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, plated)];
+        Side there = data.get(SIDES) == null ? null : data.get(SIDES)[side.get3DDataValue()];
+        boolean holed = port && side.getAxis() == out.getAxis();
+        if (there == null && !holed) return base;
+        float[] o = there != null && there.o != null ? there.o : FLAT;
+        Vector3f normal = there != null && there.normal != null ? there.normal : new Vector3f(side.getStepX(), side.getStepY(), side.getStepZ());
+        List<BakedQuad> all = new java.util.ArrayList<>();
+        TextureAtlasSprite sprite = base.getFirst().getSprite();
+        if (holed) PortLook.plate(all, side, o, normal, ShapedModel.light(normal, side), sprite);
+        else if (o != FLAT) ShapedModel.sheet(all, side, o, normal, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, new TextureAtlasSprite[]{sprite, sprite, sprite});
+        else all.addAll(base);
+        if (there != null && there.line != null && !holed) ShapedModel.line(all, side, o, normal, there.line, mark == HullBlock.Mark.STRIPE, paint, blank);
         return all;
     }
 

@@ -145,7 +145,7 @@ public final class Hulls {
         // La traca con el filete dorado y las planchas con su portillo, planas y conformadas.
         for (Marked m : Marked.values()) {
             if (m.mark != HullBlock.Mark.NONE) {
-                DeferredBlock<HullBlock> flat = BLOCKS.registerBlock("plancha_" + m.id, q -> new HullBlock(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), plating(m.dye));
+                DeferredBlock<HullBlock> flat = BLOCKS.registerBlock("plancha_" + m.id, q -> m.mark == HullBlock.Mark.PORT ? new PortBlock(q, Style.REMACHADA, m.dye, paint(m.dye)) : new HullBlock(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), m.mark == HullBlock.Mark.PORT ? plating(m.dye).noOcclusion() : plating(m.dye));
                 ALL.add(flat);
                 SHOWN.add(ITEMS.registerSimpleBlockItem(flat));
             }

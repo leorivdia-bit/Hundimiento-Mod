@@ -71,14 +71,15 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils >/dev/null
           tools/mods-de-prueba.sh run/cliente/mods sodium
-          printf 'renderDistance:${{ (contains(github.event.head_commit.message, '[flote]') || contains(github.event.head_commit.message, '[rotura]')) && 20 || 14 }}\nsimulationDistance:6\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nnarrator:0\nguiScale:2\nmaxFps:30\nhideGui:true\nsoundCategory_master:0.0\n' > run/cliente/options.txt
+          if ${{ contains(github.event.head_commit.message, '[shaders]') }}; then tools/shaders-de-prueba.sh run/cliente propio; fi
+          printf 'renderDistance:${{ contains(github.event.head_commit.message, '[shaders]') && 12 || (contains(github.event.head_commit.message, '[flote]') || contains(github.event.head_commit.message, '[rotura]')) && 20 || 14 }}\nsimulationDistance:6\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nnarrator:0\nguiScale:2\nmaxFps:30\nhideGui:true\nsoundCategory_master:0.0\n' > run/cliente/options.txt
           mkdir -p run/cliente/saves && git fetch -q origin $RAMA && git show FETCH_HEAD:Transatlantico.tar.gz | tar xz -C run/cliente/saves
           ls run/cliente/saves/Transatlantico
       - name: Fotos
         env:
           PRUEBA_GUION: mapa
           MAPA_VISION: si
-          MAPA_CAMARAS: ${{ github.workspace }}/tools/mapa/${{ contains(github.event.head_commit.message, '[rotura]') && 'camaras-rotura.txt' || contains(github.event.head_commit.message, '[flote]') && 'camaras-flote.txt' || contains(github.event.head_commit.message, '[video1]') && 'camaras-video1.txt' || contains(github.event.head_commit.message, '[video2]') && 'camaras-video2.txt' || contains(github.event.head_commit.message, '[fuera]') && 'camaras-fuera.txt' || contains(github.event.head_commit.message, '[agua]') && 'camaras-agua.txt' || contains(github.event.head_commit.message, '[partido]') && 'camaras-pecio-partido.txt' || contains(github.event.head_commit.message, 'undi') && 'camaras-pecio.txt' || 'camaras.txt' }}
+          MAPA_CAMARAS: ${{ github.workspace }}/tools/mapa/${{ contains(github.event.head_commit.message, '[rotura]') && 'camaras-rotura.txt' || contains(github.event.head_commit.message, '[piel]') && 'camaras-piel.txt' || contains(github.event.head_commit.message, '[flote]') && 'camaras-flote.txt' || contains(github.event.head_commit.message, '[video1]') && 'camaras-video1.txt' || contains(github.event.head_commit.message, '[video2]') && 'camaras-video2.txt' || contains(github.event.head_commit.message, '[fuera]') && 'camaras-fuera.txt' || contains(github.event.head_commit.message, '[agua]') && 'camaras-agua.txt' || contains(github.event.head_commit.message, '[partido]') && 'camaras-pecio-partido.txt' || contains(github.event.head_commit.message, 'undi') && 'camaras-pecio.txt' || 'camaras.txt' }}
         run: |
           export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_GL_VERSION_OVERRIDE=4.5
           timeout 2700 xvfb-run -a -s "-screen 0 1280x720x24" gradle runPruebaCliente || true

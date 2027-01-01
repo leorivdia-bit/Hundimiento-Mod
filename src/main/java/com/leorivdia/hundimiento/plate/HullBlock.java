@@ -47,4 +47,10 @@ public class HullBlock extends Block {
     protected float getShadeBrightness(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
         return style == Hulls.Style.REMACHADA || style == Hulls.Style.SOLDADA ? 1 : super.getShadeBrightness(state, level, pos);
     }
+
+    /** Lo que tapa una plancha conformada no se ve: lo dibuja ella. */
+    @Override
+    protected boolean skipRendering(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.state.BlockState beside, net.minecraft.core.Direction side) {
+        return style.plated && beside.getBlock() instanceof ShapedPlate && beside.getValue(ShapedPlate.FACING) == side || super.skipRendering(state, beside, side);
+    }
 }

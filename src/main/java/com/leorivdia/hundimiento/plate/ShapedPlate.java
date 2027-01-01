@@ -55,11 +55,42 @@ public final class ShapedPlate extends HullBlock {
         return s.getValue(p == 0 ? q == 0 ? A : D : q == 0 ? B : C) / (float) FULL;
     }
 
+    /** La caja que la envuelve: con los escalones de chocar, el contorno al mirarla no se parecia a la plancha. */
+    @Override
+    protected VoxelShape getShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) {
+        double high = Math.max(Math.max(out(s, 0, 0), out(s, 1, 0)), Math.max(Math.max(out(s, 1, 1), out(s, 0, 1)), 0.125));
+        return switch (s.getValue(FACING)) {
+            case EAST -> Shapes.box(0, 0, 0, high, 1, 1);
+            case WEST -> Shapes.box(1 - high, 0, 0, 1, 1, 1);
+            case SOUTH -> Shapes.box(0, 0, 0, 1, 1, high);
+            case NORTH -> Shapes.box(0, 0, 1 - high, 1, 1, 1);
+            case UP -> Shapes.box(0, 0, 0, 1, high, 1);
+            case DOWN -> Shapes.box(0, 1 - high, 0, 1, 1, 1);
+        };
+    }
+
+    /** El ojo de buey de verdad es el del cubo de detras: lo que se hace aqui se le hace a el. */
+    @Override
+    protected net.minecraft.world.InteractionResult useWithoutItem(BlockState s, net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hit) {
+        BlockPos back = pos.relative(s.getValue(FACING).getOpposite());
+        BlockState b = level.getBlockState(back);
+        return mark == Mark.PORT && b.getBlock() instanceof PortBlock ? PortBlock.turn(b, level, back, player) : super.useWithoutItem(s, level, pos, player, hit);
+    }
+
+    @Override
+    protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState s, net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player,
+                                                                 net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit) {
+        BlockPos back = pos.relative(s.getValue(FACING).getOpposite());
+        BlockState b = level.getBlockState(back);
+        return mark == Mark.PORT && b.getBlock() instanceof PortBlock && PortBlock.mend(stack, b, level, back, player) ? net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide)
+                : net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
     private static final Map<Integer, VoxelShape> SHAPES = new ConcurrentHashMap<>();
 
     /** Para chocar basta con cuatro escalones: uno por cuarto de cara, a su altura media. */
     @Override
-    protected VoxelShape getShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) {
+    protected VoxelShape getCollisionShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) {
         Direction face = s.getValue(FACING);
         int key = face.ordinal() * 625 + s.getValue(A) * 125 + s.getValue(B) * 25 + s.getValue(C) * 5 + s.getValue(D);
         return SHAPES.computeIfAbsent(key, k -> {

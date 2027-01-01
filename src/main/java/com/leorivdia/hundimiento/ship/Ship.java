@@ -1219,6 +1219,7 @@ public final class Ship {
                 if (i >= 0) {
                     grid.mask[i] = BlockPassage.of(state);
                     grid.solid[i] = HullGrid.packVolume(volume);
+                    if (com.leorivdia.hundimiento.plate.PortBlock.isOpen(state)) grid.cracks.put(i, com.leorivdia.hundimiento.plate.PortBlock.AREA);
                 }
             }
             scanned.add(sectionKey(s.x, s.y, s.z));
@@ -1267,6 +1268,14 @@ public final class Ship {
             dirty = true;
         }
         if (before.getBlock() != after.getBlock() && grid.cracks.remove(i) != null) dirty = true;
+        // Un ojo de buey abierto o sin cristal es un agujero en la chapa, no un bloque menos.
+        if (after.getBlock() instanceof com.leorivdia.hundimiento.plate.PortBlock) {
+            boolean open = com.leorivdia.hundimiento.plate.PortBlock.isOpen(after);
+            if (open ? grid.cracks.put(i, com.leorivdia.hundimiento.plate.PortBlock.AREA) == null : com.leorivdia.hundimiento.plate.PortBlock.isOpen(before) && grid.cracks.remove(i) != null) {
+                dirty = true;
+                nextAnalysis = 0;
+            }
+        }
         if (old == mask) return;
         grid.mask[i] = mask;
         boolean wasBarrier = (old & HullGrid.OPEN) == 0;

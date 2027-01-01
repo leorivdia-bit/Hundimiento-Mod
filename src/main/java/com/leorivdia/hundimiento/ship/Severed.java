@@ -1,12 +1,15 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.plate.ShapedPlate;
 import com.leorivdia.hundimiento.wreck.Debris;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
@@ -26,9 +29,42 @@ final class Severed {
     /** Se ha roto un bloque. */
     void cut(BlockPos at) {
         if (cuts.size() < 400) cuts.add(at.asLong());
+        if (bare.size() < 4000) bare.add(at.asLong());
+    }
+
+    /** Donde se ha ido un bloque y puede haberse quedado sin nada detras la chapa que iba encima. */
+    private final LongArrayList bare = new LongArrayList();
+
+    /** Una plancha conformada va roblonada a lo que tiene detras: si eso se va, no se queda flotando en el agujero, aunque toque a otra por el canto. */
+    private void shed(ServerLevel level, Ship ship) {
+        if (bare.isEmpty()) return;
+        LongArrayList now = new LongArrayList(bare);
+        bare.clear();
+        if (ship.isSplitting() || ship.backbone().laying() || ship.isMoulding() || ship.isStooping()) return;
+        int freed = 0;
+        for (int i = 0; i < now.size(); i++) for (Direction d : Direction.values()) {
+            BlockPos at = BlockPos.of(now.getLong(i)).relative(d);
+            BlockState s = level.getBlockState(at);
+            if (!(s.getBlock() instanceof ShapedPlate) || s.getValue(ShapedPlate.FACING) != d || !level.getBlockState(at.relative(d.getOpposite())).isAir()) continue;
+            if (freed++ > 60) {
+                bare.add(now.getLong(i));
+                break;
+            }
+            // Las que siguen juntas caen juntas.
+            List<BlockPos> sheet = new ArrayList<>();
+            sheet.add(at);
+            for (Direction e : Direction.values()) {
+                BlockPos beside = at.relative(e);
+                BlockState b = level.getBlockState(beside);
+                if (e.getAxis() != d.getAxis() && sheet.size() < 3 && b.getBlock() instanceof ShapedPlate && b.getValue(ShapedPlate.FACING) == d && level.getBlockState(beside.relative(d.getOpposite())).isAir()) sheet.add(beside);
+            }
+            Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(d.getStepX(), d.getStepY(), d.getStepZ())).mul(0.4 + level.random.nextDouble()).add(ship.motion());
+            Breaker.launch(ship, sheet, out, level.random);
+        }
     }
 
     void tick(ServerLevel level, Ship ship, long now) {
+        shed(level, ship);
         if (cuts.isEmpty() || now < next || ship.isSplitting()) return;
         // Mientras el golpe lo arruga no hay nada que buscar: los trozos sueltos los cuenta el propio calculo al acabar.
         if (ship.backbone().laying()) return;

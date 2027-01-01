@@ -1,6 +1,7 @@
 package com.leorivdia.hundimiento.ship;
 
 import com.leorivdia.hundimiento.Config;
+import com.leorivdia.hundimiento.plate.PortBlock;
 import com.leorivdia.hundimiento.Sounds;
 import com.leorivdia.hundimiento.ShipWater;
 import com.leorivdia.hundimiento.core.FloodSim;
@@ -116,7 +117,8 @@ final class Fittings {
     }
 
     private static final Grip WOOD_DOOR = new Grip(1.6, 14), METAL_DOOR = new Grip(5, 35), WOOD_HATCH = new Grip(2.5, 18), METAL_HATCH = new Grip(6, 40),
-            WOOD_LID = new Grip(0.5, 2.5), METAL_LID = new Grip(1.2, 3), PANE = new Grip(2.5, 10), GLASS = new Grip(6, 16), HARD_GLASS = new Grip(45, 40);
+            WOOD_LID = new Grip(0.5, 2.5), METAL_LID = new Grip(1.2, 3), PANE = new Grip(2.5, 10), GLASS = new Grip(6, 16), HARD_GLASS = new Grip(45, 40),
+            PORT = new Grip(22, 50);
     private static final int PASS = 500;
 
     /** Lo que lleva aguantado cada una, de 0 a 1. */
@@ -134,6 +136,7 @@ final class Fittings {
     private static boolean weak(BlockState state) {
         Block b = state.getBlock();
         if (b instanceof DoorBlock) return state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER;
+        if (b instanceof PortBlock) return !PortBlock.isOpen(state);
         return b instanceof TrapDoorBlock && !state.is(BlockPassage.GRATE) || state.getSoundType() == SoundType.GLASS && !state.isAir();
     }
 
@@ -141,6 +144,7 @@ final class Fittings {
         boolean metal = Toughness.isMetal(state);
         if (state.getBlock() instanceof DoorBlock door) return metal || !door.type().canOpenByHand() ? METAL_DOOR : WOOD_DOOR;
         if (state.getBlock() instanceof TrapDoorBlock) return metal ? METAL_HATCH : WOOD_HATCH;
+        if (state.getBlock() instanceof PortBlock) return PORT;
         if (state.getBlock().getExplosionResistance() > 1) return HARD_GLASS;
         return state.getBlock() instanceof IronBarsBlock ? PANE : GLASS;
     }
@@ -276,6 +280,15 @@ final class Fittings {
             double d = Math.sqrt(pos.distToCenterSqr(from.x, from.y, from.z)) / reach;
             if (d >= 1 || budget <= 0) continue;
             BlockState state = level.getBlockState(pos);
+            if (state.getBlock() instanceof PortBlock && !PortBlock.isOpen(state)) {
+                if ((1 - d) * (0.6 + 0.8 * level.random.nextDouble()) < 0.3) continue;
+                budget--;
+                weak.remove(key);
+                strained.remove(key);
+                Vector3d at = ship.body.logicalPose().transformPosition(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+                PortBlock.shatter(level, pos, state, at.x, at.y, at.z);
+                continue;
+            }
             if (state.getSoundType() != SoundType.GLASS || state.isAir()) continue;
             boolean hard = state.getBlock().getExplosionResistance() > 1;
             double force = (1 - d) * (hard ? 0.5 : 1.35) * (0.6 + 0.8 * level.random.nextDouble());
@@ -307,9 +320,10 @@ final class Fittings {
 
     private void burst(ServerLevel level, Ship ship, BlockPos pos, BlockState state, Direction flow, double push, double x, double y, double z) {
         Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(flow.getStepX(), flow.getStepY(), flow.getStepZ()));
-        boolean metal = Toughness.isMetal(state), glass = state.getSoundType() == SoundType.GLASS;
+        boolean port = state.getBlock() instanceof PortBlock, metal = Toughness.isMetal(state), glass = port || state.getSoundType() == SoundType.GLASS;
         double speed = Math.min(9, Math.sqrt(2 * 9.81 * push));
-        if (glass) {
+        if (port) PortBlock.shatter(level, pos, state, x, y, z);
+        else if (glass) {
             level.destroyBlock(pos, false);
             // El resto del ventanal queda tocado y va detras.
             for (Direction d : Direction.values()) {
