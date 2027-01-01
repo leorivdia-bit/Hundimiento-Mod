@@ -93,8 +93,16 @@ public final class Backbone {
         // Partirse no puede esperar a las cuentas: cuando se ve venir, se van haciendo.
         if (!hit && ratio > 0.93 && ship.woundCount() + sim.totalWater() > 20 && !Rupture.rushed(ship.level())) {
             int at = b.slice() + (sim.alongX ? sim.layout.ox : sim.layout.oz);
-            if (ahead == null || !ahead.serves(ship, sim.alongX, at, b.fromTop()) && ahead.ready()) ahead = Rupture.start(ship, sim.alongX, at, b.fromTop(), (int) length);
-        } else if (ratio < 0.86) ahead = null;
+            if (ahead == null || !ahead.handy() || !ahead.serves(ship, sim.alongX, at, b.fromTop()) && (ahead.ready() || spare)) ahead = Rupture.start(ship, sim.alongX, at, b.fromTop(), (int) length, false);
+        } else if (ratio < 0.86 && !spare) ahead = null;
+        // En un barco enorme, por si acaso y sin prisa, se tiene ya calculado como se abriria por el centro: asi no hay que esperar nada ni con una orden ni con una carga.
+        if (!spare && ahead == null && !ship.isPiece() && !ship.sunk() && hullish(length) && ship.level().getGameTime() > ready && !Rupture.rushed(ship.level())) {
+            if (ready == 0) ready = ship.level().getGameTime() + 200;
+            else {
+                spare = true;
+                ahead = Rupture.start(ship, sim.alongX, middle(sim), true, (int) length, true);
+            }
+        }
         // Un barco sano nunca se parte por su propio peso, por raro que sea su reparto de bloques.
         boolean hurt = hit || ship.woundCount() > 20 || sim.totalWater() > 0.03 * sim.layout.totalRoomCells();
         if (!hurt || ratio < 1) {
@@ -225,6 +233,11 @@ public final class Backbone {
     public void force() {
         FloodSim sim = ship.sim();
         if (cut || ship.isSplitting() || sim == null) return;
+        start(weakest(sim), sim.alongX, true);
+    }
+
+    /** La rebanada de la parte central que mas sufre, contada en la rejilla. */
+    private int weakest(FloodSim sim) {
         SolidBricks s = sim.layout.solids;
         boolean x = sim.alongX;
         int first = x ? s.minX : s.minZ, last = x ? s.maxX : s.maxZ, slice = (first + last) / 2;
@@ -237,8 +250,20 @@ public final class Backbone {
             if (b.ratio() > 0) slice = b.slice();
         }
         int edge = (int) (0.36 * (last - first));
-        start(Math.max(first + edge, Math.min(last - edge, slice)), x, true);
+        return Math.max(first + edge, Math.min(last - edge, slice));
     }
+
+    private int middle(FloodSim sim) {
+        return weakest(sim) + (sim.alongX ? sim.layout.ox : sim.layout.oz);
+    }
+
+    private boolean hullish(double length) {
+        return length > 90 && Config.ARMAZON.get();
+    }
+
+    /** Si ya se ha calculado de antemano como se partiria, y desde cuando se puede. */
+    private boolean spare;
+    private long ready;
 
     void start(int slice, boolean alongX, boolean fromTop) {
         SolidBricks s = ship.sim().layout.solids;
@@ -261,7 +286,7 @@ public final class Backbone {
         double length = alongX ? s.maxX - s.minX : s.maxZ - s.minZ;
         pace = (high - low + 1) / (20 * Math.max(1, Math.min(4, length / 60)));
         // Si se venia venir, ya esta calculado o a medias.
-        rupture = ahead != null && ahead.serves(ship, alongX, this.slice, fromTop) ? ahead : Rupture.start(ship, alongX, this.slice, fromTop, (int) length + 1);
+        rupture = ahead != null && ahead.handy() && ahead.serves(ship, alongX, this.slice, fromTop) ? ahead : Rupture.start(ship, alongX, this.slice, fromTop, (int) length + 1, false);
         ahead = null;
         // El estallido de la chapa al ceder se oye en el mismo instante.
         roar();

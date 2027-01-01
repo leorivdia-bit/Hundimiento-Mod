@@ -272,13 +272,16 @@ public final class Mould {
     /** Lo mismo, ensenando a sink por el camino como se va abriendo: partirse no puede esperar a que acabe la cuenta. */
     public Result rip(int sense, double turn, java.util.function.Consumer<Result> sink) {
         // Un barco que se esta partiendo no puede esperar: aqui ayudan todos los que haya.
-        try (Gang gang = new Gang(Math.max(helpers, Math.min(5, Runtime.getRuntime().availableProcessors() / 2 - 1)))) {
+        try (Gang gang = new Gang(quiet ? 0 : Math.max(helpers, Math.min(5, Runtime.getRuntime().availableProcessors() / 2 - 1)))) {
             frame.gang = gang;
             return tear(sense, turn, sink);
         } finally {
             frame.gang = null;
         }
     }
+
+    /** Si se calcula por si acaso, sin prisa y sin quitarle el procesador a nadie. */
+    public boolean quiet;
 
     /** Lo deprisa que giran las puntas de la ventana, en radianes por segundo cada una. */
     static final double HASTE = 0.35;

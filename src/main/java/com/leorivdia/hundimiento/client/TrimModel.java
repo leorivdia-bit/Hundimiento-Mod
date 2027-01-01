@@ -295,7 +295,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         }
     }
 
-    private static final int TEAK = 0xFFA9794A;
+    private static final int TEAK = 0xFF9C7650;
 
     private void cap(List<BakedQuad> out, Run run) {
         for (float[][] arm : run.arms) for (int s = 0; s < 2; s++) {

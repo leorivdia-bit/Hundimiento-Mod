@@ -34,14 +34,20 @@ final class Rupture {
     final int from, to;
     private final CompletableFuture<Mould.Result> job;
     private final long asked = System.nanoTime();
+    /** Lo que abultaba el casco: si desde entonces ha perdido un buen trozo, lo calculado ya no es de este barco. */
+    private final double volume;
+    /** Si se esta calculando por si acaso, despacio. */
+    private final boolean quiet;
     private Mould.@Nullable Result result;
     /** Como va la grieta mientras se calcula, y lo ultimo que se ha ensenado. */
     private final java.util.concurrent.atomic.AtomicReference<Mould.Result> stage;
     private java.util.List<com.leorivdia.hundimiento.core.Strain.Cast> shown = java.util.List.of();
     private int stages;
 
-    private Rupture(Ship ship, HullGrid box, boolean alongX, boolean fromTop, int from, int to, CompletableFuture<Mould.Result> job, java.util.concurrent.atomic.AtomicReference<Mould.Result> stage) {
+    private Rupture(Ship ship, HullGrid box, boolean alongX, boolean fromTop, int from, int to, CompletableFuture<Mould.Result> job, java.util.concurrent.atomic.AtomicReference<Mould.Result> stage, boolean quiet) {
+        this.quiet = quiet;
         this.stage = stage;
+        volume = ship.volume();
         this.ship = ship;
         this.box = box;
         this.alongX = alongX;
@@ -52,7 +58,7 @@ final class Rupture {
     }
 
     /** slice es la rebanada en coordenadas de la parcela. */
-    static @Nullable Rupture start(Ship ship, boolean alongX, int slice, boolean fromTop, int length) {
+    static @Nullable Rupture start(Ship ship, boolean alongX, int slice, boolean fromTop, int length, boolean quiet) {
         HullGrid g = ship.grid();
         if (g == null || !Config.ARMAZON.get()) return null;
         int at = slice - (alongX ? g.ox : g.oz), wide = Math.max(8, Math.min(10, length / 7)), low = at - wide, high = at + wide;
@@ -65,7 +71,18 @@ final class Rupture {
         Mould.Fall fall = new Mould.Fall(new double[]{up.x, up.y, up.z}, new double[3], new double[3], Soil.MOVING * bulk, Soil.load(1, 0.45) * bulk, 5, null);
         int axis = alongX ? 0 : 2;
         var stage = new java.util.concurrent.atomic.AtomicReference<Mould.Result>();
-        return new Rupture(ship, g, alongX, fromTop, low, high, CompletableFuture.supplyAsync(() -> new Mould(hull, fall, 0, axis, low, high).rip(fromTop ? 1 : -1, TURNS, stage::set), POOL), stage);
+        return new Rupture(ship, g, alongX, fromTop, low, high, CompletableFuture.supplyAsync(() -> {
+            Thread me = Thread.currentThread();
+            int was = me.getPriority();
+            if (quiet) me.setPriority(Thread.MIN_PRIORITY);
+            try {
+                Mould m = new Mould(hull, fall, 0, axis, low, high);
+                m.quiet = quiet;
+                return m.rip(fromTop ? 1 : -1, TURNS, quiet ? null : stage::set);
+            } finally {
+                me.setPriority(was);
+            }
+        }, POOL), stage, quiet);
     }
 
     /** Si alguien acelera el tiempo del mundo, el calculo no puede quedarse atras: se le espera. */
@@ -75,7 +92,12 @@ final class Rupture {
 
     /** Si lo calculado vale todavia: el mismo casco, por el mismo sitio y hacia el mismo lado. */
     boolean serves(Ship now, boolean alongX, int slice, boolean fromTop) {
-        return now.grid() == box && this.alongX == alongX && this.fromTop == fromTop && Math.abs((from + to) / 2 - (slice - (alongX ? box.ox : box.oz))) <= 3;
+        return now.grid() == box && Math.abs(now.volume() - volume) < 0.01 * volume && this.alongX == alongX && this.fromTop == fromTop && Math.abs((from + to) / 2 - (slice - (alongX ? box.ox : box.oz))) <= 3;
+    }
+
+    /** Si se puede echar mano de lo que ya hay: lo que va despacio, solo cuando esta acabado. */
+    boolean handy() {
+        return !quiet || job.isDone();
     }
 
     boolean ready() {

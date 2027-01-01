@@ -10,16 +10,18 @@ import java.util.List;
 
 /** Un ojo de buey con su hueco de verdad: la chapa agujereada, el aro de bronce, el tubo que la atraviesa y el cristal metido hacia dentro. */
 final class PortLook {
-    /** El redondo, a trozos. Empieza a quince grados para que las esquinas del bloque caigan justo en uno de los radios. */
-    private static final int N = 12;
+    /** El redondo, a trozos. Las esquinas del bloque caen justo en uno de los radios. */
+    private static final int N = 16;
     private static final float[] COS = new float[N + 1], SIN = new float[N + 1];
-    static final float HOLE = 0.27f;
-    private static final float RING = 0.075f, LIFT = 0.045f, DEEP = 0.1f;
-    private static final int BRASS = 0xFFC29A4C, DIM = 0xFF8A6A32, GLASS = 0x58A9CBD6, SHARD = 0x8CC4DEE6, TUBE = 0xFFD8D6CE;
+    static final float HOLE = 0.215f;
+    private static final float RING = 0.045f, LIFT = 0.022f, DEEP = 0.1f;
+    private static final int BRASS = 0xFFB08E50, DIM = 0xFF7C6338,
+            /** Por fuera el bronce lleva meses de mar: pardo y sin brillo. */
+            OLD = 0xFF8B7C5E, OLD_DIM = 0xFF5E5442, GLASS = 0x58A9CBD6, SHARD = 0x8CC4DEE6, TUBE = 0xFFD8D6CE;
 
     static {
         for (int k = 0; k <= N; k++) {
-            double a = Math.toRadians(15 + 360.0 * k / N);
+            double a = Math.toRadians(360.0 * k / N);
             COS[k] = (float) Math.cos(a);
             SIN[k] = (float) Math.sin(a);
         }
@@ -68,9 +70,9 @@ final class PortLook {
 
     /** El aro y el tubo. El tubo llega hasta back, contado desde el fondo de la celda. */
     static void ring(List<BakedQuad> out, Direction face, float[] o, float back, TextureAtlasSprite blank) {
-        band(out, face, o, HOLE, LIFT, o, HOLE + RING, LIFT, BRASS, true, blank);
-        band(out, face, o, HOLE + RING, -0.02f, o, HOLE + RING, LIFT, DIM, true, blank);
-        band(out, face, o, HOLE, LIFT, o, HOLE, -0.05f, DIM, false, blank);
+        band(out, face, o, HOLE, LIFT, o, HOLE + RING, LIFT, OLD, true, blank);
+        band(out, face, o, HOLE + RING, -0.02f, o, HOLE + RING, LIFT, OLD_DIM, true, blank);
+        band(out, face, o, HOLE, LIFT, o, HOLE, -0.05f, OLD_DIM, false, blank);
         band(out, face, o, HOLE, -0.05f, null, HOLE, back, TUBE, false, blank);
     }
 

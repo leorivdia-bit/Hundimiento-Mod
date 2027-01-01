@@ -181,6 +181,7 @@ public final class Ship {
         plating.load(data.getByteArray("chapa"));
         plating.loadAge(data);
         aftermath.load(data);
+        flue.load(data);
         crest = data.contains("cresta") ? data.getDouble("cresta") : mudLevel + 4;
         if (data.contains("doblez")) bend = Bend.load(this, data.getCompound("doblez"));
         embedded = data.contains("clavado") ? data.getDouble("clavado") : Double.NaN;
@@ -1685,6 +1686,7 @@ public final class Ship {
         if (!loose.isEmpty() && !isMoulding() && splitting == null && scan == null && grid != null) shake();
         if (now % 10 == 4 && landings > 0 && !masts.lain.isEmpty() && !isMoulding() && splitting == null && scan == null && grid != null && !dirty && motion().length() < 0.4) masts.settle();
         if (masts.stooping() && splitting == null && scan == null && masts.stoop()) dirty = true;
+        if (tower) flue.tick(now);
         aftermath.tick(level, now, fall);
         int pause = isResting() && sunk && (mire == null || mire.stopped()) ? Overgrowth.pause() : 0;
         if (shedAt > 0 && now >= shedAt && hung == 0 && splitting == null && landing == null && (mire == null || !mire.touched() || mire.sinceHit() > 200) && !breaks.isEmpty()) {
@@ -3429,6 +3431,7 @@ public final class Ship {
 
     private long lastGrind;
     private final Aftermath aftermath = new Aftermath(this);
+    private final Flue flue = new Flue(this);
 
     boolean isMired() {
         return mired;
@@ -3687,6 +3690,7 @@ public final class Ship {
         if (plating.size() > 0) data.putByteArray("chapa", plating.save(anchor));
         plating.saveAge(data);
         aftermath.save(data);
+        flue.save(data);
         data.putBoolean("roto", broken || recentlyHurt());
         data.putLongArray("roturas", packBreaks(anchor));
         data.putLongArray("huecos", holes.toLongArray());
@@ -4117,6 +4121,7 @@ public final class Ship {
         if (plating.size() > 0) data.putByteArray("chapa", plating.save());
         plating.saveAge(data);
         aftermath.save(data);
+        flue.save(data);
         if (grown > 0) data.putInt("algas", grown);
         if (mourned) data.putBoolean("llorado", true);
         if (tower) data.putBoolean("torre", true);
