@@ -2469,6 +2469,10 @@ public final class Ship {
         return moulding == null && moulded == 0 && splitting == null && scan == null && grid != null;
     }
 
+    List<List<BlockPos>> stacks() {
+        return masts.stacks();
+    }
+
     List<Stoop.Lain> lain() {
         return masts.lain;
     }

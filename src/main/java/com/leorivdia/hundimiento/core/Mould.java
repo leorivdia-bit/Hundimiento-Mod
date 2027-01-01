@@ -18,7 +18,11 @@ public final class Mould {
      * El barco, tal como esta en su parcela. ox, oy y oz son la celda del indice cero; built, la eslora con la que se construyo, o cero si es la que tiene. rides, o null, dice que
      * celdas van unidas a otra como una sola pieza, un palo ya tumbado: el indice de esa otra mas uno. En what tienen que estar como cosas sueltas.
      */
-    public record Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built, int[] rides) {
+    public record Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built, int[] rides, int[][] feet) {
+        public Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built, int[] rides) {
+            this(ox, oy, oz, nx, ny, nz, what, built, rides, null);
+        }
+
         public Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built) {
             this(ox, oy, oz, nx, ny, nz, what, built, null);
         }
@@ -921,13 +925,19 @@ public final class Mould {
                 taken[i] = true;
                 to[i] = i + 1;
             }
+            float[] now = spread(all);
+            double[][] stances = stances(now, orders());
+            for (int i = 0; i < to.length; i++) if (whole(i) >= 0) {
+                taken[i] = true;
+                to[i] = i + 1;
+            }
             follow(to, taken);
-            cast(r, to, spread(all), true);
+            cast(r, to, now, true, stances);
             r.casts.parallelStream().forEach(Strain.Cast::press);
             sink.accept(r);
         };
         // Lo que cuelga de otra pieza se mira en el armazon, y ese no puede moverse mientras.
-        if (hull.rides != null) {
+        if (poles()) {
             drawing.join();
             rest.run();
         } else drawing = drawing.thenRunAsync(rest);
@@ -1002,9 +1012,11 @@ public final class Mould {
             to[from] = best + 1;
             taken[best] = true;
         }
+        double[][] stances = stances(corners, orders());
+        shift(to, taken, stances);
         follow(to, taken);
         if (half != null) r.sides = sides(to);
-        cast(r, to, corners, false);
+        cast(r, to, corners, false, stances);
         r.casts.parallelStream().forEach(Strain.Cast::press);
         // Lo rajado que ha quedado cada uno, para que se vean las grietas y entre el agua.
         float[] worst = new float[f.n];
@@ -1037,6 +1049,118 @@ public final class Mould {
 
     private boolean rides(int i) {
         return hull.rides != null && hull.rides[i] > 0;
+    }
+
+    private boolean poles() {
+        if (hull.rides == null) return false;
+        for (int v : hull.rides) if (v > 0) return true;
+        return false;
+    }
+
+    /** De que pieza entera es esa celda (una chimenea en pie), o -1. */
+    private int whole(int i) {
+        return hull.rides != null && hull.rides[i] < 0 ? -hull.rides[i] - 1 : -1;
+    }
+
+    /**
+     * Como se mueve cada pieza entera: lo que se mueve su base, lo que se inclina en x y en z, y el centro de la base. Sale de la media de toda la cubierta que pisa, asi que un bloque que
+     * salte por su cuenta no se la lleva. null si no pisa nada que se mueva.
+     */
+    private double[][] stances(float[] corners, int[] order) {
+        if (hull.feet == null) return new double[0][];
+        int layer = hull.nx * hull.nz;
+        double[][] out = new double[hull.feet.length][];
+        for (int g = 0; g < out.length; g++) {
+            int[] feet = hull.feet[g];
+            double cx = 0, cy = 0, cz = 0;
+            for (int i : feet) {
+                cx += (i % layer % hull.nx + 0.5) / feet.length;
+                cy += (i / layer + 1.0) / feet.length;
+                cz += (i % layer / hull.nx + 0.5) / feet.length;
+            }
+            double[] d = new double[3];
+            double n = 0, xx = 0.5, zz = 0.5, xy = 0, zy = 0;
+            boolean any = false;
+            for (int i : feet) {
+                double[] m = new double[3];
+                if (order[i] > 0) {
+                    for (int k = 0; k < 24; k++) m[k % 3] += corners[24 * (order[i] - 1) + k] / 8;
+                    // Lo que ha salido volando no cuenta.
+                    if (!(Math.abs(m[0]) + Math.abs(m[1]) + Math.abs(m[2]) < 4)) continue;
+                    any = true;
+                }
+                double rx = i % layer % hull.nx + 0.5 - cx, rz = i % layer / hull.nx + 0.5 - cz;
+                n++;
+                for (int k = 0; k < 3; k++) d[k] += m[k];
+                xx += rx * rx;
+                zz += rz * rz;
+                xy += rx * m[1];
+                zy += rz * m[1];
+            }
+            if (!any) continue;
+            out[g] = new double[]{d[0] / n, d[1] / n, d[2] / n, Math.max(-0.35, Math.min(0.35, xy / xx)), Math.max(-0.35, Math.min(0.35, zy / zz)), cx, cy, cz};
+        }
+        return out;
+    }
+
+    /** Las esquinas de una celda de una pieza entera. */
+    private static void stand(double[] s, int x, int y, int z, float[] out) {
+        for (int c = 0; c < 8; c++) {
+            double rx = x + (c & 1) - s[5], ry = y + (c >> 1 & 1) - s[6], rz = z + (c >> 2) - s[7];
+            out[3 * c] = (float) (s[0] - s[3] * ry);
+            out[3 * c + 1] = (float) (s[1] + s[3] * rx + s[4] * rz);
+            out[3 * c + 2] = (float) (s[2] - s[4] * ry);
+        }
+    }
+
+    /** Las piezas enteras cambian de celda todas a una, los bloques justos: una chimenea no se corta en rodajas. */
+    private void shift(int[] to, boolean[] taken, double[][] stances) {
+        if (stances.length == 0) return;
+        int layer = hull.nx * hull.nz;
+        int[][] by = new int[stances.length][];
+        int[] least = new int[stances.length];
+        Arrays.fill(least, Integer.MAX_VALUE);
+        for (int t = 0; t < 5; t++) {
+            int[] bad = new int[stances.length];
+            for (int i = 0; i < to.length; i++) {
+                int g = whole(i);
+                if (g < 0 || least[g] == 0) continue;
+                int j = moved(i, way(stances[g], t), layer);
+                if (j < 0 || taken[j]) bad[g]++;
+            }
+            for (int g = 0; g < bad.length; g++) if (bad[g] < least[g]) {
+                least[g] = bad[g];
+                by[g] = way(stances[g], t);
+            }
+        }
+        for (int i = 0; i < to.length; i++) {
+            int g = whole(i);
+            if (g < 0) continue;
+            if (told != null && told[i] < 0) {
+                to[i] = -1;
+                continue;
+            }
+            int j = moved(i, by[g], layer);
+            to[i] = j < 0 || taken[j] ? -1 : j + 1;
+            if (to[i] > 0) taken[j] = true;
+        }
+    }
+
+    /** Lo que se prueba: lo que toca, y si no cabe, un poco mas arriba o mas abajo. */
+    private static int[] way(double[] s, int t) {
+        if (s == null) return new int[]{0, t == 0 ? 0 : t < 3 ? t : 2 - t, 0};
+        return new int[]{step(s[0]), step(s[1]) + (t == 0 ? 0 : t < 3 ? t : 2 - t), step(s[2])};
+    }
+
+    private int moved(int i, int[] by, int layer) {
+        int x = i % layer % hull.nx + by[0], y = i / layer + by[1], z = i % layer / hull.nx + by[2];
+        return x < 1 || y < 1 || z < 1 || x >= hull.nx - 1 || y >= hull.ny - 1 || z >= hull.nz - 1 ? -1 : hull.index(x, y, z);
+    }
+
+    private int[] orders() {
+        int[] order = new int[hull.what.length];
+        for (int k = 0; k < solid.length; k++) order[solid[k]] = k + 1;
+        return order;
     }
 
     /** Las esquinas de una celda que va unida a otra como una sola pieza. */
@@ -1104,7 +1228,7 @@ public final class Mould {
         }
         r.apart = apart;
         // Un palo tumbado va unido por su pie, aunque sus celdas no lleguen a tocarse.
-        for (int i = 0; i < to.length; i++) if (to[i] > 0 && rides(i)) left[to[i] - 1] = false;
+        for (int i = 0; i < to.length; i++) if (to[i] > 0 && (rides(i) || whole(i) >= 0)) left[to[i] - 1] = false;
         int[] todo = new int[to.length];
         int big = -1, most = 0;
         for (int s = 0; s < left.length; s++) {
@@ -1148,7 +1272,7 @@ public final class Mould {
         if (hull.rides != null) for (int i = 0; i < to.length; i++) if (hull.rides[i] > 0 && hull.what[i] == LOOSE) host[i] = order[hull.rides[i] - 1];
         for (int turn = 0; turn < 2; turn++) for (int y = 0; y < hull.ny; y++) for (int z = 0; z < hull.nz; z++) for (int x = 0; x < hull.nx; x++) {
             int i = hull.index(x, y, z);
-            if (hull.what[i] != LOOSE || host[i] != 0) continue;
+            if (hull.what[i] != LOOSE || host[i] != 0 || whole(i) >= 0) continue;
             for (int k = 0; k < 6 && host[i] == 0; k++) {
                 int a = x + (k == 2 ? 1 : k == 3 ? -1 : 0), b = y + (k == 0 ? -1 : k == 1 ? 1 : 0), c = z + (k == 4 ? 1 : k == 5 ? -1 : 0);
                 if (a < 0 || b < 0 || c < 0 || a >= hull.nx || b >= hull.ny || c >= hull.nz) continue;
@@ -1159,7 +1283,7 @@ public final class Mould {
         }
         seat(to, taken);
         for (int i = 0; i < to.length; i++) {
-            if (hull.what[i] != LOOSE || host[i] > 0 && rides(i)) continue;
+            if (hull.what[i] != LOOSE || whole(i) >= 0 || host[i] > 0 && rides(i)) continue;
             if (told != null && told[i] < 0) {
                 to[i] = -1;
                 continue;
@@ -1353,7 +1477,7 @@ public final class Mould {
     }
 
     /** El dibujo, en trozos de unos miles de bloques para que quepan en un paquete. */
-    private void cast(Result r, int[] to, float[] corners, boolean drawn) {
+    private void cast(Result r, int[] to, float[] corners, boolean drawn, double[][] stances) {
         int layer = hull.nx * hull.nz, most = 9000, n = 0, blow = java.util.concurrent.ThreadLocalRandom.current().nextInt() | 1;
         int[] cells = new int[3 * most], order = new int[to.length];
         for (int k = 0; k < solid.length; k++) order[solid[k]] = k + 1;
@@ -1364,7 +1488,10 @@ public final class Mould {
             if (to[i] <= 0) continue;
             int x = i % layer % hull.nx, y = i / layer, z = i % layer / hull.nx, t = to[i] - 1, sx = t % layer % hull.nx - x, sy = t / layer - y, sz = t % layer / hull.nx - z;
             if (order[i] > 0) System.arraycopy(sharp, 24 * (order[i] - 1), mine, 0, 24);
-            else if (host[i] > 0 && rides(i)) carried(i, mine);
+            else if (whole(i) >= 0) {
+                if (stances[whole(i)] == null) continue;
+                stand(stances[whole(i)], x, y, z, mine);
+            } else if (host[i] > 0 && rides(i)) carried(i, mine);
             else if (host[i] > 0) {
                 int old = solid[host[i] - 1];
                 hang(corners, 24 * (host[i] - 1), x - old % layer % hull.nx, y - old / layer, z - old % layer / hull.nx, mine);

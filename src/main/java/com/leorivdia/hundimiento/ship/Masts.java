@@ -118,6 +118,13 @@ final class Masts {
         this.ship = ship;
     }
 
+    /** Los bloques de cada chimenea en pie: se mueven todos a una. */
+    List<List<BlockPos>> stacks() {
+        List<List<BlockPos>> out = new ArrayList<>();
+        if (standing != null) for (Tower t : standing) if (t.hollow) out.add(t.cells);
+        return out;
+    }
+
     /** Las bocas de las chimeneas que siguen en pie, en el mundo. */
     List<Vector3d> mouths() {
         List<Vector3d> out = new ArrayList<>();

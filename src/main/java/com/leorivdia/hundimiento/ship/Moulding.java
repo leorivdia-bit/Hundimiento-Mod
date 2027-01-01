@@ -284,7 +284,30 @@ final class Moulding {
                 what[i] = Mould.LOOSE;
             }
         }
-        return new Mould.Hull(g.ox, g.oy, g.oz, g.nx, g.ny, g.nz, what, ship.built(), rides);
+        // Una chimenea en pie es un tubo apoyado en la cubierta: va entera con lo que pisa. Con cada bloque por su cuenta, la grieta que pasa por debajo la cortaba en rodajas.
+        java.util.List<int[]> feet = new java.util.ArrayList<>();
+        for (java.util.List<BlockPos> stack : ship.stacks()) {
+            java.util.Set<Integer> own = new java.util.HashSet<>(), under = new java.util.LinkedHashSet<>();
+            int low = Integer.MAX_VALUE;
+            for (BlockPos p : stack) {
+                int i = g.indexOfBlock(p.getX(), p.getY(), p.getZ());
+                if (i < 0 || what[i] == Mould.AIR) continue;
+                own.add(i);
+                low = Math.min(low, p.getY());
+            }
+            for (BlockPos p : stack) if (p.getY() == low) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                int i = g.indexOfBlock(p.getX() + dx, low - 1, p.getZ() + dz);
+                if (i >= 0 && what[i] > Mould.LOOSE && !own.contains(i)) under.add(i);
+            }
+            if (own.isEmpty() || under.size() < 3) continue;
+            if (rides == null) rides = new int[what.length];
+            feet.add(under.stream().mapToInt(Integer::intValue).toArray());
+            for (int i : own) {
+                what[i] = Mould.LOOSE;
+                rides[i] = -feet.size();
+            }
+        }
+        return new Mould.Hull(g.ox, g.oy, g.oz, g.nx, g.ny, g.nz, what, ship.built(), rides, feet.isEmpty() ? null : feet.toArray(new int[0][]));
     }
 
     /** El bloque firme mas cercano al pie de un palo tumbado, sin contar los suyos: justo debajo puede haber una losa, una reja o un hueco. */
