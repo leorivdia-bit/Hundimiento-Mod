@@ -40,6 +40,17 @@ public class AnchorBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        VoxelShape seen = Outline.of(state, level, pos);
+        if (seen != null) return seen;
+        return solid(state, level, pos);
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return solid(state, level, pos);
+    }
+
+    private VoxelShape solid(BlockState state, BlockGetter level, BlockPos pos) {
         return switch (state.getValue(FACING)) {
             case NORTH -> Shapes.box(0, 0, 0.6, 1, 1, 1);
             case SOUTH -> Shapes.box(0, 0, 0, 1, 1, 0.4);

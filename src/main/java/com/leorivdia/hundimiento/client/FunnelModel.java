@@ -167,6 +167,17 @@ final class FunnelModel extends BakedModelWrapper<BakedModel> {
     }
 
     @Override
+    public List<BakedModel> getRenderPasses(net.minecraft.world.item.ItemStack stack, boolean fabulous) {
+        return List.of(this);
+    }
+
+    @Override
+    public BakedModel applyTransform(net.minecraft.world.item.ItemDisplayContext context, com.mojang.blaze3d.vertex.PoseStack pose, boolean left) {
+        super.applyTransform(context, pose, left);
+        return this;
+    }
+
+    @Override
     public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
         return ChunkRenderTypeSet.of(RenderType.solid());
     }

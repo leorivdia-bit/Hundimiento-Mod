@@ -136,7 +136,7 @@ final class Fittings {
     private static boolean weak(BlockState state) {
         Block b = state.getBlock();
         if (b instanceof DoorBlock) return state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER;
-        if (b instanceof PortBlock) return !PortBlock.isOpen(state);
+        if (PortBlock.is(state)) return !PortBlock.isOpen(state);
         return b instanceof TrapDoorBlock && !state.is(BlockPassage.GRATE) || state.getSoundType() == SoundType.GLASS && !state.isAir();
     }
 
@@ -144,7 +144,7 @@ final class Fittings {
         boolean metal = Toughness.isMetal(state);
         if (state.getBlock() instanceof DoorBlock door) return metal || !door.type().canOpenByHand() ? METAL_DOOR : WOOD_DOOR;
         if (state.getBlock() instanceof TrapDoorBlock) return metal ? METAL_HATCH : WOOD_HATCH;
-        if (state.getBlock() instanceof PortBlock) return PORT;
+        if (com.leorivdia.hundimiento.plate.PortBlock.is(state)) return PORT;
         if (state.getBlock().getExplosionResistance() > 1) return HARD_GLASS;
         return state.getBlock() instanceof IronBarsBlock ? PANE : GLASS;
     }
@@ -280,7 +280,7 @@ final class Fittings {
             double d = Math.sqrt(pos.distToCenterSqr(from.x, from.y, from.z)) / reach;
             if (d >= 1 || budget <= 0) continue;
             BlockState state = level.getBlockState(pos);
-            if (state.getBlock() instanceof PortBlock && !PortBlock.isOpen(state)) {
+            if (com.leorivdia.hundimiento.plate.PortBlock.is(state) && !PortBlock.isOpen(state)) {
                 if ((1 - d) * (0.6 + 0.8 * level.random.nextDouble()) < 0.3) continue;
                 budget--;
                 weak.remove(key);
@@ -320,7 +320,7 @@ final class Fittings {
 
     private void burst(ServerLevel level, Ship ship, BlockPos pos, BlockState state, Direction flow, double push, double x, double y, double z) {
         Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(flow.getStepX(), flow.getStepY(), flow.getStepZ()));
-        boolean port = state.getBlock() instanceof PortBlock, metal = Toughness.isMetal(state), glass = port || state.getSoundType() == SoundType.GLASS;
+        boolean port = com.leorivdia.hundimiento.plate.PortBlock.is(state), metal = Toughness.isMetal(state), glass = port || state.getSoundType() == SoundType.GLASS;
         double speed = Math.min(9, Math.sqrt(2 * 9.81 * push));
         if (port) PortBlock.shatter(level, pos, state, x, y, z);
         else if (glass) {

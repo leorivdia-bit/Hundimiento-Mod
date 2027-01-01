@@ -62,6 +62,17 @@ public class TrimBlock extends Block {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        VoxelShape seen = Outline.of(state, level, pos);
+        if (seen != null) return seen;
+        return solid(state, level, pos);
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return solid(state, level, pos);
+    }
+
+    private VoxelShape solid(BlockState state, BlockGetter level, BlockPos pos) {
         if (kind != Kind.RAILING) return kind.shape;
         int arms = 0;
         for (Direction d : Direction.Plane.HORIZONTAL) for (int dy = -1; dy <= 1; dy++)

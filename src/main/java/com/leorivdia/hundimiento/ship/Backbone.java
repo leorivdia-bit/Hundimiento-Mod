@@ -58,7 +58,7 @@ public final class Backbone {
     }
 
     public boolean breaking() {
-        return cut;
+        return cut || sorting != null;
     }
 
     /** up y side son las fuerzas de un golpe por rebanadas, hacia arriba y de lado, o null en el control normal. */
@@ -349,6 +349,10 @@ public final class Backbone {
     private @org.jetbrains.annotations.Nullable Rupture rupture, ahead;
 
     void tick() {
+        if (sorting != null) {
+            sort();
+            return;
+        }
         if (!cut) return;
         if (rupture != null) {
             if (--nextGroan <= 0) groan();
@@ -439,30 +443,62 @@ public final class Backbone {
 
     /** Separa el lado mas pequeno en otro cuerpo. Cada mitad conserva su agua, sus danos y el hueco por el que se partio. */
     private void split() {
-        var l = ship.sim().layout;
-        int from = alongX ? l.ox : l.oz, n = alongX ? l.nx : l.nz;
-        List<List<BlockPos>> near = new ArrayList<>(), far = new ArrayList<>();
-        for (int i = 0; i < n + 64; i++) {
-            near.add(new ArrayList<>());
-            far.add(new ArrayList<>());
-        }
-        int nearCount = 0, farCount = 0;
-        for (PlotChunkHolder holder : ship.body.getPlot().getLoadedChunks()) {
-            LevelChunk chunk = holder.getChunk();
-            LevelChunkSection[] sections = chunk.getSections();
-            for (int i = 0; i < sections.length; i++) {
-                if (sections[i] == null || sections[i].hasOnlyAir()) continue;
-                int bx = chunk.getPos().getMinBlockX(), by = chunk.getSectionYFromSectionIndex(i) << 4, bz = chunk.getPos().getMinBlockZ();
-                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                    if (sections[i].getBlockState(x, y, z).isAir()) continue;
-                    boolean beyond = crack.beyond(bx + x, by + y, bz + z);
-                    int k = Math.max(0, Math.min(n + 63, (alongX ? bx + x : bz + z) - from + 32));
-                    (beyond ? far : near).get(k).add(new BlockPos(bx + x, by + y, bz + z));
-                    if (beyond) farCount++;
-                    else nearCount++;
+        sorting = new Sorting();
+        sort();
+    }
+
+    /** De que lado queda cada bloque. En un transatlantico son mas de cien mil: se miran por partes, en unos pocos ticks, para que el juego no de un tiron justo al partirse. */
+    private final class Sorting {
+        final List<List<BlockPos>> near = new ArrayList<>(), far = new ArrayList<>();
+        final java.util.ArrayDeque<Runnable> left = new java.util.ArrayDeque<>();
+        int nearCount, farCount;
+
+        Sorting() {
+            var l = ship.sim().layout;
+            int from = alongX ? l.ox : l.oz, n = alongX ? l.nx : l.nz;
+            for (int i = 0; i < n + 64; i++) {
+                near.add(new ArrayList<>());
+                far.add(new ArrayList<>());
+            }
+            for (PlotChunkHolder holder : ship.body.getPlot().getLoadedChunks()) {
+                LevelChunk chunk = holder.getChunk();
+                LevelChunkSection[] sections = chunk.getSections();
+                for (int i = 0; i < sections.length; i++) {
+                    if (sections[i] == null || sections[i].hasOnlyAir()) continue;
+                    LevelChunkSection section = sections[i];
+                    int bx = chunk.getPos().getMinBlockX(), by = chunk.getSectionYFromSectionIndex(i) << 4, bz = chunk.getPos().getMinBlockZ();
+                    left.add(() -> {
+                        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                            if (section.getBlockState(x, y, z).isAir()) continue;
+                            boolean beyond = crack.beyond(bx + x, by + y, bz + z);
+                            int k = Math.max(0, Math.min(n + 63, (alongX ? bx + x : bz + z) - from + 32));
+                            (beyond ? far : near).get(k).add(new BlockPos(bx + x, by + y, bz + z));
+                            if (beyond) farCount++;
+                            else nearCount++;
+                        }
+                    });
                 }
             }
         }
+    }
+
+    private @org.jetbrains.annotations.Nullable Sorting sorting;
+
+    /** Un rato mas de reparto; cuando no queda nada, las dos mitades se separan. */
+    private void sort() {
+        long end = System.nanoTime() + (Rupture.rushed(ship.level()) ? Long.MAX_VALUE / 4 : Meter.room(3, 15));
+        while (!sorting.left.isEmpty()) {
+            sorting.left.poll().run();
+            if (System.nanoTime() > end && !sorting.left.isEmpty()) return;
+        }
+        Sorting done = sorting;
+        sorting = null;
+        if (ship.sim() != null) part(done.near, done.far, done.nearCount, done.farCount);
+    }
+
+    private void part(List<List<BlockPos>> near, List<List<BlockPos>> far, int nearCount, int farCount) {
+        var l = ship.sim().layout;
+        int n = near.size() - 64;
         boolean moveFar = farCount <= nearCount;
         if (Math.min(farCount, nearCount) < 12) return;
         // Se empieza por el extremo: lo que falta por mover sigue siempre unido al resto por la zona de la grieta.

@@ -22,10 +22,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Una plancha conformada: la cara de fuera no es plana, sino que sale mas o menos en cada una de sus cuatro esquinas, en cuartos de bloque. Va encima de los cubos del casco y llena
- * el escalon entre uno y otro. Como las esquinas de dos vecinas coinciden, la chapa sigue de una a otra sin saltos, y con ellas se hacen amuras, aletas, pantoques y bovedillas.
+ * Una plancha conformada: la pared del barco donde no es plana. Su cara de fuera sale mas o menos en cada una de sus cuatro esquinas, de medio bloque a bloque y medio, en cuartos. No
+ * lleva nada detras: con ellas se hacen amuras, aletas, pantoques y bovedillas, y de sus esquinas sale la curva entera del casco.
  */
-public final class ShapedPlate extends HullBlock {
+public class ShapedPlate extends HullBlock {
     public static final int FULL = 4;
     public static final DirectionProperty FACING = DirectionProperty.create("facing", Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN);
     /** Lo que sale cada esquina. A y B, las dos primeras a lo largo del primer eje; D y C, las mismas al otro lado del segundo. Ver u y v. */
@@ -50,40 +50,15 @@ public final class ShapedPlate extends HullBlock {
         return face.getAxis() == Direction.Axis.Y ? Direction.Axis.Z : Direction.Axis.Y;
     }
 
-    /** Lo que sale en la esquina (p, q) de la cara, con p y q 0 o 1, de 0 a 1. */
+    /** Lo que sale en la esquina (p, q) de la cara, con p y q 0 o 1, en bloques. */
     public static float out(BlockState s, int p, int q) {
-        return s.getValue(p == 0 ? q == 0 ? A : D : q == 0 ? B : C) / (float) FULL;
+        return 0.5f + s.getValue(p == 0 ? q == 0 ? A : D : q == 0 ? B : C) / (float) FULL;
     }
 
-    /** La caja que la envuelve: con los escalones de chocar, el contorno al mirarla no se parecia a la plancha. */
     @Override
     protected VoxelShape getShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) {
-        double high = Math.max(Math.max(out(s, 0, 0), out(s, 1, 0)), Math.max(Math.max(out(s, 1, 1), out(s, 0, 1)), 0.125));
-        return switch (s.getValue(FACING)) {
-            case EAST -> Shapes.box(0, 0, 0, high, 1, 1);
-            case WEST -> Shapes.box(1 - high, 0, 0, 1, 1, 1);
-            case SOUTH -> Shapes.box(0, 0, 0, 1, 1, high);
-            case NORTH -> Shapes.box(0, 0, 1 - high, 1, 1, 1);
-            case UP -> Shapes.box(0, 0, 0, 1, high, 1);
-            case DOWN -> Shapes.box(0, 1 - high, 0, 1, 1, 1);
-        };
-    }
-
-    /** El ojo de buey de verdad es el del cubo de detras: lo que se hace aqui se le hace a el. */
-    @Override
-    protected net.minecraft.world.InteractionResult useWithoutItem(BlockState s, net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hit) {
-        BlockPos back = pos.relative(s.getValue(FACING).getOpposite());
-        BlockState b = level.getBlockState(back);
-        return mark == Mark.PORT && b.getBlock() instanceof PortBlock ? PortBlock.turn(b, level, back, player) : super.useWithoutItem(s, level, pos, player, hit);
-    }
-
-    @Override
-    protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState s, net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player,
-                                                                 net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit) {
-        BlockPos back = pos.relative(s.getValue(FACING).getOpposite());
-        BlockState b = level.getBlockState(back);
-        return mark == Mark.PORT && b.getBlock() instanceof PortBlock && PortBlock.mend(stack, b, level, back, player) ? net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide)
-                : net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        VoxelShape seen = Outline.of(s, level, pos);
+        return seen != null ? seen : getCollisionShape(s, level, pos, context);
     }
 
     private static final Map<Integer, VoxelShape> SHAPES = new ConcurrentHashMap<>();
@@ -97,7 +72,7 @@ public final class ShapedPlate extends HullBlock {
             VoxelShape all = Shapes.empty();
             for (int p = 0; p < 2; p++) for (int q = 0; q < 2; q++) {
                 double x = 0.25 + 0.5 * p, y = 0.25 + 0.5 * q, high = out(s, 0, 0) * (1 - x) * (1 - y) + out(s, 1, 0) * x * (1 - y) + out(s, 1, 1) * x * y + out(s, 0, 1) * (1 - x) * y;
-                high = Math.round(8 * high) / 8.0;
+                high = Math.min(1, Math.round(8 * high) / 8.0);
                 if (high <= 0) continue;
                 double u0 = 0.5 * p, v0 = 0.5 * q, w0 = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 0 : 1 - high, w1 = w0 + high;
                 VoxelShape one = switch (face.getAxis()) {
@@ -134,6 +109,7 @@ public final class ShapedPlate extends HullBlock {
         return fit(context.getLevel(), context.getClickedPos(), face);
     }
 
+    /** Cada esquina sale lo que de media salen los bloques que la tocan: en una escalera de cubos, la cuesta pasa por el medio de los escalones. */
     public BlockState fit(BlockGetter level, BlockPos pos, Direction face) {
         BlockState s = defaultBlockState().setValue(FACING, face);
         Direction.Axis u = u(face), v = v(face);
@@ -142,13 +118,17 @@ public final class ShapedPlate extends HullBlock {
             for (int k = 0; k < 4; k++) {
                 int du = p - (k & 1), dv = q - (k >> 1);
                 BlockPos at = pos.relative(Direction.fromAxisAndDirection(u, Direction.AxisDirection.POSITIVE), du).relative(Direction.fromAxisAndDirection(v, Direction.AxisDirection.POSITIVE), dv);
-                boolean here = du == 0 && dv == 0;
-                sum += here ? 0.5 : level.getBlockState(at).isSolidRender(level, at) ? 1 : level.getBlockState(at).getBlock() instanceof ShapedPlate && level.getBlockState(at).getValue(FACING) == face ? out(level.getBlockState(at), p == 0 ? du == 0 ? 0 : 1 : du == 0 ? 1 : 0, q == 0 ? dv == 0 ? 0 : 1 : dv == 0 ? 1 : 0) : 0;
+                sum += du == 0 && dv == 0 ? 1 : wall(level, at.relative(face)) ? 2 : wall(level, at) ? 1 : 0;
             }
             IntegerProperty corner = p == 0 ? q == 0 ? A : D : q == 0 ? B : C;
-            s = s.setValue(corner, (int) Math.max(0, Math.min(FULL, Math.round(sum))));
+            s = s.setValue(corner, (int) Math.max(0, Math.min(FULL, Math.round((sum / 4 - 0.5) * FULL))));
         }
         return s;
+    }
+
+    private static boolean wall(BlockGetter level, BlockPos at) {
+        BlockState b = level.getBlockState(at);
+        return b.getBlock() instanceof ShapedPlate || b.isSolidRender(level, at);
     }
 
     @Override

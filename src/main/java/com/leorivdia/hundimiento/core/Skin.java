@@ -123,6 +123,18 @@ public final class Skin {
         return out;
     }
 
+    /** Lo mismo para una sola esquina: por donde pasa la chapa, y lo que se inclina a lo largo y a lo alto. */
+    public static double[] corner(Cells cells, int x, int y, int z, int face, int k) {
+        Skin s = new Skin(cells, x, y, z, face);
+        int[] own = s.surface(0, 0, 0);
+        if (own == null) return null;
+        s.asked[LONG + 1][TALL + 1] = true;
+        s.seen[LONG + 1][TALL + 1] = own;
+        double[] out = new double[12];
+        s.fit(k == 1 || k == 2 ? 1 : 0, k >= 2 ? 1 : 0, own[k], out, k);
+        return new double[]{out[k], out[4 + k], out[8 + k]};
+    }
+
     /** Recorre todo lo que pueden mirar las cuatro esquinas. Si es plano, no hay nada que alisar, y ademas ya queda mirado. */
     private boolean flat(int[] own) {
         int w = 2 * LONG + 1, h = 2 * TALL + 1, head = 0, tail = 0;
@@ -216,7 +228,7 @@ public final class Skin {
     }
 
     /** Sistema de seis por eliminacion. Un pellizco en la diagonal evita que una tira de una sola fila, que no dice nada de como se inclina a lo alto, no tenga solucion. */
-    private static double[] solve(double[][] m) {
+    static double[] solve(double[][] m) {
         for (int r = 1; r < 6; r++) m[r][r] += 1e-3 + 1e-6 * m[0][0];
         for (int c = 0; c < 6; c++) {
             int best = c;

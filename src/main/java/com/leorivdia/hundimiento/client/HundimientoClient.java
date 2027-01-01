@@ -68,7 +68,7 @@ public final class HundimientoClient {
             // Cada plancha conformada tiene tres mil formas y un solo dibujo, que las sabe hacer todas.
             java.util.Map<net.minecraft.resources.ResourceLocation, com.leorivdia.hundimiento.plate.ShapedPlate> shaped = new java.util.HashMap<>();
             for (var b : com.leorivdia.hundimiento.plate.Hulls.SHAPED.values()) shaped.put(b.getId(), b.get());
-            java.util.Map<com.leorivdia.hundimiento.plate.ShapedPlate, ShapedModel> drawn = new java.util.HashMap<>();
+            java.util.Map<com.leorivdia.hundimiento.plate.HullBlock, ShapedModel> drawn = new java.util.HashMap<>();
             java.util.Map<net.minecraft.resources.ResourceLocation, com.leorivdia.hundimiento.plate.TrimBlock> trim = new java.util.HashMap<>();
             for (var b : com.leorivdia.hundimiento.plate.Hulls.TRIM) trim.put(b.getId(), b.get());
             java.util.Map<net.minecraft.resources.ResourceLocation, java.util.function.UnaryOperator<net.minecraft.client.resources.model.BakedModel>> round = new java.util.HashMap<>();
@@ -80,9 +80,10 @@ public final class HundimientoClient {
                 var thin = trim.get(id.id());
                 if (thin != null) return new TrimModel(model, thin, event.getTextureGetter());
                 var plate = shaped.get(id.id());
-                if (plate != null) return "inventory".equals(id.getVariant()) ? model : drawn.computeIfAbsent(plate, b -> new ShapedModel(model, b, event.getTextureGetter()));
+                if (plate != null) return drawn.computeIfAbsent(plate, b -> new ShapedModel(model, b, event.getTextureGetter()));
                 var block = hulls.get(id.id());
-                return block == null ? model : HullModel.of(model, block, event.getTextureGetter());
+                if (block == null) return model;
+                return block.style.plated ? drawn.computeIfAbsent(block, b -> new ShapedModel(model, b, event.getTextureGetter())) : HullModel.of(model, block, event.getTextureGetter());
             });
         });
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Block event) -> {
@@ -101,6 +102,7 @@ public final class HundimientoClient {
                 event.register((stack, index) -> index == 0 ? tint : index == 1 ? CEILING : -1, b.get());
             }
         });
+        com.leorivdia.hundimiento.plate.Outline.SEEN[0] = Silhouette::shape;
         ScrapModel.listen();
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> WaterRenderer.onRenderStage(event)));
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> guard(() -> Flotsam.onRenderStage(event)));

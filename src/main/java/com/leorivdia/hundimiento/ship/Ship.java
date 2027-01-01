@@ -1309,7 +1309,7 @@ public final class Ship {
         }
         if (before.getBlock() != after.getBlock() && grid.cracks.remove(i) != null) dirty = true;
         // Un ojo de buey abierto o sin cristal es un agujero en la chapa, no un bloque menos.
-        if (after.getBlock() instanceof com.leorivdia.hundimiento.plate.PortBlock) {
+        if (com.leorivdia.hundimiento.plate.PortBlock.is(after)) {
             boolean open = com.leorivdia.hundimiento.plate.PortBlock.isOpen(after);
             if (open ? grid.cracks.put(i, com.leorivdia.hundimiento.plate.PortBlock.AREA) == null : com.leorivdia.hundimiento.plate.PortBlock.isOpen(before) && grid.cracks.remove(i) != null) {
                 dirty = true;
@@ -3030,6 +3030,11 @@ public final class Ship {
         BoundingBox3ic box = body.getPlot().getBoundingBox();
         return pos.getX() >= box.minX() && pos.getX() <= box.maxX() && pos.getY() >= box.minY() && pos.getY() <= box.maxY()
                 && pos.getZ() >= box.minZ() && pos.getZ() <= box.maxZ();
+    }
+
+    /** Hacia donde mira la proa, si alguien lleva el timon. */
+    @org.jetbrains.annotations.Nullable net.minecraft.core.Direction bow() {
+        return helm.bow();
     }
 
     boolean isWall(BlockPos pos) {

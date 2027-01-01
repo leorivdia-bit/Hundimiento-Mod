@@ -51,6 +51,11 @@ public abstract class LevelRendererMixin {
     /** La superficie del fondo mira tres bloques a la redonda: al cambiar uno, el trozo de al lado tambien hay que volver a montarlo. */
     @Inject(method = "blockChanged", at = @At("HEAD"), require = 0)
     private void hundimiento$bedChanged(net.minecraft.world.level.BlockGetter level, BlockPos pos, BlockState before, BlockState after, int flags, CallbackInfo ci) {
+        if (com.leorivdia.hundimiento.client.Loft.concerns(before) || com.leorivdia.hundimiento.client.Loft.concerns(after)) {
+            // La chapa sigue una curva que mira cuatro bloques a la redonda.
+            com.leorivdia.hundimiento.client.Loft.changed(before, after);
+            for (int x = pos.getX() - 5 >> 4; x <= pos.getX() + 5 >> 4; x++) for (int y = pos.getY() - 5 >> 4; y <= pos.getY() + 5 >> 4; y++) for (int z = pos.getZ() - 5 >> 4; z <= pos.getZ() + 5 >> 4; z++) setSectionDirty(x, y, z);
+        }
         if (!com.leorivdia.hundimiento.client.BedModel.soil(before) && !com.leorivdia.hundimiento.client.BedModel.soil(after)) return;
         com.leorivdia.hundimiento.client.BedModel.changed();
         int y = pos.getY() >> 4;
@@ -59,5 +64,14 @@ public abstract class LevelRendererMixin {
             if ((pos.getY() & 15) < 9) setSectionDirty(x, y - 1, z);
             if ((pos.getY() & 15) > 6) setSectionDirty(x, y + 1, z);
         }
+    }
+
+    /** El recuadro de lo que se senala: en las piezas nuestras, su propia silueta. */
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "renderHitOutline", require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderShape(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/phys/shapes/VoxelShape;DDDFFFF)V"))
+    private void hundimiento$outline(com.mojang.blaze3d.vertex.PoseStack pose, com.mojang.blaze3d.vertex.VertexConsumer out, net.minecraft.world.phys.shapes.VoxelShape shape, double x, double y, double z, float r, float g,
+                                     float b, float a, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original, @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) BlockPos pos,
+                                     @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) BlockState state) {
+        if (!com.leorivdia.hundimiento.client.Silhouette.draw(pose, out, state, pos, x, y, z, r, g, b, a)) original.call(pose, out, shape, x, y, z, r, g, b, a);
     }
 }

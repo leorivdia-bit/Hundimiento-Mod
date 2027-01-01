@@ -64,6 +64,17 @@ public class FittingBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        VoxelShape seen = Outline.of(state, level, pos);
+        if (seen != null) return seen;
+        return solid(state, level, pos);
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return solid(state, level, pos);
+    }
+
+    private VoxelShape solid(BlockState state, BlockGetter level, BlockPos pos) {
         if (kind == Kind.COWL || kind == Kind.CAPSTAN || kind == Kind.WINDLASS || kind == Kind.BOLLARD && state.getValue(FACING).getAxis() == Direction.Axis.Z) return kind.shape;
         if (kind == Kind.BOLLARD) return Shapes.box(0.3, 0, 0.08, 0.7, 0.75, 0.92);
         if (kind == Kind.CABLE) return state.getValue(FACING).getAxis() == Direction.Axis.Z ? kind.shape : Shapes.box(0, 0, 0.3, 1, 0.22, 0.7);

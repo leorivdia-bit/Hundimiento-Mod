@@ -156,7 +156,7 @@ public final class Hulls {
                 ALL.add(flat);
                 SHOWN.add(ITEMS.registerSimpleBlockItem(flat));
             }
-            DeferredBlock<ShapedPlate> block = BLOCKS.registerBlock("plancha_conformada_" + m.id, q -> new ShapedPlate(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), plating(m.dye).noOcclusion().dynamicShape());
+            DeferredBlock<ShapedPlate> block = BLOCKS.registerBlock("plancha_conformada_" + m.id, q -> m.mark == HullBlock.Mark.PORT ? new ShapedPort(q, Style.REMACHADA, m.dye, paint(m.dye)) : new ShapedPlate(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), plating(m.dye).noOcclusion().dynamicShape());
             SHAPED.put(m, block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }

@@ -41,27 +41,15 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     /** Planchas distintas de cada clase: ver tools/remachado.py. */
     private static final int VARIANTS = 4;
     private static final ModelProperty<BlockPos> WHERE = new ModelProperty<>();
-    /** Lo que cambia en cada costado: por donde pasa la chapa si no es plana, hacia donde mira, por donde va el filete, y la luz que le da. */
-    private record Side(float @Nullable [] o, @Nullable Vector3f normal, float @Nullable [] line, int light) {
-    }
-
-    private static final ModelProperty<Side[]> SIDES = new ModelProperty<>();
     private static final FaceBakery BAKERY = new FaceBakery();
     /** Por dibujo: seis lados por cada trozo. Los bloques del mismo dibujo comparten caras y solo cambia el tinte. */
     private static final Map<String, List<BakedQuad>[][]> READY = new HashMap<>();
 
     private final List<BakedQuad>[][] faces;
-    private final boolean staggered, plated;
-    private final HullBlock.Mark mark;
-    private final int paint;
-    private final TextureAtlasSprite blank;
+    private final boolean staggered;
 
-    private HullModel(BakedModel plain, List<BakedQuad>[][] faces, boolean staggered, boolean plated, HullBlock block, TextureAtlasSprite blank) {
+    private HullModel(BakedModel plain, List<BakedQuad>[][] faces, boolean staggered) {
         super(plain);
-        mark = block.mark;
-        paint = block.paint;
-        this.blank = blank;
-        this.plated = plated;
         this.faces = faces;
         this.staggered = staggered;
     }
@@ -71,14 +59,13 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     }
 
     static HullModel of(BakedModel plain, HullBlock block, Function<Material, TextureAtlasSprite> sprites) {
-        boolean plated = block.style.plated;
         // Los techos de un barco van pintados de blanco, sea de lo que sea la cubierta por arriba.
         if (block.style.role == com.leorivdia.hundimiento.plate.Hulls.Role.STEEL_DECK) {
             List<BakedQuad>[][] deck = READY.computeIfAbsent(block.style.art, art -> bake(art, false, sprites)).clone();
             deck[Direction.DOWN.get3DDataValue()] = READY.computeIfAbsent("techo", art -> bake("soldada", false, 1, sprites))[Direction.DOWN.get3DDataValue()];
-            return new HullModel(plain, deck, block.style.staggered, false, block, sprites.apply(ShapedModel.BLANK));
+            return new HullModel(plain, deck, block.style.staggered);
         }
-        return new HullModel(plain, READY.computeIfAbsent(block.style.art + (block.dark() ? "_o" : plated ? "_c" : ""), art -> bake(art, plated, sprites)), block.style.staggered, plated, block, sprites.apply(ShapedModel.BLANK));
+        return new HullModel(plain, READY.computeIfAbsent(block.style.art, art -> bake(art, false, sprites)), block.style.staggered);
     }
 
     @SuppressWarnings("unchecked")
@@ -121,87 +108,44 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
         return Math.floorMod(u, LONG) + LONG * row + (plated ? PIECES * set(strake, Math.floorDiv(u, LONG)) : 0);
     }
 
-    /** Las caras por las que puede pasar el casco. */
-    private static final Direction[] HULL = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN};
+    private static final ModelProperty<float[]> LIFT = new ModelProperty<>();
+
+    /** Lo que sube el arrufo por cada lado: por el principio y por el final de la rebanada, abajo y arriba; y si el barco va a lo largo de x. null si no sube. */
+    static float @Nullable [] lift(BlockPos pos) {
+        Loft.Hull h = Loft.hull(pos);
+        if (h.rise() == null) return null;
+        float[] l = {Loft.lift(h, pos, 0, 0, 0), Loft.lift(h, pos, h.alongX() ? 1 : 0, 0, h.alongX() ? 0 : 1), Loft.lift(h, pos, 0, 1, 0), Loft.lift(h, pos, h.alongX() ? 1 : 0, 1, h.alongX() ? 0 : 1), h.alongX() ? 1 : 0};
+        return Math.abs(l[0]) + Math.abs(l[1]) + Math.abs(l[2]) + Math.abs(l[3]) < 0.004f ? null : l;
+    }
+
+    /** Las mismas caras, subidas con el arrufo. */
+    static List<BakedQuad> lifted(List<BakedQuad> quads, float @Nullable [] l) {
+        if (l == null || quads.isEmpty()) return quads;
+        List<BakedQuad> out = new java.util.ArrayList<>(quads.size());
+        for (BakedQuad q : quads) {
+            int[] v = q.getVertices().clone();
+            for (int k = 0, stride = v.length / 4; k < 4; k++) {
+                float t = Float.intBitsToFloat(v[k * stride + (l[4] > 0 ? 0 : 2)]), y = Float.intBitsToFloat(v[k * stride + 1]), a = l[0] + t * (l[1] - l[0]), b = l[2] + t * (l[3] - l[2]);
+                v[k * stride + 1] = Float.floatToRawIntBits(y + a + Math.max(0, Math.min(1, y)) * (b - a));
+            }
+            out.add(new BakedQuad(v, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), q.hasAmbientOcclusion()));
+        }
+        return out;
+    }
 
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         ModelData.Builder out = data.derive().with(WHERE, pos.immutable());
-        if (!plated) return out.build();
-        Side[] sides = null;
-        for (Direction d : HULL) {
-            BlockPos front = pos.relative(d);
-            BlockState beside = level.getBlockState(front);
-            if (beside.canOcclude() && beside.isSolidRender(level, front) || beside.getBlock() instanceof ShapedPlate && beside.getValue(ShapedPlate.FACING) == d) continue;
-            double[] skin = SkinLook.skin(level, pos, d);
-            float[] o = null, line = d.getAxis() == Direction.Axis.Y ? null : SkinLook.line(level, pos, d);
-            Vector3f normal = null;
-            if (skin != null) for (int k = 0; k < 4 && o == null; k++) if (Math.abs(skin[k] - 1) > 2e-3) {
-                o = new float[]{(float) skin[0], (float) skin[1], (float) skin[2], (float) skin[3]};
-                normal = ShapedModel.normal(d, (float) (skin[4] + skin[5] + skin[6] + skin[7]) / 4, (float) (skin[8] + skin[9] + skin[10] + skin[11]) / 4);
-            }
-            if (o == null && line == null) continue;
-            if (sides == null) sides = new Side[6];
-            sides[d.get3DDataValue()] = new Side(o, normal, line, net.minecraft.client.renderer.LevelRenderer.getLightColor(level, front));
-        }
-        if (sides != null) out.with(SIDES, sides);
-        if (mark == HullBlock.Mark.PORT) {
-            BlockState before = level.getBlockState(pos.relative(state.getValue(PortBlock.FACING)));
-            out.with(COVERED, before.getBlock() instanceof ShapedPlate);
-        }
+        float[] l = lift(pos);
+        if (l != null) out.with(LIFT, l);
         return out.build();
-    }
-
-    /** Si delante lleva una plancha conformada, que ya dibuja el cristal y el aro. */
-    private static final ModelProperty<Boolean> COVERED = new ModelProperty<>();
-    private static final float[] FLAT = {1, 1, 1, 1};
-
-    @Override
-    public net.neoforged.neoforge.client.ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-        return mark == HullBlock.Mark.PORT ? net.neoforged.neoforge.client.ChunkRenderTypeSet.of(RenderType.solid(), RenderType.translucent()) : super.getRenderTypes(state, random, data);
     }
 
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-        boolean port = mark == HullBlock.Mark.PORT, clear = type == RenderType.translucent();
-        Direction out = port ? state == null ? Direction.NORTH : state.getValue(PortBlock.FACING) : null;
-        if (side == null) {
-            if (!port) return List.of();
-            List<BakedQuad> all = new java.util.ArrayList<>();
-            boolean covered = Boolean.TRUE.equals(data.get(COVERED));
-            Side there = data.get(SIDES) == null ? null : data.get(SIDES)[out.get3DDataValue()];
-            float[] o = there != null && there.o != null ? there.o : FLAT;
-            if (!covered && (clear || type == null)) PortLook.glass(all, out, o, state == null ? PortBlock.Pane.CERRADO : state.getValue(PortBlock.PANE), 0, blank);
-            if (!clear) {
-                if (covered) PortLook.tube(all, out, blank);
-                else PortLook.ring(all, out, o, 0, blank);
-                PortLook.trim(all, out.getOpposite(), FLAT, blank);
-            }
-            return all;
-        }
-        if (clear) return List.of();
+        if (side == null) return List.of();
         BlockPos pos = data.get(WHERE);
-        List<BakedQuad> base = faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, plated)];
-        Side there = data.get(SIDES) == null ? null : data.get(SIDES)[side.get3DDataValue()];
-        boolean holed = port && side.getAxis() == out.getAxis();
-        if (there == null && !holed) return base;
-        float[] o = there != null && there.o != null ? there.o : FLAT;
-        Vector3f normal = there != null && there.normal != null ? there.normal : new Vector3f(side.getStepX(), side.getStepY(), side.getStepZ());
-        List<BakedQuad> all = new java.util.ArrayList<>();
-        TextureAtlasSprite sprite = base.getFirst().getSprite();
-        if (holed) PortLook.plate(all, side, o, normal, ShapedModel.light(normal, side), sprite);
-        else if (o != FLAT) ShapedModel.sheet(all, side, o, normal, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, new TextureAtlasSprite[]{sprite, sprite, sprite});
-        else all.addAll(base);
-        if (there != null && there.line != null && !holed) ShapedModel.line(all, side, o, normal, there.line, mark == HullBlock.Mark.STRIPE, paint, blank);
-        if (there != null && o != FLAT) all.replaceAll(q -> lit(q, there.light));
-        return all;
-    }
-
-    /** Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna, y saldria un cuadrado oscuro: lleva la de fuera. */
-    private static BakedQuad lit(BakedQuad q, int light) {
-        int[] v = q.getVertices().clone();
-        for (int k = 0, stride = v.length / 4; k < 4; k++) v[k * stride + net.neoforged.neoforge.client.model.IQuadTransformer.UV2] = light;
-        return new BakedQuad(v, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), false);
+        return lifted(faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, false)], data.get(LIFT));
     }
 
     @Override

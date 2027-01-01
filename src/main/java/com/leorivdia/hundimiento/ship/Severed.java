@@ -45,7 +45,7 @@ final class Severed {
         for (int i = 0; i < now.size(); i++) for (Direction d : Direction.values()) {
             BlockPos at = BlockPos.of(now.getLong(i)).relative(d);
             BlockState s = level.getBlockState(at);
-            if (!(s.getBlock() instanceof ShapedPlate) || s.getValue(ShapedPlate.FACING) != d || !level.getBlockState(at.relative(d.getOpposite())).isAir()) continue;
+            if (!(s.getBlock() instanceof ShapedPlate) || held(ship, at)) continue;
             if (freed++ > 60) {
                 bare.add(now.getLong(i));
                 break;
@@ -56,7 +56,7 @@ final class Severed {
             for (Direction e : Direction.values()) {
                 BlockPos beside = at.relative(e);
                 BlockState b = level.getBlockState(beside);
-                if (e.getAxis() != d.getAxis() && sheet.size() < 3 && b.getBlock() instanceof ShapedPlate && b.getValue(ShapedPlate.FACING) == d && level.getBlockState(beside.relative(d.getOpposite())).isAir()) sheet.add(beside);
+                if (e.getAxis() != d.getAxis() && sheet.size() < 3 && b.getBlock() instanceof ShapedPlate && !held(ship, beside)) sheet.add(beside);
             }
             Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(d.getStepX(), d.getStepY(), d.getStepZ())).mul(0.4 + level.random.nextDouble()).add(ship.motion());
             Breaker.launch(ship, sheet, out, level.random);
@@ -179,5 +179,12 @@ final class Severed {
         if (way.lengthSquared() < 1e-4) way.set(1, 0, 0);
         Hundimiento.LOG.info("Se suelta un trozo de {} bloques de {}: ya no lo sujetaba nada", cells.size(), ship.body.getUniqueId());
         ship.fell(cells, new Masts.Fall(way.normalize(), base.div(count), 0.05));
+    }
+
+    /** Si a esa plancha la sujeta todavia algo del casco. Una suelta, o dos agarradas solo la una a la otra, se caen. */
+    private static boolean held(Ship ship, BlockPos at) {
+        int near = 0;
+        for (Direction d : Direction.values()) if (ship.isWall(at.relative(d))) near++;
+        return near > 1;
     }
 }

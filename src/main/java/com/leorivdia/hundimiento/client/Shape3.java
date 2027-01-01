@@ -40,7 +40,7 @@ final class Shape3 {
         if (n.lengthSquared() < 1e-9f) return;
         n.normalize();
         Direction look = Direction.getNearest(n.x, n.y, n.z);
-        out.add(ShapedModel.quad(new Vector3f[]{turn(a, 0.5f), turn(b, 0.5f), turn(c, 0.5f), turn(d, 0.5f)}, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, look, blank, 0, 0xFF000000 | color, -1, n, ShapedModel.light(n, look)));
+        out.add(ShapedModel.quad(new Vector3f[]{turn(a, 0.5f), turn(b, 0.5f), turn(c, 0.5f), turn(d, 0.5f)}, grain(a, b, d), look, blank, 0, 0xFF000000 | color, -1, n, ShapedModel.light(n, look)));
     }
 
     /** Lo mismo, visto por los dos lados. */
@@ -88,5 +88,11 @@ final class Shape3 {
 
     static Vector3f at(double x, double y, double z) {
         return new Vector3f((float) x, (float) y, (float) z);
+    }
+
+    /** El trozo de pintura que le toca a una cara, al tamano de los pixeles del juego: sin esto, en una barra fina salian aplastados. */
+    static float[][] grain(Vector3f a, Vector3f b, Vector3f d) {
+        float u = Math.max(0.0625f, Math.min(1, a.distance(b))), v = Math.max(0.0625f, Math.min(1, a.distance(d)));
+        return new float[][]{{0, 0}, {u, 0}, {u, v}, {0, v}};
     }
 }

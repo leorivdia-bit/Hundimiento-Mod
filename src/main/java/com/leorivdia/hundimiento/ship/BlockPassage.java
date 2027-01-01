@@ -49,6 +49,8 @@ public final class BlockPassage {
         if (block instanceof WaterloggedTransparentBlock) return HullGrid.OPEN;
         // Una trampilla que se ve llena de agujeros no es estanca: el agua cuela por ellos, este abierta o cerrada.
         if (state.is(GRATE)) return HullGrid.OPEN | HullGrid.DOOR;
+        // Una plancha conformada es la pared del barco, por mucho que su cara vaya en cuesta.
+        if (block instanceof com.leorivdia.hundimiento.plate.ShapedPlate) return 0;
         VoxelShape shape;
         try {
             shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);

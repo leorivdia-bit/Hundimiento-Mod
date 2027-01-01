@@ -60,6 +60,11 @@ final class Helm {
         rudder = wanted = tag.getDouble("pala");
     }
 
+    /** La proa, si el barco tiene rueda; si no, null. */
+    @Nullable Direction bow() {
+        return wheel == null ? null : bow;
+    }
+
     void save(CompoundTag data) {
         steam.save(data);
         if (wheel == null) return;

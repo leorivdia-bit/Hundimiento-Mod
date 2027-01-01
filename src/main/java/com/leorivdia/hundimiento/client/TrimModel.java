@@ -19,6 +19,8 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -136,68 +138,122 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
     private static float[] hull(BlockAndTintGetter level, BlockPos p) {
         for (int down = 1; down <= 2; down++) {
             BlockPos q = p.below(down);
-            if (!(SkinLook.at(level, q).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock)) continue;
+            if (!(SkinLook.at(level, q).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h) || !h.style.plated) continue;
+            com.leorivdia.hundimiento.core.Plates plates = Loft.plates(level, q);
+            Loft.Hull ship = Loft.hull(q);
             float[] best = null;
             float nearest = 9;
-            for (Direction d : Direction.Plane.HORIZONTAL) for (int far = 0; far < 3; far++) {
-                BlockPos at = q.relative(d, far);
-                if (SkinLook.at(level, at.relative(d)).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock) continue;
-                BlockState s = SkinLook.at(level, at);
-                if (s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate && s.getValue(com.leorivdia.hundimiento.plate.ShapedPlate.FACING) != d) break;
-                double[] o = SkinLook.skin(level, at, d);
-                float deep = far + (o == null ? 1 : (float) (o[2] + o[3]) / 2) - 0.5f;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                if (Loft.inward(ship, q, d.get3DDataValue())) continue;
+                float[] c = plates.face(q.getX(), q.getY(), q.getZ(), d.get3DDataValue());
+                if (c == null) continue;
+                // El borde de arriba de esa cara: sus dos esquinas altas, y hacia donde mira el casco entre ellas.
+                float x = (c[12] + c[18]) / 2 - 0.5f, z = (c[14] + c[20]) / 2 - 0.5f, nx = c[15] + c[21], nz = c[17] + c[23], l = (float) Math.sqrt(nx * nx + nz * nz);
+                if (l < 0.3f) {
+                    nx = d.getStepX();
+                    nz = d.getStepZ();
+                    l = 1;
+                }
+                nx /= l;
+                nz /= l;
+                // Desde el centro, lo justo para llegar a la chapa por donde mira.
+                float deep = x * nx + z * nz;
                 if (deep < nearest) {
                     nearest = deep;
-                    best = new float[]{d.getStepX() * deep, d.getStepZ() * deep, d.getStepX(), d.getStepZ()};
+                    best = new float[]{nx * deep, nz * deep, nx, nz};
                 }
-                break;
             }
             if (best != null) return best;
         }
         return new float[4];
     }
 
-    @Override
-    public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-        if (upright()) return data;
-        List<BlockPos> near = beside(level, pos);
-        boolean cap = block.kind == TrimBlock.Kind.RAIL_CAP;
-        boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = !cap && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
-        List<float[][]> arms = new ArrayList<>();
-        float[] sea = new float[2];
-        if (near.size() == 2 && !corner(level, near.get(0), pos, near.get(1))) {
-            arms.addAll(pair(level, pos, near.get(0), near.get(1), !boom && (cap || capped), sea));
-        } else for (BlockPos n : near) arms.add(pair(level, pos, null, n, !boom && (cap || capped), sea).getFirst());
-        return data.derive().with(RUN, new Run(arms.toArray(new float[0][][]), capped, near.size() != 2 || (pos.getX() + pos.getZ() & 1) == 0, sea[0], sea[1])).build();
+    /** El sitio de un bloque en la curva, y hacia donde cae el mar: siempre el mismo, lo pregunte quien lo pregunte. En bloques desde su esquina. */
+    private record Spot(float x, float y, float z, float ox, float oz) {
     }
 
-    /** Los dos tramos de un bloque que tiene uno a cada lado; con back a null, solo el que va hacia ahead. */
-    private List<float[][]> pair(BlockAndTintGetter level, BlockPos pos, @Nullable BlockPos back, BlockPos ahead, boolean follow, float[] sea) {
-        boolean[] h0 = {back == null}, h1 = {false};
-        List<BlockPos> a = back == null ? List.of() : walk(level, pos, back, h0), b = walk(level, pos, ahead, h1);
+    private static final Map<Long, Spot> SPOTS = new ConcurrentHashMap<>();
+    private static volatile int known = -1;
+    private static volatile long born;
+
+    private Spot spot(BlockAndTintGetter level, BlockPos pos, boolean follow) {
+        int now = Loft.version();
+        if (known != now || System.nanoTime() - born > 2_000_000_000L || SPOTS.size() > 20000) {
+            SPOTS.clear();
+            known = now;
+            born = System.nanoTime();
+        }
+        long key = pos.asLong() * 31 + block.kind.ordinal() * 2L + (follow ? 1 : 0);
+        Spot s = SPOTS.get(key);
+        if (s != null) return s;
+        List<BlockPos> near = beside(level, pos);
+        boolean smooth = near.size() == 2 && !corner(level, near.get(0), pos, near.get(1));
+        boolean[] h0 = {true}, h1 = {true};
+        List<BlockPos> a = List.of(), b = List.of();
+        if (smooth) {
+            h0[0] = h1[0] = false;
+            a = walk(level, pos, near.get(0), h0);
+            b = walk(level, pos, near.get(1), h1);
+        }
         int n = a.size() + 1 + b.size(), zero = a.size();
         float[] x = new float[n], y = new float[n], z = new float[n];
-        for (int k = 0; k < n; k++) {
+        float ox = 0, oz = 0;
+        Loft.Hull ship = Loft.hull(pos);
+        for (int k = Math.max(0, zero - REACH); k < n; k++) {
             BlockPos p = k < zero ? a.get(zero - 1 - k) : k == zero ? pos : b.get(k - zero - 1);
-            float[] off = follow ? hull(level, p) : new float[4];
+            boolean close = Math.abs(k - zero) <= 7;
+            float[] off = follow && close ? hull(level, p) : new float[4];
             if (Math.abs(k - zero) <= 4) {
-                sea[0] += off[2];
-                sea[1] += off[3];
+                ox += off[2];
+                oz += off[3];
             }
             x[k] = p.getX() - pos.getX() + 0.5f + off[0];
-            y[k] = p.getY() - pos.getY();
+            y[k] = p.getY() - pos.getY() + Loft.lift(ship, p, 0.5, 0, 0.5);
             z[k] = p.getZ() - pos.getZ() + 0.5f + off[1];
         }
-        List<float[][]> out = new ArrayList<>();
-        for (int side = back == null ? 1 : -1; side <= 1; side += 2) {
-            float[][] arm = new float[3][];
-            for (int k = 0; k < 3; k++) {
-                double t = side * k * 0.25;
-                arm[k] = new float[]{smooth(x, zero, t, 2.6, 7, h0[0], h1[0]), smooth(y, zero, t, 7, REACH - 1, false, false), smooth(z, zero, t, 2.6, 7, h0[0], h1[0])};
-            }
-            out.add(arm);
+        boolean risen = ship.rise() != null;
+        s = new Spot(smooth(x, zero, 0, 2.0, 7, h0[0], h1[0]), smooth ? smooth(y, zero, 0, risen ? 2.5 : 7, risen ? 7 : REACH - 1, false, false) : y[zero], smooth(z, zero, 0, 2.0, 7, h0[0], h1[0]), ox, oz);
+        SPOTS.put(key, s);
+        return s;
+    }
+
+    private boolean follow(BlockAndTintGetter level, BlockPos pos) {
+        return block.kind == TrimBlock.Kind.RAIL_CAP || block.kind == TrimBlock.Kind.RAILING && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && t.kind == TrimBlock.Kind.RAIL_CAP;
+    }
+
+    @Override
+    public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
+        float[] up = HullModel.lift(pos);
+        if (upright()) return up == null ? data : data.derive().with(LIFT, up).build();
+        List<BlockPos> near = beside(level, pos);
+        boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
+        Spot here = spot(level, pos, follow(level, pos));
+        List<float[][]> arms = new ArrayList<>();
+        float[] c = {here.x, here.y, here.z};
+        for (BlockPos q : near) {
+            Spot there = spot(level, q, follow(level, q));
+            // Hasta la mitad del camino: la otra mitad la pone el de al lado, desde el mismo punto.
+            float[] m = {(c[0] + there.x + q.getX() - pos.getX()) / 2, (c[1] + there.y + q.getY() - pos.getY()) / 2, (c[2] + there.z + q.getZ() - pos.getZ()) / 2};
+            arms.add(new float[][]{c, {(c[0] + m[0]) / 2, (c[1] + m[1]) / 2, (c[2] + m[2]) / 2}, m});
         }
-        return out;
+        if (arms.isEmpty()) {
+            arms.add(new float[][]{c, {c[0] + 0.2f, c[1], c[2]}, {c[0] + 0.4f, c[1], c[2]}});
+            arms.add(new float[][]{c, {c[0] - 0.2f, c[1], c[2]}, {c[0] - 0.4f, c[1], c[2]}});
+        }
+        return data.derive().with(RUN, new Run(arms.toArray(new float[0][][]), capped, near.size() != 2 || (pos.getX() + pos.getZ() & 1) == 0, here.ox, here.oz)).build();
+    }
+
+    private static final ModelProperty<float[]> LIFT = new ModelProperty<>();
+
+    @Override
+    public List<BakedModel> getRenderPasses(net.minecraft.world.item.ItemStack stack, boolean fabulous) {
+        return List.of(this);
+    }
+
+    @Override
+    public BakedModel applyTransform(net.minecraft.world.item.ItemDisplayContext context, com.mojang.blaze3d.vertex.PoseStack pose, boolean left) {
+        super.applyTransform(context, pose, left);
+        return this;
     }
 
     // ---------------------------------------------------------------- dibujo
@@ -218,7 +274,6 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             default -> {
                 Run run = data.get(RUN);
                 if (run == null) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.25f, 0, 0.5f}, {0, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.75f, 0, 0.5f}, {1, 0, 0.5f}}}, false, true, 0, 0);
-                if (run.arms.length == 0) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.7f, 0, 0.5f}, {0.9f, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.3f, 0, 0.5f}, {0.1f, 0, 0.5f}}}, run.capped, true, run.ox, run.oz);
                 if (block.kind == TrimBlock.Kind.BOOM) {
                     for (float[][] arm : run.arms) for (int k = 0; k < 2; k++) bar(out, raised(arm[k], 0.5f), raised(arm[k + 1], 0.5f), 0.085f, paint);
                     // Encima de un puntal, sale de el sin dejar hueco.
@@ -228,7 +283,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                 else railing(out, run);
             }
         }
-        return out;
+        return upright() ? HullModel.lifted(out, data.get(LIFT)) : out;
     }
 
     /** Un tubo redondo de arriba abajo del bloque. */
@@ -243,7 +298,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
 
     private void face(List<BakedQuad> out, Vector3f a, Vector3f b, Vector3f c, Vector3f d, Vector3f normal, int color) {
         Direction look = Direction.getNearest(normal.x, normal.y, normal.z);
-        out.add(ShapedModel.quad(new Vector3f[]{a, b, c, d}, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, look, blank, 0, color, -1, normal, ShapedModel.light(normal, look)));
+        out.add(ShapedModel.quad(new Vector3f[]{a, b, c, d}, Shape3.grain(a, b, d), look, blank, 0, color, -1, normal, ShapedModel.light(normal, look)));
     }
 
     /** Una barra de seccion cuadrada entre dos puntos, de r de medio grueso. */
@@ -254,7 +309,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         way.div(l);
         Vector3f side = Math.abs(way.y) > 0.9f ? new Vector3f(1, 0, 0) : new Vector3f(way.z, 0, -way.x).normalize(), up = new Vector3f(side).cross(way).normalize();
         // Un pelo mas larga por cada punta, para que no se vea la junta.
-        Vector3f p = new Vector3f(way).mul(-0.004f).add(a), q = new Vector3f(way).mul(0.004f).add(b);
+        Vector3f p = new Vector3f(way).mul(-0.5f * r).add(a), q = new Vector3f(way).mul(0.001f).add(b);
         for (int k = 0; k < 4; k++) {
             Vector3f n = k == 0 ? side : k == 1 ? up : k == 2 ? new Vector3f(side).negate() : new Vector3f(up).negate(), t = k % 2 == 0 ? up : side;
             Vector3f c = new Vector3f(n).mul(r), e = new Vector3f(t).mul(r);

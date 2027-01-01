@@ -78,8 +78,13 @@ public final class PortBlock extends HullBlock {
         return false;
     }
 
+    /** Si ese bloque lleva ojo de buey, sea plano o curvo. */
+    public static boolean is(BlockState s) {
+        return s.hasProperty(PANE);
+    }
+
     public static boolean isOpen(BlockState s) {
-        return s.getBlock() instanceof PortBlock && s.getValue(PANE) != Pane.CERRADO;
+        return is(s) && s.getValue(PANE) != Pane.CERRADO;
     }
 
     @Override

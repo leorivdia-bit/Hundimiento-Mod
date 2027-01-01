@@ -196,6 +196,34 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
         }
     }
 
+    private static final net.neoforged.neoforge.client.model.data.ModelProperty<float[]> LIFT = new net.neoforged.neoforge.client.model.data.ModelProperty<>();
+
+    /** La pieza sube entera con la cubierta en la que esta. */
+    @Override
+    public ModelData getModelData(net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos, BlockState state, ModelData data) {
+        Loft.Hull h = Loft.hull(pos);
+        float l = Loft.lift(h, pos, 0.5, 0, 0.5);
+        return Math.abs(l) < 0.002f ? data : data.derive().with(LIFT, new float[]{l, l, l, l, 0}).build();
+    }
+
+    /** Las piezas grandes, como las helices, se encogen para que quepan en la casilla. */
+    @Override
+    public BakedModel applyTransform(net.minecraft.world.item.ItemDisplayContext context, com.mojang.blaze3d.vertex.PoseStack pose, boolean left) {
+        super.applyTransform(context, pose, left);
+        float most = 0.5f;
+        for (BakedQuad q : made.get(Direction.NORTH)) {
+            int[] v = q.getVertices();
+            for (int k = 0, stride = v.length / 4; k < 4; k++) for (int a = 0; a < 3; a++) most = Math.max(most, Math.abs(Float.intBitsToFloat(v[k * stride + a]) - 0.5f));
+        }
+        pose.scale(0.5f / most, 0.5f / most, 0.5f / most);
+        return this;
+    }
+
+    @Override
+    public List<BakedModel> getRenderPasses(net.minecraft.world.item.ItemStack stack, boolean fabulous) {
+        return List.of(this);
+    }
+
     @Override
     public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
         return ChunkRenderTypeSet.of(RenderType.solid());
@@ -203,7 +231,7 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
 
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-        return side != null ? List.of() : made.get(state == null ? Direction.NORTH : state.getValue(FittingBlock.FACING));
+        return side != null ? List.of() : HullModel.lifted(made.get(state == null ? Direction.NORTH : state.getValue(FittingBlock.FACING)), data.get(LIFT));
     }
 
     @Override
