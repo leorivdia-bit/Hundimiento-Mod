@@ -74,6 +74,7 @@ public final class HundimientoClient {
             java.util.Map<net.minecraft.resources.ResourceLocation, java.util.function.UnaryOperator<net.minecraft.client.resources.model.BakedModel>> round = new java.util.HashMap<>();
             for (var b : com.leorivdia.hundimiento.plate.Hulls.FUNNEL) round.put(b.getId(), m -> new FunnelModel(m, b.get(), event.getTextureGetter()));
             for (var b : com.leorivdia.hundimiento.plate.Hulls.FITTING) round.put(b.getId(), m -> new FittingModel(m, b.get(), event.getTextureGetter()));
+            round.put(com.leorivdia.hundimiento.plate.Hulls.ANCHOR.getId(), AnchorModel::new);
             event.getModels().replaceAll((id, model) -> {
                 var piece = round.get(id.id());
                 if (piece != null) return piece.apply(model);

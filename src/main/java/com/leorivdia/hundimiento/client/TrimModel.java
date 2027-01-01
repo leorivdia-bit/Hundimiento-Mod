@@ -217,8 +217,11 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         return s;
     }
 
+    /** Si va por el canto del casco: entonces lo sigue por donde pasa la chapa de verdad, y no por donde caen los bloques. */
     private boolean follow(BlockAndTintGetter level, BlockPos pos) {
-        return block.kind == TrimBlock.Kind.RAIL_CAP || block.kind == TrimBlock.Kind.RAILING && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && t.kind == TrimBlock.Kind.RAIL_CAP;
+        if (block.kind == TrimBlock.Kind.BOOM) return false;
+        net.minecraft.world.level.block.Block below = SkinLook.at(level, pos.below()).getBlock();
+        return below instanceof com.leorivdia.hundimiento.plate.HullBlock h && h.style.plated || below instanceof TrimBlock t && t.kind == TrimBlock.Kind.RAIL_CAP;
     }
 
     @Override
@@ -279,7 +282,11 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                     // Encima de un puntal, sale de el sin dejar hueco.
                     if (run.capped) bar(out, new Vector3f(0.5f, 0, 0.5f), raised(run.arms[0][0], 0.5f), 0.085f, paint);
                 }
-                else if (block.kind == TrimBlock.Kind.RAIL_CAP) cap(out, run);
+                else if (block.kind == TrimBlock.Kind.RAIL_CAP) cap(out, run, CAP);
+                else if (block.kind == TrimBlock.Kind.BULWARK) {
+                    cap(out, run, WALL);
+                    brace(out, run);
+                }
                 else railing(out, run);
             }
         }
@@ -339,8 +346,18 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
     }
 
     private static final int TEAK = 0xFF9C7650;
+    /** Lo que levanta la amurada. */
+    private static final float WALL = 1.0f;
 
-    private void cap(List<BakedQuad> out, Run run) {
+    /** El puntal que sujeta la amurada por dentro: una escuadra de la regala a la cubierta. */
+    private void brace(List<BakedQuad> out, Run run) {
+        if (!run.post || run.ox * run.ox + run.oz * run.oz < 1e-4f) return;
+        float[] c = run.arms[0][0];
+        float l = (float) Math.sqrt(run.ox * run.ox + run.oz * run.oz), ix = -run.ox / l, iz = -run.oz / l;
+        bar(out, new Vector3f(c[0] + ix * 0.75f, c[1], c[2] + iz * 0.75f), new Vector3f(c[0] + ix * 0.16f, c[1] + WALL - 0.08f, c[2] + iz * 0.16f), 0.04f, paint);
+    }
+
+    private void cap(List<BakedQuad> out, Run run, float CAP) {
         for (float[][] arm : run.arms) for (int s = 0; s < 2; s++) {
             Vector3f a = raised(arm[s], 0), b = raised(arm[s + 1], 0);
             Vector3f way = new Vector3f(b.x - a.x, 0, b.z - a.z);
@@ -351,7 +368,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             float sea = side.x * run.ox + side.z * run.oz;
             if (Math.abs(sea) < 1e-3f) sea = side.x + 0.7f * side.z;
             if (sea < 0) side.negate();
-            float outer = 0.03f, inner = -0.17f;
+            float outer = block.kind == TrimBlock.Kind.BULWARK ? 0.0f : 0.03f, inner = block.kind == TrimBlock.Kind.BULWARK ? -0.10f : -0.17f;
             Vector3f ao = new Vector3f(side).mul(outer).add(a), bo = new Vector3f(side).mul(outer).add(b), ai = new Vector3f(side).mul(inner).add(a), bi = new Vector3f(side).mul(inner).add(b);
             float low = -0.03f;
             Vector3f in = new Vector3f(side).negate();

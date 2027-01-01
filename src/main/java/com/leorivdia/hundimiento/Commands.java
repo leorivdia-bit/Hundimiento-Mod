@@ -123,7 +123,9 @@ final class Commands {
     static void tickPanel(PlayerTickEvent.Post event) {
         if (PANEL.isEmpty() || !(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 10 != 0 || !PANEL.contains(player.getUUID())) return;
         Ship ship = ShipManager.nearest(player.serverLevel(), player.position());
-        if (ship == null || ship.body.logicalPose().position().distance(player.getX(), player.getY(), player.getZ()) > 1000) return;
+        // Un pecio se busca desde lejos: para eso esta la flecha.
+        if (ship == null || ship.body.logicalPose().position().distance(player.getX(), player.getY(), player.getZ()) > 4000) return;
+        var at = ship.body.logicalPose().position();
         FloodSim sim = ship.sim();
         double in = 0;
         for (int o = 0; o < sim.layout.openingCount && sim.layout.oa[o] == 0; o++) in += sim.flow[o];
@@ -141,7 +143,7 @@ final class Commands {
                 | (ship.falling() > 0.3 || ship.sunk() ? PanelPayload.SUNK : 0);
         // Mientras cuelga de lo ultimo que aguanta, el casco esta al limite aunque la viga ya no se calcule.
         double strain = (flags & PanelPayload.BENDING) != 0 ? Math.max(1, ship.backbone().ratio()) : ship.backbone().ratio();
-        PacketDistributor.sendToPlayer(player, new PanelPayload(ship.body.getUniqueId(), (float) in, (float) strain, outcome, (float) seconds, (float) ship.speed(), (float) ship.falling(), (byte) flags));
+        PacketDistributor.sendToPlayer(player, new PanelPayload(ship.body.getUniqueId(), (float) in, (float) strain, outcome, (float) seconds, (float) ship.speed(), (float) ship.falling(), (byte) flags, (float) at.x(), (float) at.y(), (float) at.z()));
     }
 
     // ---------------------------------------------------------------- pronostico y rotura

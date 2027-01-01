@@ -71,6 +71,16 @@ public final class Haze {
         return Config.MAR_CLARO.get() && mc.level != null && mc.gameRenderer.getMainCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER;
     }
 
+    /** Lo que ve el ojo bajo el agua, de 0 a 1: mucho con el mar transparente, y si no, lo bastante para distinguir un pecio en el fondo. Menos no es mas real: una camara lleva focos. */
+    public static float sight() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.gameRenderer.getMainCamera().getFluidInCamera() != net.minecraft.world.level.material.FogType.WATER) return 0;
+        return Config.MAR_CLARO.get() ? 0.80f : 0.55f;
+    }
+
+    /** Sin mar transparente, el color deja de apagarse a esta hondura: el fondo se queda en un azul oscuro, no en negro. */
+    private static final double DIM = 34;
+
     static void onFog(ViewportEvent.RenderFog event) {
         if (clear) {
             event.setNearPlaneDistance(60);
@@ -79,7 +89,7 @@ public final class Haze {
             return;
         }
         float thick = around(event.getCamera().getPosition());
-        if (thick <= 0 && Config.MAR_CLARO.get() && event.getCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER) {
+        if (thick <= 0 && event.getCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER) {
             // Se va perdiendo en el azul, pero un transatlantico entero se ve de punta a punta.
             float reach = Math.max(200, Minecraft.getInstance().options.getEffectiveRenderDistance() * 16f);
             event.setNearPlaneDistance(-0.12f * reach);
@@ -105,7 +115,7 @@ public final class Haze {
         Vec3 eye = event.getCamera().getPosition();
         var at = event.getCamera().getBlockPosition();
         double depth = Math.max(0, mc.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ()) - eye.y);
-        if (Config.MAR_CLARO.get()) depth = Math.min(depth, SHALLOW);
+        depth = Math.min(depth, Config.MAR_CLARO.get() ? SHALLOW : DIM);
         int tint = mc.level.getBiome(at).value().getWaterColor();
         double day = 0.04 + 0.96 * Math.max(0, Math.min(1, (mc.level.getSkyDarken((float) event.getPartialTick()) - 0.2) / 0.8)), eyes = 0.55 + 0.45 * mc.player.getWaterVision();
         double r = (tint >> 16 & 255) / 255.0 * 0.38 * day * eyes * Math.exp(-0.20 * depth), g = (tint >> 8 & 255) / 255.0 * 0.80 * day * eyes * Math.exp(-0.050 * depth), b = (tint & 255) / 255.0 * 0.72 * day * eyes * Math.exp(-0.022 * depth);

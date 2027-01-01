@@ -32,6 +32,9 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
             Shape3 s = new Shape3(sprites.apply(ShapedModel.BLANK), d);
             switch (block.kind) {
                 case COWL -> cowl(s, block.paint);
+                case CRANE -> crane(s, block.paint);
+                case BOAT -> boat(s, block.paint);
+                case DAVIT -> davit(s, block.paint);
                 case BOLLARD -> bollard(s, block.paint);
                 case CABLE -> cable(s, block.paint);
                 case CAPSTAN -> capstan(s, block.paint);
@@ -67,6 +70,113 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
         // El canto de la boca, y el collarin del pie.
         s.tube(new Vector3f[]{at(0.5, 1.37, -0.18), at(0.5, 1.37, -0.235), at(0.5, 1.37, -0.235)}, new float[]{0.545f, 0.55f, 0.50f}, 14, paint, false);
         s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.10, 0.5), at(0.5, 0.11, 0.5)}, new float[]{0.33f, 0.33f, 0.24f}, 14, paint, false);
+    }
+
+    /**
+     * Una grua electrica como las de los pozos del Titanic: la columna, la caseta que gira con el motor dentro, la pluma de dos vigas con sus travesanos, algo curvada en la punta, y los cables
+     * que la sujetan desde lo alto de la caseta.
+     */
+    private static void crane(Shape3 s, int paint) {
+        int dark = 0x3A3B3E, wood = 0x8A6A48;
+        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.12, 0.5), at(0.5, 0.121, 0.5)}, new float[]{0.72f, 0.72f, 0.5f}, 16, paint, false);
+        s.tube(new Vector3f[]{at(0.5, 0.12, 0.5), at(0.5, 1.7, 0.5)}, new float[]{0.46f, 0.40f}, 16, paint, false);
+        s.tube(new Vector3f[]{at(0.5, 1.62, 0.5), at(0.5, 1.7, 0.5), at(0.5, 1.78, 0.5), at(0.5, 1.781, 0.5)}, new float[]{0.40f, 0.85f, 0.85f, 0.4f}, 20, dark, false);
+        // La caseta, con su ventana delante y el tejadillo.
+        box(s, -0.15, 1.78, 0.25, 1.15, 3.2, 1.45, paint);
+        box(s, -0.22, 3.2, 0.16, 1.22, 3.28, 1.52, wood);
+        box(s, 0.62, 2.35, 0.235, 1.05, 2.95, 0.25, 0x2C3B46);
+        box(s, 1.15, 2.2, 0.55, 1.165, 2.9, 1.15, 0x2C3B46);
+        // La pluma.
+        int n = 9;
+        Vector3f[] l = new Vector3f[n], r = new Vector3f[n];
+        float[] thick = new float[n];
+        for (int k = 0; k < n; k++) {
+            double t = k / (n - 1.0), z = 0.2 - 7.2 * t, y = 2.0 + 3.1 * t - 0.9 * t * t * t, half = 0.42 * (1 - t) + 0.09 * t;
+            l[k] = at(0.5 - half, y, z);
+            r[k] = at(0.5 + half, y, z);
+            thick[k] = (float) (0.085 - 0.03 * t);
+        }
+        s.tube(l, thick, 6, paint, false);
+        s.tube(r, thick, 6, paint, false);
+        for (int k = 1; k < n - 1; k++) {
+            s.tube(new Vector3f[]{new Vector3f(l[k]), new Vector3f(r[k])}, new float[]{0.035f, 0.035f}, 5, paint, false);
+            s.tube(new Vector3f[]{new Vector3f(k % 2 == 0 ? l[k] : r[k]), new Vector3f(k % 2 == 0 ? r[k + 1] : l[k + 1])}, new float[]{0.028f, 0.028f}, 5, paint, false);
+        }
+        // La polea de la punta, los cables y el gancho trincado al pie.
+        Vector3f tip = new Vector3f(l[n - 1]).add(r[n - 1]).mul(0.5f), top = at(0.5, 3.75, 0.95);
+        s.tube(new Vector3f[]{at(0.36, tip.y, tip.z), at(0.64, tip.y, tip.z)}, new float[]{0.2f, 0.2f}, 12, dark, false);
+        s.disc(at(0.36, tip.y, tip.z), at(-1, 0, 0), 0.2f, 12, dark);
+        s.disc(at(0.64, tip.y, tip.z), at(1, 0, 0), 0.2f, 12, dark);
+        s.tube(new Vector3f[]{at(0.5, 3.28, 0.95), at(0.5, 3.8, 0.95)}, new float[]{0.06f, 0.06f}, 6, dark, false);
+        for (double x : new double[]{0.42, 0.58}) s.tube(new Vector3f[]{at(x, top.y, top.z), at(x, tip.y + 0.15, tip.z)}, new float[]{0.018f, 0.018f}, 4, dark, false);
+        s.tube(new Vector3f[]{at(0.5, tip.y - 0.1, tip.z), at(0.5, tip.y - 1.5, tip.z)}, new float[]{0.016f, 0.016f}, 4, dark, false);
+        s.tube(new Vector3f[]{at(0.5, tip.y - 1.45, tip.z), at(0.5, tip.y - 1.75, tip.z)}, new float[]{0.09f, 0.06f}, 8, dark, false);
+    }
+
+    /** El casco del bote: doble proa, con las tracas montadas una sobre otra; por encima, la lona tensa sobre el cintillo. */
+    private static void boat(Shape3 s, int paint) {
+        int rows = 12, planks = 6, rope = 0x9C7B52, cloth = 0xB9B4A4;
+        double half = 4.55;
+        Vector3f[][] p = new Vector3f[rows + 1][planks + 1];
+        for (int side = -1; side <= 1; side += 2) {
+            for (int k = 0; k <= rows; k++) for (int j = 0; j <= planks; j++) p[k][j] = hull(side, 2.0 * k / rows - 1, (double) j / planks, half);
+            for (int k = 0; k < rows; k++) for (int j = 0; j < planks; j++) {
+                // Cada tabla asoma por abajo sobre la anterior: un canto de sombra por traca.
+                Vector3f a = p[k][j], b = p[k + 1][j], c = p[k + 1][j + 1], d = p[k][j + 1], n = new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b));
+                if (n.x * side < 0) n.negate();
+                if (n.length() < 1e-5f) continue;
+                n.normalize();
+                Vector3f o = new Vector3f(n).mul(0.035f), a1 = new Vector3f(a).add(o), b1 = new Vector3f(b).add(o);
+                s.face(a1, b1, new Vector3f(c), new Vector3f(d), n, paint);
+                s.face(new Vector3f(a), new Vector3f(b), new Vector3f(b1), new Vector3f(a1), at(0, -1, 0), 0xB9B7B0);
+            }
+            // El cintillo de la borda.
+            Vector3f[] rail = new Vector3f[rows + 1];
+            float[] r = new float[rows + 1];
+            for (int k = 0; k <= rows; k++) {
+                rail[k] = new Vector3f(p[k][planks]);
+                r[k] = 0.05f;
+            }
+            s.tube(rail, r, 6, rope, false);
+            // La lona, a dos aguas.
+            for (int k = 0; k < rows; k++) {
+                double t0 = 2.0 * k / rows - 1, t1 = 2.0 * (k + 1) / rows - 1;
+                Vector3f a = new Vector3f(p[k][planks]), b = new Vector3f(p[k + 1][planks]), c = at(0.5, a.y * 0 + 1.62 + 0.10 * t1 * t1, 0.5 + half * 0.97 * t1), d = at(0.5, 1.62 + 0.10 * t0 * t0, 0.5 + half * 0.97 * t0);
+                Vector3f n = new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b));
+                if (n.y < 0) n.negate();
+                if (n.length() > 1e-5f) s.face(a, b, c, d, n, k % 2 == 0 ? cloth : 0xB1AC9C);
+            }
+        }
+        // La quilla y los dos calzos en los que descansa.
+        box(s, 0.45, 0.16, 0.5 - half * 0.8, 0.55, 0.30, 0.5 + half * 0.8, paint);
+        for (double z : new double[]{-1.9, 2.9}) {
+            box(s, -0.15, 0, z - 0.1, 1.15, 0.22, z + 0.1, rope);
+            box(s, -0.25, 0.22, z - 0.1, 0.05, 0.50, z + 0.1, rope);
+            box(s, 0.95, 0.22, z - 0.1, 1.25, 0.50, z + 0.1, rope);
+        }
+    }
+
+    private static Vector3f hull(int side, double t, double v, double half) {
+        double end = Math.pow(Math.abs(t), 2.6), wide = 1.36 * (1 - end) * Math.pow(Math.sin(Math.PI / 2 * Math.min(1, 0.10 + 0.9 * v)), 0.62), y = 0.24 + 1.10 * v + 0.38 * t * t * v + 0.10 * end * (1 - v);
+        return at(0.5 + side * (0.03 + wide), y, 0.5 + half * t * (0.90 + 0.10 * v));
+    }
+
+    /** Un pescante: sube derecho desde la cubierta y se curva por encima del bote, con su motonera y el cabo. Mira hacia donde se curva. */
+    private static void davit(Shape3 s, int paint) {
+        int n = 14;
+        Vector3f[] path = new Vector3f[n];
+        float[] r = new float[n];
+        for (int k = 0; k < n; k++) {
+            double a = Math.max(0, k - 3) / (n - 4.0) * Math.PI * 0.52;
+            path[k] = k < 4 ? at(0.5, 0.75 * k, 0.5) : at(0.5, 2.25 + 1.55 * Math.sin(a), 0.5 - 1.75 * (1 - Math.cos(a)));
+            r[k] = (float) (0.105 - 0.045 * k / (n - 1));
+        }
+        s.tube(path, r, 8, paint, false);
+        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.16, 0.5), at(0.5, 0.17, 0.5)}, new float[]{0.24f, 0.24f, 0.1f}, 10, paint, false);
+        Vector3f tip = path[n - 1];
+        box(s, 0.42, tip.y - 0.34, tip.z - 0.05, 0.58, tip.y - 0.06, tip.z + 0.05, 0x8A6A48);
+        for (double x : new double[]{0.45, 0.55}) s.tube(new Vector3f[]{at(x, tip.y - 0.3, tip.z), at(x, 1.72, tip.z)}, new float[]{0.014f, 0.014f}, 4, 0xB59C74, false);
+        box(s, 0.43, 1.52, tip.z - 0.05, 0.57, 1.74, tip.z + 0.05, 0x8A6A48);
     }
 
     private static void bollard(Shape3 s, int paint) {

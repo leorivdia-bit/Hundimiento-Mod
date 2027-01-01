@@ -26,7 +26,7 @@ vec3 iluminar(vec3 albedo, vec3 normalVista, vec3 pie, vec3 normalMundo, vec2 lm
 #ifdef MAR_CLARO
         float hondo = isEyeInWater == 1 ? min(max(0.0, hondura(h) - pie.y), 14.0) : 0.0;
 #else
-        float hondo = isEyeInWater == 1 ? max(0.0, hondura(h) - pie.y) : 0.0;
+        float hondo = isEyeInWater == 1 ? min(max(0.0, hondura(h) - pie.y), 30.0) : 0.0;
 #endif
         vec3 queda = exp(-hondo * vec3(0.110, 0.030, 0.019));
         float cara = dot(normalVista, normalize(shadowLightPosition)), da = clamp(cara, 0.0, 1.0);

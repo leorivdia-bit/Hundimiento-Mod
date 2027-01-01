@@ -17,6 +17,8 @@ public class TrimBlock extends Block {
     public enum Kind {
         /** El remate del costado: tapa los escalones de la cubierta con una linea seguida. */
         RAIL_CAP(Shapes.box(0, 0, 0, 1, 0.625, 1)),
+        /** Amurada: la chapa que sigue por encima de la cubierta, de un metro, con su regala y sus puntales por dentro. */
+        BULWARK(Shapes.box(0.3, 0, 0.3, 0.7, 1.05, 0.7)),
         /** Barandilla de tres barras. */
         RAILING(Shapes.box(0.4, 0, 0.4, 0.6, 1.05, 0.6)),
         /** Palo redondo, y su punta, mas fina. */
@@ -42,9 +44,13 @@ public class TrimBlock extends Block {
         this.paint = paint;
     }
 
-    /** Si una va a continuacion de la otra. */
+    /** Si una va a continuacion de la otra. La barandilla empalma con la amurada. */
     public boolean follows(BlockState other) {
-        return other.getBlock() instanceof TrimBlock t && t.kind == kind;
+        return other.getBlock() instanceof TrimBlock t && (t.kind == kind || edge() && t.edge());
+    }
+
+    private boolean edge() {
+        return kind == Kind.RAILING || kind == Kind.BULWARK;
     }
 
     private static final VoxelShape[] ARMS = new VoxelShape[16];
@@ -73,7 +79,7 @@ public class TrimBlock extends Block {
     }
 
     private VoxelShape solid(BlockState state, BlockGetter level, BlockPos pos) {
-        if (kind != Kind.RAILING) return kind.shape;
+        if (kind != Kind.RAILING && kind != Kind.BULWARK) return kind.shape;
         int arms = 0;
         for (Direction d : Direction.Plane.HORIZONTAL) for (int dy = -1; dy <= 1; dy++)
             if (follows(level.getBlockState(pos.relative(d).above(dy)))) arms |= d == Direction.NORTH ? 1 : d == Direction.SOUTH ? 2 : d == Direction.WEST ? 4 : 8;

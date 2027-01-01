@@ -113,6 +113,10 @@
     "hundimiento:helice_tres",
     "hundimiento:helice_cuatro",
     "hundimiento:ancla",
-    "hundimiento:ventana_blanca"
+    "hundimiento:ventana_blanca",
+    "hundimiento:amurada_blanca",
+    "hundimiento:grua_blanca",
+    "hundimiento:bote_blanco",
+    "hundimiento:pescante_blanco"
   ]
 }

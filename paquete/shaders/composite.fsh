@@ -49,8 +49,9 @@ void main() {
         vec3 queda = exp(-lejos * vec3(0.0170, 0.0062, 0.0050) * NEBLINA), fondo = luz(fogColor) * 1.25;
         l = l * queda + fondo * (1.0 - exp(-pow(lejos * 0.0085 * NEBLINA, 1.35)));
 #else
-        vec3 queda = exp(-lejos * vec3(0.105, 0.034, 0.026) * NEBLINA), fondo = luz(fogColor);
-        l = l * queda + fondo * (1.0 - exp(-lejos * 0.040 * NEBLINA));
+        // Un azul hondo, pero que deja ver a doscientos metros: si no, un pecio entero se pierde en el fondo.
+        vec3 queda = exp(-lejos * vec3(0.0300, 0.0105, 0.0080) * NEBLINA), fondo = luz(fogColor) * 1.1;
+        l = l * queda + fondo * (1.0 - exp(-pow(lejos * 0.0115 * NEBLINA, 1.3)));
 #endif
     } else if (isEyeInWater == 2) l = mix(vec3(1.5, 0.35, 0.04), l, exp(-lejos * 1.4));
     else if (isEyeInWater == 3) l = mix(vec3(0.75, 0.85, 0.95), l, exp(-lejos * 0.9));

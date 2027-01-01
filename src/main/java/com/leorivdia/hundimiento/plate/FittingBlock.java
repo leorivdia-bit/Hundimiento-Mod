@@ -18,6 +18,10 @@ public class FittingBlock extends HorizontalDirectionalBlock {
     public enum Kind {
         /** Manguerote: la boca que recoge el aire para las salas de abajo. */
         COWL(Shapes.box(0.2, 0, 0.2, 0.8, 1, 0.8)),
+        /** Grua electrica de cubierta, con la pluma estibada hacia donde mira. */
+        CRANE(Shapes.box(0.05, 0, 0.05, 0.95, 1, 0.95)),
+        /** Bote salvavidas de nueve metros, a tingladillo y con su funda de lona; y el pescante que lo arria, curvado hacia dentro. */
+        BOAT(Shapes.box(0, 0, 0, 1, 1, 1)), DAVIT(Shapes.box(0.35, 0, 0.35, 0.65, 1, 0.65)),
         /** Bita doble, para amarrar. */
         BOLLARD(Shapes.box(0.08, 0, 0.3, 0.92, 0.75, 0.7)),
         /** Cabrestante, y el tambor grande por el que corre la cadena del ancla. */
@@ -59,7 +63,7 @@ public class FittingBlock extends HorizontalDirectionalBlock {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         Direction d = context.getClickedFace();
-        return defaultBlockState().setValue(FACING, d.getAxis().isHorizontal() && kind != Kind.COWL && kind != Kind.BOLLARD && kind != Kind.CAPSTAN && kind != Kind.WINDLASS && kind != Kind.CABLE ? d : context.getHorizontalDirection().getOpposite());
+        return defaultBlockState().setValue(FACING, d.getAxis().isHorizontal() && kind != Kind.COWL && kind != Kind.CRANE && kind != Kind.BOAT && kind != Kind.DAVIT && kind != Kind.BOLLARD && kind != Kind.CAPSTAN && kind != Kind.WINDLASS && kind != Kind.CABLE ? d : context.getHorizontalDirection().getOpposite());
     }
 
     @Override
@@ -75,7 +79,7 @@ public class FittingBlock extends HorizontalDirectionalBlock {
     }
 
     private VoxelShape solid(BlockState state, BlockGetter level, BlockPos pos) {
-        if (kind == Kind.COWL || kind == Kind.CAPSTAN || kind == Kind.WINDLASS || kind == Kind.BOLLARD && state.getValue(FACING).getAxis() == Direction.Axis.Z) return kind.shape;
+        if (kind == Kind.COWL || kind == Kind.CRANE || kind == Kind.BOAT || kind == Kind.DAVIT || kind == Kind.CAPSTAN || kind == Kind.WINDLASS || kind == Kind.BOLLARD && state.getValue(FACING).getAxis() == Direction.Axis.Z) return kind.shape;
         if (kind == Kind.BOLLARD) return Shapes.box(0.3, 0, 0.08, 0.7, 0.75, 0.92);
         if (kind == Kind.CABLE) return state.getValue(FACING).getAxis() == Direction.Axis.Z ? kind.shape : Shapes.box(0, 0, 0.3, 1, 0.22, 0.7);
         return kind == Kind.NEST ? Shapes.box(0, 0, 0, 1, 0.9, 1) : Shapes.box(0.1, 0.1, 0.1, 0.9, 0.9, 0.9);
