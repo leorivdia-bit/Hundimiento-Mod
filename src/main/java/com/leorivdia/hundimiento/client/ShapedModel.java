@@ -250,8 +250,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         int u = along + 4 * strake, piece = Math.floorMod(u, HullModel.LONG) + HullModel.LONG * row + HullModel.PIECES * HullModel.set(strake, Math.floorDiv(u, HullModel.LONG));
         boolean stripe = block.mark == HullBlock.Mark.STRIPE, night = block.dark() && !inner;
         TextureAtlasSprite paint = night ? dark[piece] : light[piece];
-        // Por dentro va pintado de blanco; pero un rincon al que le da el cielo es de fuera, mire a donde mire.
-        int color = inner && (place.glow == null || (place.glow[f] >> 20 & 15) < 6) ? 0xFFE9E7DE : own;
+        int color = inner ? 0xFFDAD5C8 : own;
         if (stripe && level) {
             night = d == Direction.DOWN;
             paint = night ? dark[piece] : light[piece];

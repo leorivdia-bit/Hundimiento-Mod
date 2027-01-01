@@ -29,14 +29,14 @@ float hash(vec2 p) {
     return fract(p.x * p.y);
 }
 
-// Un pegote de agua: ocho pixeles de lado, con el borde mordido y cuatro tonos, del azul del agua al blanco de la espuma. tint: rojo, lo blanco que va; verde, un numero propio.
+// Un pegote de agua: cuatro pixeles de lado, del tamano de los del juego, con el borde mordido y cuatro tonos, del azul del agua al blanco de la espuma. tint: rojo, lo blanco que va; verde, un numero propio.
 void main() {
     if (SeaSplit.y > 1.5 || SeaSplit.y * (fromCamera.y - SeaSplit.x) < 0.0) discard;
-    vec2 cell = clamp(floor((uv * 0.5 + 0.5) * 8.0), 0.0, 7.0), q = (cell + 0.5) / 4.0 - 1.0;
+    vec2 cell = clamp(floor((uv * 0.5 + 0.5) * 4.0), 0.0, 3.0), q = (cell + 0.5) / 2.0 - 1.0;
     float own = tint.g * 91.0, grain = hash(cell + own), lump = hash(floor(cell / 2.0) + own * 1.7);
     // Al apagarse pierde pixeles, no se vuelve transparente.
     float edge = length(q) + (grain - 0.5) * 0.34 + (lump - 0.5) * 0.30;
-    if (edge > 0.92 * sqrt(clamp(tint.a, 0.0, 1.0))) discard;
+    if (edge > 1.08 * sqrt(clamp(tint.a, 0.0, 1.0))) discard;
     float tone = tint.r * 1.15 - 0.10 + (lump - 0.5) * 0.55 + (grain - 0.5) * 0.25 - 0.18 * max(0.0, -q.y) - 0.15 * length(q);
     vec3 color = tone > 0.78 ? vec3(0.96, 0.99, 1.0) : tone > 0.52 ? vec3(0.80, 0.90, 0.95) : tone > 0.28 ? vec3(0.56, 0.75, 0.86) : mix(vec3(0.33, 0.56, 0.72), WaterTint, 0.35);
     float alpha = tone > 0.52 ? 0.96 : tone > 0.28 ? 0.84 : 0.66;
