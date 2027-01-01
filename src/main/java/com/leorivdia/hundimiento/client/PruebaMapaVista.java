@@ -256,6 +256,19 @@ final class PruebaMapaVista {
             StringBuilder pools = new StringBuilder();
             for (RoomWater.Pool q : c.running.all()) pools.append(' ').append(q.rooms.length).append(" salas ").append(java.util.Arrays.toString(java.util.Arrays.copyOf(q.rooms, Math.min(40, q.rooms.length)))).append(", ").append(q.fluid.count).append(" columnas");
             Hundimiento.LOG.info("[prueba]   fluidos del barco {}: {} | ojo {}", c.layout == null ? 0 : c.layout.roomCount, pools, eye);
+            for (RoomWater.Pool q : c.running.all()) for (int r : q.rooms) {
+                if (c.sim.water[r] < 5) continue;
+                int n = 0, wet = 0;
+                double sum = 0, deep = 0, room = 0;
+                for (int i = 0; i < q.fluid.count; i++) if (q.fluid.room[i] == q.same[r]) {
+                    n++;
+                    room += q.fluid.cap[i];
+                    sum += q.fluid.depth[i];
+                    deep = Math.max(deep, q.fluid.depth[i]);
+                    if (q.fluid.depth[i] > 0.02) wet++;
+                }
+                Hundimiento.LOG.info("[prueba]   sala {} (igual que {}): servidor {} m3, dibujada {} m3 en {} de {} columnas, hondo {}, caben {}, eje {}", r, q.same[r], Math.round(c.sim.water[r]), Math.round(sum), wet, n, deep, Math.round(room), q.fluid.axis);
+            }
             for (double down : new double[]{0, 2, 4}) {
                 double y = com.leorivdia.hundimiento.ShipWater.surfaceAt(mc.level, eye.x, eye.y - down, eye.z);
                 int room = ClientShips.found();
