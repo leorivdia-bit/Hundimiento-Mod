@@ -157,6 +157,7 @@ final class PruebaMapaVista {
         if (++since < v.ticks) return false;
         var eye = mc.gameRenderer.getMainCamera().getPosition();
         Hundimiento.LOG.info("[prueba] {}: ojo en {}, camara seca {}, bajo agua {}, fluido {}, bloque {}", v.name, eye, com.leorivdia.hundimiento.ShipWater.isDry(mc.level, eye), mc.player.isUnderWater(), mc.gameRenderer.getMainCamera().getFluidInCamera(), mc.level.getBlockState(BlockPos.containing(eye)));
+        agua(mc, eye);
         PruebaGasto.start();
         PruebaGasto.report(v.name);
         compare(v.name);
@@ -233,6 +234,18 @@ final class PruebaMapaVista {
     }
 
     /** Lo atrasado que va el dibujo respecto al servidor. */
+    /** Que agua cree el cliente que hay donde esta el ojo y dos bloques por debajo. */
+    private static void agua(Minecraft mc, net.minecraft.world.phys.Vec3 eye) {
+        for (ClientShip c : ClientShips.all()) {
+            if (!c.id.equals(hull.body().getUniqueId()) || c.sim == null) continue;
+            for (double down : new double[]{0, 2, 4}) {
+                double y = com.leorivdia.hundimiento.ShipWater.surfaceAt(mc.level, eye.x, eye.y - down, eye.z);
+                int room = ClientShips.found();
+                Hundimiento.LOG.info("[prueba]   agua {} bajo el ojo ({}): superficie {}, sala {} con {} de {} m3, nivel {}, mar {}, ventilada {}", down, Math.round(100 * (eye.y - down)) / 100.0, y, room, room <= 0 || room >= c.sim.water.length ? -1 : Math.round(c.sim.water[room]), room <= 0 || room >= c.sim.water.length ? -1 : c.layout.roomCells[room], room <= 0 || room >= c.sim.water.length ? -1 : c.sim.level[room], c.sea, room > 0 && room < c.sim.water.length && c.sim.vented[room]);
+            }
+        }
+    }
+
     private static void compare(String name) {
         PruebaCliente.server(level -> {
             var ship = com.leorivdia.hundimiento.ship.ShipManager.get(level, hull.body());

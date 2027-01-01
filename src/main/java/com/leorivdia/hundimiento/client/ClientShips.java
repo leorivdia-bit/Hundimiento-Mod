@@ -227,6 +227,11 @@ public final class ClientShips {
         SeaMask.disable();
     }
 
+    /** Solo para las pruebas: la sala de la ultima pregunta. */
+    static int found() {
+        return found;
+    }
+
     private static @Nullable ClientShip containing(Level world, double x, double y, double z) {
         // Lo pregunta cada particula en cada paso: los barcos que hay cerca se buscan una vez por paso y no cada vez.
         long now = world.getGameTime();
