@@ -227,6 +227,17 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             z[k] = p.getZ() - pos.getZ() + 0.5f;
         }
         boolean risen = ship.rise() != null;
+        // Una fila derecha es derecha: solo se alisa la que dobla.
+        boolean dx = false, dz = false;
+        for (int k = Math.max(0, zero - 7); k <= Math.min(n - 1, zero + 7); k++) {
+            dx |= Math.abs(x[k] - x[zero]) > 0.01f;
+            dz |= Math.abs(z[k] - z[zero]) > 0.01f;
+        }
+        if (!dx || !dz) {
+            s = new Spot(0.5f, y[zero], 0.5f);
+            SPOTS.put(key, s);
+            return s;
+        }
         s = new Spot(smooth(x, zero, 0, 2.0, 7, h0[0], h1[0]), smooth ? smooth(y, zero, 0, risen ? 2.5 : 7, risen ? 7 : REACH - 1, false, false) : y[zero], smooth(z, zero, 0, 2.0, 7, h0[0], h1[0]));
         SPOTS.put(key, s);
         return s;

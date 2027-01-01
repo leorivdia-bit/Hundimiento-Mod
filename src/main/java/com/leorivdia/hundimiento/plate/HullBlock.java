@@ -42,8 +42,10 @@ public class HullBlock extends Block {
 
     /** El dibujo es gris claro, y no blanco: el tinte va algo por encima para que el resultado sea el color. */
     public int tint() {
-        int out = 0;
-        for (int s = 0; s < 24; s += 8) out |= Math.min(255, (int) ((paint >> s & 255) * (dark() ? 1.8 : 1.25))) << s;
+        // Sin pasarse por ningun canal: un blanco calido que se recorta se queda en blanco a secas.
+        int out = 0, most = Math.max(paint & 255, Math.max(paint >> 8 & 255, paint >> 16 & 255));
+        double up = Math.min(dark() ? 1.8 : style.plated ? 1.147 : 1.25, 255.0 / Math.max(1, most));
+        for (int s = 0; s < 24; s += 8) out |= (int) ((paint >> s & 255) * up) << s;
         return 0xFF000000 | out;
     }
 

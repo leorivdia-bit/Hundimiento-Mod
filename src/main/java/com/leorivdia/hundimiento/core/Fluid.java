@@ -429,21 +429,38 @@ public final class Fluid {
     }
 
     /**
-     * Que salas son en realidad la misma: las que se tocan de arriba abajo sin suelo de por medio, como un foso y lo que tiene encima. chosen dice cuales entran.
+     * Que salas son en realidad la misma: las que se tocan de arriba abajo casi sin suelo de por medio, como un foso y lo que tiene encima. Por el hueco de una escalera, en cambio, el agua cae,
+     * pero cada cubierta tiene la suya: si se juntasen, la de arriba apareceria de golpe en la bodega y la cubierta inundada se veria seca. chosen dice cuales entran.
      * Devuelve, para cada sala, la que las representa a todas.
      */
     public static int[] merged(HullLayout l, boolean[] chosen) {
         int[] same = new int[l.roomCount + 1];
         for (int r = 0; r < same.length; r++) same[r] = r;
+        // Lo abierto entre cada dos salas, sumando todos sus huecos.
+        java.util.HashMap<Long, Double> open = new java.util.HashMap<>();
+        for (int o = 0; o < l.openingCount; o++) if (!l.crack[o] && l.axis[o] == 1 && l.oa[o] > 0 && l.ob[o] > 0)
+            open.merge((long) Math.min(l.oa[o], l.ob[o]) << 32 | Math.max(l.oa[o], l.ob[o]), (double) l.area[o], Double::sum);
         for (int o = 0; o < l.openingCount; o++) {
             if (l.crack[o] || l.axis[o] != 1 || l.oa[o] == 0 || l.ob[o] == 0 || !chosen[l.oa[o]] || !chosen[l.ob[o]]) continue;
             int a = l.oa[o], b = l.ob[o];
+            if (open.get((long) Math.min(a, b) << 32 | Math.max(a, b)) < 0.5 * Math.min(ground(l, a), ground(l, b))) continue;
             while (same[a] != a) a = same[a];
             while (same[b] != b) b = same[b];
             if (a != b) same[Math.max(a, b)] = Math.min(a, b);
         }
         for (int r = 0; r < same.length; r++) while (same[r] != same[same[r]]) same[r] = same[same[r]];
         return same;
+    }
+
+    /** Lo que ocupa una sala en planta, de media, en metros cuadrados. */
+    private static double ground(HullLayout l, int r) {
+        double low = Double.MAX_VALUE, high = -Double.MAX_VALUE;
+        for (int b = l.brickStart[r]; b < l.brickStart[r + 1]; b++) {
+            double half = Math.sqrt(3 * Math.max(0, l.cyy[b]));
+            low = Math.min(low, l.by[b] - half);
+            high = Math.max(high, l.by[b] + half);
+        }
+        return l.roomCells[r] / Math.max(1, high - low);
     }
 
     /** Cambia la vertical, vista desde el barco. Devuelve false si se ha inclinado tanto que hay que volver a repartir las columnas. */
