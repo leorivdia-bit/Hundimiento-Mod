@@ -15,8 +15,8 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -160,6 +160,26 @@ public final class Loft {
         if (Double.isNaN(h.middle) || Corners.AXIS[face] != axis) return false;
         double off = (h.alongX ? pos.getZ() : pos.getX()) + 0.5 - h.middle;
         return off * Corners.SIGN[face] < 0;
+    }
+
+    /** Las caras abiertas de ese bloque de casco que dan al interior, en un bit cada una; c, las que dan a la calle (ver Plates.face). */
+    static int inner(Hull hull, Plates plates, BlockPos pos, BlockState state, float[][] c) {
+        float x = 0, y = 0, z = 0;
+        for (int f = 0; f < 6; f++) if (c[f] != null && f != 1) for (int k = 0; k < 4; k++) {
+            x += c[f][6 * k + 3];
+            y += c[f][6 * k + 4];
+            z += c[f][6 * k + 5];
+        }
+        // Hacia donde cae el mar.
+        Direction out = state.getBlock() instanceof ShapedPlate ? state.getValue(ShapedPlate.FACING) : x * x + y * y + z * z > 1 ? Direction.getNearest(x, y, z) : null;
+        int inner = 0;
+        for (int f = 0; f < 6; f++) {
+            if (c[f] == null) continue;
+            Direction d = Direction.from3DDataValue(f);
+            // Una cara es de dentro si mira al reves, o si por ese lado el casco sigue mas afuera y la deja encerrada.
+            if (out == null ? inward(hull, pos, f) : d == out.getOpposite() || d != out && plates.hull(pos.getX() + d.getStepX() + out.getStepX(), pos.getY() + d.getStepY() + out.getStepY(), pos.getZ() + d.getStepZ() + out.getStepZ())) inner |= 1 << f;
+        }
+        return inner;
     }
 
     private static final class Raised {

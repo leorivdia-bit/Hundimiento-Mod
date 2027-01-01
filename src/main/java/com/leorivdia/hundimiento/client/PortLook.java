@@ -8,23 +8,42 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
-/** Un ojo de buey con su hueco de verdad: la chapa agujereada, el aro de bronce, el tubo que la atraviesa y el cristal metido hacia dentro. */
+/** Un ojo de buey con su hueco de verdad, redondo como lo es lo redondo en este juego: a pixeles de dieciseisavo. La chapa agujereada, el aro de bronce, el tubo que la atraviesa y el cristal. */
 final class PortLook {
-    /** El redondo, en octogono, que es lo redondo que llega a ser algo en este juego. Las esquinas del bloque caen justo en uno de los radios. */
-    private static final int N = 8;
-    private static final float[] COS = new float[N + 1], SIN = new float[N + 1];
-    static final float HOLE = 0.215f;
-    private static final float RING = 0.045f, LIFT = 0.022f, DEEP = 0.1f;
-    private static final int BRASS = 0xFFB08E50, DIM = 0xFF7C6338,
+    private static final float LIFT = 0.0625f, DEEP = 0.07f;
+    private static final int BRASS = 0xFFC49A4E, DIM = 0xFF8A6A38,
             /** Por fuera el bronce lleva meses de mar: pardo y sin brillo. */
-            OLD = 0xFF8B7C5E, OLD_DIM = 0xFF5E5442, GLASS = 0x58A9CBD6, SHARD = 0x8CC4DEE6, TUBE = 0xFFD8D6CE;
+            OLD = 0xFFA58A58, OLD_DIM = 0xFF6E5A3A, GLASS = 0x70A9CBD6, SHARD = 0x96C4DEE6, TUBE = 0xFF8F8A7E;
+    /** Rectangulos en pixeles, x0 y0 x1 y1: la chapa de alrededor, el aro y el hueco. */
+    private static final int[][] PLATE = {{0, 0, 5, 16}, {11, 0, 16, 16}, {5, 0, 11, 5}, {5, 11, 11, 16}, {5, 5, 6, 6}, {10, 5, 11, 6}, {5, 10, 6, 11}, {10, 10, 11, 11}},
+            RING = {{4, 6, 5, 10}, {11, 6, 12, 10}, {6, 4, 10, 5}, {6, 11, 10, 12}, {5, 5, 6, 6}, {10, 5, 11, 6}, {5, 10, 6, 11}, {10, 10, 11, 11}}, HOLE = {{5, 6, 11, 10}, {6, 5, 10, 6}, {6, 10, 10, 11}},
+            /** Lo que queda de cristal al romperse, pegado al aro. */
+            TEETH = {{5, 9, 6, 10}, {6, 10, 8, 11}, {6, 9, 7, 10}, {10, 6, 11, 8}, {9, 5, 10, 6}, {5, 6, 6, 7}, {9, 10, 10, 11}};
+    /** Los cantos del aro: x0 y0 x1 y1, y hacia donde mira cada uno, en x y en y. */
+    private static final int[][] OUTER = edges(RING, HOLE), TUNNEL = edges(HOLE, new int[0][]);
 
-    static {
-        for (int k = 0; k <= N; k++) {
-            double a = Math.toRadians(360.0 * k / N);
-            COS[k] = (float) Math.cos(a);
-            SIN[k] = (float) Math.sin(a);
+    /** El contorno de una figura hecha de rectangulos, menos lo que linda con skip. */
+    private static int[][] edges(int[][] shape, int[][] skip) {
+        java.util.List<int[]> out = new java.util.ArrayList<>();
+        int[][] way = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+        for (int[] r : shape) for (int[] w : way) {
+            int from = -1, n = w[0] != 0 ? r[3] - r[1] : r[2] - r[0];
+            for (int k = 0; k <= n; k++) {
+                int x = w[0] != 0 ? w[0] < 0 ? r[0] - 1 : r[2] : r[0] + k, y = w[1] != 0 ? w[1] < 0 ? r[1] - 1 : r[3] : r[1] + k;
+                boolean bare = k < n && !in(shape, x, y) && !in(skip, x, y);
+                if (bare && from < 0) from = k;
+                if (bare || from < 0) continue;
+                int e = w[0] != 0 ? w[0] < 0 ? r[0] : r[2] : w[1] < 0 ? r[1] : r[3];
+                out.add(w[0] != 0 ? new int[]{e, r[1] + from, e, r[1] + k, w[0], 0} : new int[]{r[0] + from, e, r[0] + k, e, 0, w[1]});
+                from = -1;
+            }
         }
+        return out.toArray(new int[0][]);
+    }
+
+    private static boolean in(int[][] shape, int x, int y) {
+        for (int[] r : shape) if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) return true;
+        return false;
     }
 
     private PortLook() {
@@ -43,91 +62,73 @@ final class PortLook {
         }
     }
 
+    private static Vector3f[] patch(Sheet o, int[] r, float w) {
+        float a = r[0] / 16f, b = r[1] / 16f, c = r[2] / 16f, d = r[3] / 16f;
+        return new Vector3f[]{o.at(a, b, w), o.at(c, b, w), o.at(c, d, w), o.at(a, d, w)};
+    }
+
+    private static float[][] grain(int[] r) {
+        float a = r[0] / 16f, b = r[1] / 16f, c = r[2] / 16f, d = r[3] / 16f;
+        return new float[][]{{a, b}, {c, b}, {c, d}, {a, d}};
+    }
+
     /** La chapa de esa cara, con el agujero en medio. */
     static void plate(List<BakedQuad> out, Direction face, Sheet o, Vector3f normal, float light, TextureAtlasSprite paint, int color, int tint) {
-        for (int k = 0; k < N; k++) {
-            float[][] c = new float[4][];
-            for (int i = 0; i < 2; i++) {
-                float x = COS[k + i], y = SIN[k + i], far = 0.5f / Math.max(Math.abs(x), Math.abs(y));
-                c[i] = new float[]{0.5f + far * x, 0.5f + far * y};
-                c[3 - i] = new float[]{0.5f + HOLE * x, 0.5f + HOLE * y};
-            }
-            Vector3f[] p = new Vector3f[4];
-            for (int i = 0; i < 4; i++) p[i] = o.at(c[i][0], c[i][1], 0);
-            out.add(ShapedModel.quad(p, c, face, paint, 0, color, tint, normal, light));
+        for (int[] r : PLATE) out.add(ShapedModel.quad(patch(o, r, 0), grain(r), face, paint, 0, color, tint, normal, light));
+    }
+
+    /** Los cantos de una figura, entre una cara y otra. turn, 1 si miran hacia fuera de ella y -1 si miran hacia dentro. */
+    private static void sides(List<BakedQuad> out, Direction face, int[][] edges, Sheet a, float w0, Sheet b, float w1, int turn, int color, TextureAtlasSprite blank) {
+        Vector3f across = a.at(1, 0.5f, 0).sub(a.at(0, 0.5f, 0)).normalize(), up = a.at(0.5f, 1, 0).sub(a.at(0.5f, 0, 0)).normalize();
+        for (int[] e : edges) {
+            float x0 = e[0] / 16f, y0 = e[1] / 16f, x1 = e[2] / 16f, y1 = e[3] / 16f;
+            Vector3f n = new Vector3f(across).mul(e[4] * turn).add(new Vector3f(up).mul(e[5] * turn));
+            Direction look = Direction.getNearest(n.x, n.y, n.z);
+            out.add(ShapedModel.quad(new Vector3f[]{a.at(x0, y0, w0), a.at(x1, y1, w0), b.at(x1, y1, w1), b.at(x0, y0, w1)}, new float[][]{{0, 0}, {(x1 - x0) + (y1 - y0), 0}, {(x1 - x0) + (y1 - y0), 0.0625f}, {0, 0.0625f}}, look, blank, 0, color, -1, n,
+                    ShapedModel.light(n, look)));
         }
     }
 
-    private static Vector3f round(Sheet o, int k, float r, float w) {
-        return o.at(0.5f + r * COS[k], 0.5f + r * SIN[k], w);
+    private static void ring(List<BakedQuad> out, Direction face, Sheet o, int color, int edge, TextureAtlasSprite blank) {
+        float light = ShapedModel.light(o.out, face);
+        for (int[] r : RING) out.add(ShapedModel.quad(patch(o, r, LIFT), grain(r), face, blank, 0, color, -1, o.out, light));
+        sides(out, face, OUTER, o, -0.01f, o, LIFT, 1, edge, blank);
     }
 
-    /** Un anillo entre dos circulos, cada uno en su cara, con su radio y lo que sale de ella. */
-    private static void band(List<BakedQuad> out, Direction face, Sheet a, float r0, float w0, Sheet b, float r1, float w1, int color, boolean outward, TextureAtlasSprite blank) {
-        for (int k = 0; k < N; k++) {
-            Vector3f[] p = {round(a, k, r0, w0), round(a, k + 1, r0, w0), round(b, k + 1, r1, w1), round(b, k, r1, w1)};
-            // Hacia donde mira: hacia fuera del circulo, hacia su centro o, si es plano, hacia la calle.
-            Vector3f side;
-            if (r0 != r1) side = new Vector3f(a.out);
-            else {
-                side = round(a, k, r0, w0).add(round(a, k + 1, r0, w0)).mul(0.5f).sub(a.at(0.5f, 0.5f, w0)).normalize();
-                if (!outward) side.negate();
-            }
-            float light = side.x * side.x * 0.6f + side.z * side.z * 0.8f + side.y * side.y * (side.y < 0 ? 0.55f : 1);
-            out.add(ShapedModel.quad(p, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, face, blank, 0, color, -1, side, light));
-        }
-    }
-
-    /** El ojo de buey entero: el aro de fuera, el tubo que atraviesa la chapa y el marco de dentro. Cada pieza con su radio: dos caras en el mismo sitio se pelean y parpadean. */
+    /** El ojo de buey entero: el aro de fuera, el tubo que atraviesa la chapa y el marco de dentro. */
     static void frame(List<BakedQuad> out, Direction face, Sheet sea, Sheet cabin, TextureAtlasSprite blank) {
-        float in = HOLE - 0.012f;
-        band(out, face, sea, in, LIFT, sea, HOLE + RING, LIFT, OLD, true, blank);
-        band(out, face, sea, HOLE + RING, -0.02f, sea, HOLE + RING, LIFT, OLD_DIM, true, blank);
-        band(out, face, sea, in, LIFT, sea, in, -0.06f, OLD_DIM, false, blank);
-        band(out, face, sea, in, -0.06f, sea, HOLE, -0.06f, OLD_DIM, false, blank);
-        band(out, face, sea, HOLE, -0.06f, cabin, HOLE, -0.02f, TUBE, false, blank);
-        Direction back = face.getOpposite();
-        band(out, back, cabin, in, 0.03f, cabin, HOLE + 0.06f, 0.03f, BRASS, true, blank);
-        band(out, back, cabin, HOLE + 0.06f, -0.02f, cabin, HOLE + 0.06f, 0.03f, DIM, true, blank);
-        band(out, back, cabin, in, 0.03f, cabin, in, -0.02f, DIM, false, blank);
-        band(out, back, cabin, in, -0.02f, cabin, HOLE, -0.02f, DIM, false, blank);
+        ring(out, face, sea, OLD, OLD_DIM, blank);
+        ring(out, face.getOpposite(), cabin, BRASS, DIM, blank);
+        // El tubo va de aro a aro. La cara de dentro se cuenta al reves: lo que aqui es izquierda, alli es derecha o no, segun la cara; la figura es igual por los dos lados.
+        sides(out, face, TUNNEL, sea, LIFT, sea, -DEEP, -1, OLD_DIM, blank);
+        sides(out, face, TUNNEL, sea, -DEEP, cabin, LIFT, -1, TUBE, blank);
     }
 
     /** El cristal, segun como este. */
     static void glass(List<BakedQuad> out, Direction face, Sheet sea, Sheet cabin, PortBlock.Pane pane, TextureAtlasSprite blank) {
-        float w = -DEEP;
         switch (pane) {
-            case CERRADO -> disc(out, face, sea, w, blank);
+            case CERRADO -> {
+                for (int[] r : HOLE) both(out, patch(sea, r, -DEEP), grain(r), face, sea.out, GLASS, blank);
+            }
             case ROTO -> {
-                // Quedan picos de cristal en el marco.
-                for (int k = 0; k < N; k++) {
-                    if (k % 4 == 3) continue;
-                    float in = HOLE * (k % 3 == 0 ? 0.35f : k % 3 == 1 ? 0.62f : 0.78f), m = (COS[k] + COS[k + 1]) / 2, n = (SIN[k] + SIN[k + 1]) / 2;
-                    both(out, new Vector3f[]{round(sea, k, HOLE, w), round(sea, k + 1, HOLE, w), sea.at(0.5f + in * m, 0.5f + in * n, w), sea.at(0.5f + in * m, 0.5f + in * n, w)}, face, sea.out, SHARD, blank);
-                }
+                for (int[] r : TEETH) both(out, patch(sea, r, -DEEP), grain(r), face, sea.out, SHARD, blank);
             }
             case ABIERTO -> {
                 // Abierto hacia dentro, sobre la bisagra de un lado: el cristal y su marco quedan de canto.
                 Vector3f side = cabin.at(1, 0.5f, 0).sub(cabin.at(0, 0.5f, 0)).normalize();
-                for (int k = 0; k < N; k++) both(out, new Vector3f[]{leaf(cabin, k, HOLE), leaf(cabin, k + 1, HOLE), leaf(cabin, k + 1, HOLE + 0.05f), leaf(cabin, k, HOLE + 0.05f)}, face, side, BRASS, blank);
-                for (int k = 1; k + 1 < N; k += 2)
-                    both(out, new Vector3f[]{leaf(cabin, 0, HOLE), leaf(cabin, k, HOLE), leaf(cabin, k + 1, HOLE), leaf(cabin, Math.min(k + 2, N), HOLE)}, face, side, GLASS, blank);
+                for (int[] r : RING) both(out, leaf(cabin, r), grain(r), face, side, BRASS, blank);
+                for (int[] r : HOLE) both(out, leaf(cabin, r), grain(r), face, side, GLASS, blank);
             }
         }
     }
 
-    private static Vector3f leaf(Sheet cabin, int k, float r) {
-        return cabin.at(0.5f - HOLE - 0.02f, 0.5f + r * SIN[k], 0.05f + HOLE + r * COS[k]);
-    }
-
-    private static void disc(List<BakedQuad> out, Direction face, Sheet o, float w, TextureAtlasSprite blank) {
-        for (int k = 1; k + 1 < N; k += 2)
-            both(out, new Vector3f[]{round(o, 0, HOLE, w), round(o, k, HOLE, w), round(o, k + 1, HOLE, w), round(o, Math.min(k + 2, N), HOLE, w)}, face, o.out, GLASS, blank);
+    private static Vector3f[] leaf(Sheet cabin, int[] r) {
+        float a = LIFT + (r[0] - 4) / 16f, c = LIFT + (r[2] - 4) / 16f, b = r[1] / 16f, d = r[3] / 16f, hinge = 4 / 16f;
+        return new Vector3f[]{cabin.at(hinge, b, a), cabin.at(hinge, b, c), cabin.at(hinge, d, c), cabin.at(hinge, d, a)};
     }
 
     /** Por las dos caras: se mira desde fuera y desde dentro. */
-    private static void both(List<BakedQuad> out, Vector3f[] p, Direction face, Vector3f normal, int color, TextureAtlasSprite blank) {
-        float[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    private static void both(List<BakedQuad> out, Vector3f[] p, float[][] uv, Direction face, Vector3f normal, int color, TextureAtlasSprite blank) {
         out.add(ShapedModel.quad(p, uv, face, blank, 0, color, -1, normal, 1));
         out.add(ShapedModel.quad(new Vector3f[]{new Vector3f(p[0]), new Vector3f(p[1]), new Vector3f(p[2]), new Vector3f(p[3])}, uv, face.getOpposite(), blank, 0, color, -1, new Vector3f(normal).negate(), 1));
     }

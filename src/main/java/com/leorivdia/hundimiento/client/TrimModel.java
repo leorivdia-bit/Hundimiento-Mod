@@ -28,8 +28,8 @@ import java.util.function.Function;
  * sin escalones. Las esquinas de verdad, como las de una caseta, se respetan.
  */
 final class TrimModel extends BakedModelWrapper<BakedModel> {
-    /** Los tramos que salen de este bloque, cada uno con sus puntos del centro al borde, contados desde la esquina del bloque; si debajo lleva regala, si le toca poste, y hacia donde cae el mar. */
-    private record Run(float[][][] arms, boolean capped, boolean post, float ox, float oz) {
+    /** Los tramos que salen de este bloque, cada uno con sus puntos, contados desde la esquina del bloque, y hacia donde cae el mar; si debajo lleva regala, y que tramos llevan poste donde empiezan. */
+    private record Run(float[][][] arms, float[][] sea, boolean capped, boolean[] posts) {
     }
 
     private static final ModelProperty<Run> RUN = new ModelProperty<>();
@@ -132,63 +132,74 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
     }
 
     /**
-     * Donde cae de verdad el borde del casco a la altura de este bloque, si lo hay debajo: lo que hay que mover el centro del bloque en x y en z para llegar a la chapa de fuera, y hacia
-     * donde mira ese costado.
+     * El canto de arriba del casco que queda debajo de este bloque, tal y como se dibuja: un tramo por cada cara que da al mar, entre las mismas esquinas que la chapa. Asi la borda va cosida
+     * a ella, y cada tramo al siguiente. null si debajo no hay casco.
      */
-    private static float[] hull(BlockAndTintGetter level, BlockPos p) {
+    private @Nullable Run rim(BlockAndTintGetter level, BlockPos pos, boolean capped) {
         for (int down = 1; down <= 2; down++) {
-            BlockPos q = p.below(down);
-            if (!(SkinLook.at(level, q).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h) || !h.style.plated) continue;
+            BlockPos q = pos.below(down);
+            BlockState s = SkinLook.at(level, q);
+            if (!(s.getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h) || !h.style.plated) continue;
             com.leorivdia.hundimiento.core.Plates plates = Loft.plates(level, q);
-            Loft.Hull ship = Loft.hull(q);
-            float[] best = null;
-            float nearest = 9;
+            float[][] c = new float[6][];
+            for (int f = 0; f < 6; f++) c[f] = plates.face(q.getX(), q.getY(), q.getZ(), f);
+            int inner = Loft.inner(Loft.hull(q), plates, q, s, c);
+            List<float[][]> arms = new ArrayList<>(), sea = new ArrayList<>();
+            List<Boolean> posts = new ArrayList<>();
             for (Direction d : Direction.Plane.HORIZONTAL) {
-                // Solo la cara que da al mar: las de dentro y los frentes de los escalones caen en otro sitio.
-                if (SkinLook.at(level, q).getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate ? SkinLook.at(level, q).getValue(com.leorivdia.hundimiento.plate.ShapedPlate.FACING) != d : Loft.inward(ship, q, d.get3DDataValue())) continue;
-                float[] c = plates.face(q.getX(), q.getY(), q.getZ(), d.get3DDataValue());
-                if (c == null) continue;
-                // El borde de arriba de esa cara: sus dos esquinas altas, y hacia donde mira el casco entre ellas.
-                float x = (c[12] + c[18]) / 2 - 0.5f, z = (c[14] + c[20]) / 2 - 0.5f, nx = c[15] + c[21], nz = c[17] + c[23], l = (float) Math.sqrt(nx * nx + nz * nz);
-                if (l < 0.3f) {
-                    nx = d.getStepX();
-                    nz = d.getStepZ();
-                    l = 1;
+                float[] e = c[d.get3DDataValue()];
+                if (e == null || (inner >> d.get3DDataValue() & 1) != 0) continue;
+                float[][] arm = new float[3][];
+                for (int end = 0; end < 2; end++) {
+                    int k = end == 0 ? 3 : 2;
+                    float nx = e[6 * k + 3], nz = e[6 * k + 5], l = (float) Math.sqrt(nx * nx + nz * nz);
+                    nx = l < 0.3f ? d.getStepX() : nx / l;
+                    nz = l < 0.3f ? d.getStepZ() : nz / l;
+                    arm[2 * end] = new float[]{e[6 * k] - INSET * nx, e[6 * k + 1] - 1, e[6 * k + 2] - INSET * nz};
                 }
-                nx /= l;
-                nz /= l;
-                // Desde el centro, lo justo para llegar a la chapa por donde mira.
-                float deep = x * nx + z * nz;
-                if (deep < nearest) {
-                    nearest = deep;
-                    best = new float[]{nx * deep, nz * deep, nx, nz};
-                }
+                if (Math.abs(arm[0][0] - arm[2][0]) + Math.abs(arm[0][2] - arm[2][2]) < 0.02f) continue;
+                arm[1] = new float[]{(arm[0][0] + arm[2][0]) / 2, (arm[0][1] + arm[2][1]) / 2, (arm[0][2] + arm[2][2]) / 2};
+                arms.add(arm);
+                sea.add(new float[][]{{d.getStepX(), d.getStepZ()}});
+                // Un poste en una esquina si y otra no; la cuenta es de la esquina, asi que da igual quien la dibuje.
+                boolean far = d.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+                posts.add((q.getX() + q.getZ() + (far ? 1 : 0) & 1) == 0);
             }
-            if (best != null) return best;
+            if (arms.isEmpty()) return null;
+            float[][] out = new float[arms.size()][];
+            boolean[] post = new boolean[arms.size()];
+            for (int k = 0; k < out.length; k++) {
+                out[k] = sea.get(k)[0];
+                post[k] = posts.get(k);
+            }
+            return new Run(arms.toArray(new float[0][][]), out, capped, post);
         }
-        return new float[4];
+        return null;
     }
 
-    /** El sitio de un bloque en la curva, y hacia donde cae el mar: siempre el mismo, lo pregunte quien lo pregunte. En bloques desde su esquina. */
-    private record Spot(float x, float y, float z, float ox, float oz) {
+    /** Lo que se mete la borda desde el canto de la chapa. */
+    private static final float INSET = 0.06f;
+
+    /** El sitio de un bloque en la curva: siempre el mismo, lo pregunte quien lo pregunte. En bloques desde su esquina. */
+    private record Spot(float x, float y, float z) {
     }
 
     private static final Map<Long, Spot> SPOTS = new ConcurrentHashMap<>();
     private static volatile int known = -1;
     private static volatile long born;
 
-    private Spot spot(BlockAndTintGetter level, BlockPos pos, boolean follow) {
+    private Spot spot(BlockAndTintGetter level, BlockPos pos) {
         int now = Loft.version();
         if (known != now || System.nanoTime() - born > 2_000_000_000L || SPOTS.size() > 20000) {
             SPOTS.clear();
             known = now;
             born = System.nanoTime();
         }
-        long key = pos.asLong() * 31 + block.kind.ordinal() * 2L + (follow ? 1 : 0);
+        long key = pos.asLong() * 31 + block.kind.ordinal();
         Spot s = SPOTS.get(key);
         if (s != null) return s;
         List<BlockPos> near = beside(level, pos);
-        boolean smooth = near.size() == 2 && !corner(level, near.get(0), pos, near.get(1));
+        boolean smooth = com.leorivdia.hundimiento.Config.CASCO_CURVO.get() && near.size() == 2 && !corner(level, near.get(0), pos, near.get(1));
         boolean[] h0 = {true}, h1 = {true};
         List<BlockPos> a = List.of(), b = List.of();
         if (smooth) {
@@ -198,31 +209,17 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         }
         int n = a.size() + 1 + b.size(), zero = a.size();
         float[] x = new float[n], y = new float[n], z = new float[n];
-        float ox = 0, oz = 0;
         Loft.Hull ship = Loft.hull(pos);
         for (int k = Math.max(0, zero - REACH); k < n; k++) {
             BlockPos p = k < zero ? a.get(zero - 1 - k) : k == zero ? pos : b.get(k - zero - 1);
-            boolean close = Math.abs(k - zero) <= 7;
-            float[] off = follow && close ? hull(level, p) : new float[4];
-            if (Math.abs(k - zero) <= 4) {
-                ox += off[2];
-                oz += off[3];
-            }
-            x[k] = p.getX() - pos.getX() + 0.5f + off[0];
+            x[k] = p.getX() - pos.getX() + 0.5f;
             y[k] = p.getY() - pos.getY() + Loft.lift(ship, p, 0.5, 0, 0.5);
-            z[k] = p.getZ() - pos.getZ() + 0.5f + off[1];
+            z[k] = p.getZ() - pos.getZ() + 0.5f;
         }
         boolean risen = ship.rise() != null;
-        s = new Spot(smooth(x, zero, 0, 2.0, 7, h0[0], h1[0]), smooth ? smooth(y, zero, 0, risen ? 2.5 : 7, risen ? 7 : REACH - 1, false, false) : y[zero], smooth(z, zero, 0, 2.0, 7, h0[0], h1[0]), ox, oz);
+        s = new Spot(smooth(x, zero, 0, 2.0, 7, h0[0], h1[0]), smooth ? smooth(y, zero, 0, risen ? 2.5 : 7, risen ? 7 : REACH - 1, false, false) : y[zero], smooth(z, zero, 0, 2.0, 7, h0[0], h1[0]));
         SPOTS.put(key, s);
         return s;
-    }
-
-    /** Si va por el canto del casco: entonces lo sigue por donde pasa la chapa de verdad, y no por donde caen los bloques. */
-    private boolean follow(BlockAndTintGetter level, BlockPos pos) {
-        if (block.kind == TrimBlock.Kind.BOOM) return false;
-        net.minecraft.world.level.block.Block below = SkinLook.at(level, pos.below()).getBlock();
-        return below instanceof com.leorivdia.hundimiento.plate.HullBlock h && h.style.plated || below instanceof TrimBlock t && t.kind == TrimBlock.Kind.RAIL_CAP;
     }
 
     @Override
@@ -230,11 +227,13 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         if (upright()) return data;
         List<BlockPos> near = beside(level, pos);
         boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
-        Spot here = spot(level, pos, follow(level, pos));
+        Run rim = boom ? null : rim(level, pos, capped);
+        if (rim != null) return data.derive().with(RUN, rim).build();
+        Spot here = spot(level, pos);
         List<float[][]> arms = new ArrayList<>();
         float[] c = {here.x, here.y, here.z};
         for (BlockPos q : near) {
-            Spot there = spot(level, q, follow(level, q));
+            Spot there = spot(level, q);
             // Hasta la mitad del camino: la otra mitad la pone el de al lado, desde el mismo punto.
             float[] m = {(c[0] + there.x + q.getX() - pos.getX()) / 2, (c[1] + there.y + q.getY() - pos.getY()) / 2, (c[2] + there.z + q.getZ() - pos.getZ()) / 2};
             arms.add(new float[][]{c, {(c[0] + m[0]) / 2, (c[1] + m[1]) / 2, (c[2] + m[2]) / 2}, m});
@@ -243,7 +242,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             arms.add(new float[][]{c, {c[0] + 0.2f, c[1], c[2]}, {c[0] + 0.4f, c[1], c[2]}});
             arms.add(new float[][]{c, {c[0] - 0.2f, c[1], c[2]}, {c[0] - 0.4f, c[1], c[2]}});
         }
-        return data.derive().with(RUN, new Run(arms.toArray(new float[0][][]), capped, near.size() != 2 || (pos.getX() + pos.getZ() & 1) == 0, here.ox, here.oz)).build();
+        return data.derive().with(RUN, new Run(arms.toArray(new float[0][][]), null, capped, new boolean[]{near.size() != 2 || (pos.getX() + pos.getZ() & 1) == 0})).build();
     }
 
     @Override
@@ -274,7 +273,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             case STANCHION -> column(out, 0.09375f);
             default -> {
                 Run run = data.get(RUN);
-                if (run == null) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.25f, 0, 0.5f}, {0, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.75f, 0, 0.5f}, {1, 0, 0.5f}}}, false, true, 0, 0);
+                if (run == null) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.25f, 0, 0.5f}, {0, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.75f, 0, 0.5f}, {1, 0, 0.5f}}}, null, false, new boolean[]{true});
                 if (block.kind == TrimBlock.Kind.BOOM) {
                     for (float[][] arm : run.arms) for (int k = 0; k < 2; k++) bar(out, raised(arm[k], 0.5f), raised(arm[k + 1], 0.5f), 0.085f, paint);
                     // Encima de un puntal, sale de el sin dejar hueco.
@@ -318,7 +317,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         way.div(l);
         Vector3f side = Math.abs(way.y) > 0.9f ? new Vector3f(1, 0, 0) : new Vector3f(way.z, 0, -way.x).normalize(), up = new Vector3f(side).cross(way).normalize();
         // Un pelo mas larga por cada punta, para que no se vea la junta.
-        Vector3f p = new Vector3f(way).mul(-0.5f * r).add(a), q = new Vector3f(way).mul(0.001f).add(b);
+        Vector3f p = new Vector3f(way).mul(-0.5f * r).add(a), q = new Vector3f(way).mul(0.5f * r).add(b);
         for (int k = 0; k < 4; k++) {
             Vector3f n = k == 0 ? side : k == 1 ? up : k == 2 ? new Vector3f(side).negate() : new Vector3f(up).negate(), t = k % 2 == 0 ? up : side;
             Vector3f c = new Vector3f(n).mul(r), e = new Vector3f(t).mul(r);
@@ -341,8 +340,9 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             bar(out, raised(arm[s], base + 0.72f), raised(arm[s + 1], base + 0.72f), 0.018f, paint);
             bar(out, raised(arm[s], base + 0.40f), raised(arm[s + 1], base + 0.40f), 0.018f, paint);
         }
-        if (run.post) {
-            float[] c = run.arms[0][0];
+        for (int k = 0; k < run.posts.length; k++) {
+            if (!run.posts[k]) continue;
+            float[] c = run.arms[k][0];
             bar(out, new Vector3f(c[0], run.capped ? c[1] + base : Math.min(0, c[1]), c[2]), raised(c, base + 1.07f), 0.028f, paint);
         }
     }
@@ -353,29 +353,30 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
 
     /** El puntal que sujeta la amurada por dentro: una escuadra de la regala a la cubierta. */
     private void brace(List<BakedQuad> out, Run run) {
-        if (!run.post || run.ox * run.ox + run.oz * run.oz < 1e-4f) return;
-        float[] c = run.arms[0][0];
-        float l = (float) Math.sqrt(run.ox * run.ox + run.oz * run.oz), ix = -run.ox / l, iz = -run.oz / l;
+        if (run.sea == null || !run.posts[0]) return;
+        float[] c = run.arms[0][1];
+        float ix = -run.sea[0][0], iz = -run.sea[0][1];
         bar(out, new Vector3f(c[0] + ix * 0.75f, c[1], c[2] + iz * 0.75f), new Vector3f(c[0] + ix * 0.16f, c[1] + WALL - 0.08f, c[2] + iz * 0.16f), 0.04f, paint);
     }
 
     private void cap(List<BakedQuad> out, Run run, float CAP) {
-        for (float[][] arm : run.arms) for (int s = 0; s < 2; s++) {
+        for (int k = 0; k < run.arms.length; k++) for (int s = 0; s < 2; s++) {
+            float[][] arm = run.arms[k];
             Vector3f a = raised(arm[s], 0), b = raised(arm[s + 1], 0);
             Vector3f way = new Vector3f(b.x - a.x, 0, b.z - a.z);
             if (way.lengthSquared() < 1e-8f) continue;
             way.normalize();
             Vector3f side = new Vector3f(way.z, 0, -way.x);
             // side mira hacia fuera: hacia donde abajo no hay nada.
-            float sea = side.x * run.ox + side.z * run.oz;
+            float sea = run.sea == null ? 0 : side.x * run.sea[k][0] + side.z * run.sea[k][1];
             if (Math.abs(sea) < 1e-3f) sea = side.x + 0.7f * side.z;
             if (sea < 0) side.negate();
-            float outer = block.kind == TrimBlock.Kind.BULWARK ? 0.0f : 0.03f, inner = block.kind == TrimBlock.Kind.BULWARK ? -0.10f : -0.17f;
+            float outer = block.kind == TrimBlock.Kind.BULWARK ? INSET : INSET + 0.03f, inner = block.kind == TrimBlock.Kind.BULWARK ? -0.10f : -0.17f;
             Vector3f ao = new Vector3f(side).mul(outer).add(a), bo = new Vector3f(side).mul(outer).add(b), ai = new Vector3f(side).mul(inner).add(a), bi = new Vector3f(side).mul(inner).add(b);
-            float low = -0.03f;
+            float foot = -0.03f;
             Vector3f in = new Vector3f(side).negate();
-            face(out, new Vector3f(ao.x, low, ao.z), new Vector3f(bo.x, low, bo.z), raised2(bo, CAP), raised2(ao, CAP), new Vector3f(side), paint);
-            face(out, new Vector3f(ai.x, low, ai.z), new Vector3f(bi.x, low, bi.z), raised2(bi, CAP), raised2(ai, CAP), in, paint);
+            face(out, raised2(ao, foot), raised2(bo, foot), raised2(bo, CAP), raised2(ao, CAP), new Vector3f(side), paint);
+            face(out, raised2(ai, foot), raised2(bi, foot), raised2(bi, CAP), raised2(ai, CAP), in, paint);
             // El pasamanos de teca, que asoma un poco por cada lado.
             Vector3f to = new Vector3f(side).mul(0.05f), ti = new Vector3f(side).mul(-0.05f);
             Vector3f a0 = raised2(ao, CAP).add(to), b0 = raised2(bo, CAP).add(to), a1 = raised2(ai, CAP).add(ti), b1 = raised2(bi, CAP).add(ti), h = new Vector3f(0, 0.05f, 0);

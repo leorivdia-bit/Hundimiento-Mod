@@ -37,9 +37,9 @@ import java.util.function.Function;
 final class ShapedModel extends BakedModelWrapper<BakedModel> {
     /**
      * c, las esquinas de cada cara abierta (ver Plates.face); inner, las caras que dan al interior; outer, si su hilada va por fuera; low, si es el bloque de abajo de la hilada; strake, cual es;
-     * deck, la cubierta que llega hasta el borde por arriba, si la hay; glow, la luz que le da a cada cara.
+     * rims, en que cantos asoma (1, el de abajo; 2, el de arriba); deck, la cubierta que llega hasta el borde por arriba, si la hay; glow, la luz que le da a cada cara.
      */
-    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int strake, boolean alongX, @Nullable BlockState deck, int[] glow) {
+    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int rims, int strake, boolean alongX, @Nullable BlockState deck, int[] glow) {
     }
 
     private static final ModelProperty<Place> WHERE = new ModelProperty<>();
@@ -72,24 +72,16 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         Loft.Hull hull = Loft.hull(pos);
         Plates plates = Loft.plates(level, pos);
         float[][] c = new float[6][];
-        int inner = 0, plane = Loft.plane(hull, pos);
+        int plane = Loft.plane(hull, pos);
         int[] glow = new int[6];
-        Vector3f way = new Vector3f();
         for (int f = 0; f < 6; f++) {
             c[f] = plates.face(pos.getX(), pos.getY(), pos.getZ(), f);
             if (c[f] == null) continue;
             glow[f] = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos.relative(Direction.from3DDataValue(f)));
-            if (f != 1) for (int k = 0; k < 4; k++) way.add(c[f][6 * k + 3], c[f][6 * k + 4], c[f][6 * k + 5]);
         }
-        // Hacia donde cae el mar.
-        Direction out = state.getBlock() instanceof ShapedPlate ? state.getValue(ShapedPlate.FACING) : way.length() > 1 ? Direction.getNearest(way.x, way.y, way.z) : null;
+        int inner = Loft.inner(hull, plates, pos, state, c);
         for (int f = 0; f < 6; f++) {
-            if (c[f] == null) continue;
-            Direction d = Direction.from3DDataValue(f);
-            // Una cara es de dentro si mira al reves, o si por ese lado el casco sigue mas afuera y la deja encerrada.
-            boolean in = out == null ? Loft.inward(hull, pos, f) : d == out.getOpposite() || d != out && plates.hull(pos.getX() + d.getStepX() + out.getStepX(), pos.getY() + d.getStepY() + out.getStepY(), pos.getZ() + d.getStepZ() + out.getStepZ());
-            if (!in) continue;
-            inner |= 1 << f;
+            if ((inner >> f & 1) == 0) continue;
             // Sus esquinas pueden caer en la misma chapa de fuera: se meten un poco, para que no asomen por ella.
             for (int k = 0; k < 4; k++) for (int q = 0; q < 3; q++) c[f][6 * k + q] -= 0.14f * c[f][6 * k + 3 + q];
         }
@@ -99,7 +91,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (plates.outer(pos.getY() - 1, plane) ? 0 : 1) | (plates.outer(pos.getY() + 1, plane) ? 0 : 2), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow)).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -163,7 +155,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
                 o[6 * k + 2] = p.z;
             }
         }
-        return new Place(BlockPos.ZERO, c, 0, false, true, 0, false, null, null);
+        return new Place(BlockPos.ZERO, c, 0, false, true, 0, 0, false, null, null);
     }
 
     static BakedQuad lit(BakedQuad q, int light) {
@@ -183,13 +175,19 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         return n.length() > 0.5f ? n.normalize() : n.set(d.getStepX(), d.getStepY(), d.getStepZ());
     }
 
+    /** Hacia donde mira el casco en esa esquina: la misma para todas las caras que la comparten, asi lo que se levanta de la chapa sigue cosido. */
+    private static Vector3f way(float[] c, int k, Vector3f other) {
+        Vector3f v = new Vector3f(c[6 * k + 3], c[6 * k + 4], c[6 * k + 5]);
+        return v.length() > 0.5f ? v.normalize() : v.set(other);
+    }
+
     private PortLook.Sheet sheet(Place place, Direction d, float raise) {
         float[] c = place.c[d.get3DDataValue()];
         if (c == null) return PortLook.Sheet.flat(d, 1);
         Vector3f n = look(c, d);
         if (place.outer && (place.inner >> d.get3DDataValue() & 1) == 0) raise += Plates.LAP;
         Vector3f[] p = new Vector3f[4];
-        for (int k = 0; k < 4; k++) p[k] = corner(c, k).add(new Vector3f(n).mul(raise));
+        for (int k = 0; k < 4; k++) p[k] = corner(c, k).add(way(c, k, n).mul(raise));
         return new PortLook.Sheet(p, n);
     }
 
@@ -226,10 +224,10 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             paint = night ? dark[piece] : light[piece];
             color = night ? black : white;
         }
-        boolean out = !inner && !level && place.outer && Math.abs(n.y) < 0.75f;
-        Vector3f lift = new Vector3f(n).mul(out ? Plates.LAP : 0);
+        boolean out = !inner && !level && place.outer;
         Vector3f[] q = new Vector3f[4];
-        for (int k = 0; k < 4; k++) q[k] = new Vector3f(p[k]).add(lift);
+        for (int k = 0; k < 4; k++) q[k] = out ? new Vector3f(p[k]).add(way(c, k, n).mul(Plates.LAP)) : new Vector3f(p[k]);
+        if (!inner && !level) swell(q);
         if (holed) PortLook.plate(quads, d, new PortLook.Sheet(q, n), n, lit, paint, color, -1);
         else if (stripe && !level && !inner) {
             band(quads, d, q, n, lit, 0, LINE0, dark[piece], black, 0);
@@ -238,12 +236,21 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         } else quads.add(quad(q, uv, d, paint, 0, color, -1, n, lit));
         if (!out) return;
         // El canto de la hilada de fuera, por abajo y por arriba.
-        int a = place.low ? 0 : 3, b = place.low ? 1 : 2;
-        Vector3f edge = new Vector3f(0, place.low ? -1 : 1, 0);
-        float v0 = place.low ? 0 : 0.94f, v1 = place.low ? 0.06f : 1;
-        int rim = stripe ? place.low ? black : white : color;
-        quads.add(quad(new Vector3f[]{new Vector3f(p[a]), new Vector3f(p[b]), new Vector3f(q[b]), new Vector3f(q[a])}, new float[][]{{0, v0}, {1, v0}, {1, v1}, {0, v1}}, place.low ? Direction.DOWN : Direction.UP,
-                stripe ? place.low ? dark[piece] : light[piece] : paint, 0, rim, -1, edge, light(edge, place.low ? Direction.DOWN : Direction.UP)));
+        for (int up = 0; up < 2; up++) {
+            if ((place.rims >> up & 1) == 0) continue;
+            int a = up == 0 ? 0 : 3, b = up == 0 ? 1 : 2;
+            Direction look = up == 0 ? Direction.DOWN : Direction.UP;
+            Vector3f edge = new Vector3f(0, up == 0 ? -1 : 1, 0);
+            float v0 = up == 0 ? 0 : 0.94f, v1 = up == 0 ? 0.06f : 1;
+            quads.add(quad(new Vector3f[]{new Vector3f(p[a]), new Vector3f(p[b]), new Vector3f(q[b]), new Vector3f(q[a])}, new float[][]{{0, v0}, {1, v0}, {1, v1}, {0, v1}}, look, stripe ? up == 0 ? dark[piece] : light[piece] : paint, 0,
+                    stripe ? up == 0 ? black : white : color, -1, edge, light(edge, look)));
+        }
+    }
+
+    /** Un pelo mas grande por cada lado: donde una esquina cae a mitad del canto de al lado, no se ve luz entre las dos. */
+    private static void swell(Vector3f[] q) {
+        Vector3f mid = new Vector3f(q[0]).add(q[1]).add(q[2]).add(q[3]).mul(0.25f);
+        for (Vector3f v : q) v.add(new Vector3f(v).sub(mid).mul(0.008f));
     }
 
     /** Una franja de la cara, de v0 a v1 de alto. */

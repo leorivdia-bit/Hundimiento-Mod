@@ -93,7 +93,7 @@ public final class Config {
 
         b = new ModConfigSpec.Builder();
         SUPERFICIE = b.comment("Dibujar el agua dentro del barco.").define("aguaInterior", true);
-        CASCO_CURVO = b.comment("El casco se dibuja siguiendo la curva del barco. Sin esto, con los bloques a la vista; el relieve y los dibujos son los mismos.").define("cascoCurvo", false);
+        CASCO_CURVO = b.comment("El casco se dibuja siguiendo la curva del barco. Sin esto, con los bloques a la vista; el relieve y los dibujos son los mismos.").define("cascoCurvo", true);
         FONDO_LISO = b.comment("El fondo del mar se ve como una superficie seguida, sin escalones. Los bloques son los de siempre.").define("fondoLiso", true);
         OCULTAR_MAR = b.comment("No dibujar el mar dentro de las salas secas.").define("ocultarMar", true);
         CHORROS = b.comment("Dibujar los chorros de agua que entran por los huecos.").define("chorros", true);

@@ -44,10 +44,10 @@ public final class Hulls {
         CUBIERTA_GRIS("cubierta_antideslizante_gris", "antideslizante", false, 0x6A6E72, true, SoundType.METAL, Role.STEEL_DECK),
         CUBIERTA_ROJA("cubierta_antideslizante_roja", "antideslizante", false, 0x8A3B2C, true, SoundType.METAL, Role.STEEL_DECK),
         CUBIERTA_AZUL("cubierta_antideslizante_azul", "antideslizante", false, 0x2F5C86, true, SoundType.METAL, Role.STEEL_DECK),
-        TECA("cubierta_teca", "teca", false, 0xB48D58, true, SoundType.WOOD, Role.STEEL_DECK),
+        TECA("cubierta_teca", "teca", false, 0xB3854B, true, SoundType.WOOD, Role.STEEL_DECK),
         TECA_VIEJA("cubierta_teca_vieja", "teca", false, 0x9A948A, true, SoundType.WOOD, Role.STEEL_DECK),
         TECA_SINTETICA("cubierta_teca_sintetica", "teca_sintetica", false, 0x968C7E, false, SoundType.WOOD, Role.GRP),
-        CUBIERTA_PINO("cubierta_pino", "cubierta_pino", false, 0xBE9A66, false, SoundType.WOOD, Role.TIMBER),
+        CUBIERTA_PINO("cubierta_pino", "cubierta_pino", false, 0xC79C5E, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON("tablazon_roble", "tablazon", false, 0x8A5C36, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON_NEGRA("tablazon_embreada", "tablazon", false, 0x2C2622, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON_OCRE("tablazon_ocre", "tablazon", false, 0xC08A3A, false, SoundType.WOOD, Role.TIMBER),
@@ -128,11 +128,11 @@ public final class Hulls {
     /** Pintura de barco, y no de lana: el rojo de los fondos, el crema de las chimeneas, el blanco roto. */
     public static int paint(DyeColor dye) {
         return switch (dye) {
-            case WHITE -> 0xEFEADD;
+            case WHITE -> 0xF1ECDF;
             case ORANGE -> 0xC4622A;
             case MAGENTA -> 0x9C3E84;
             case LIGHT_BLUE -> 0x5E9CC4;
-            case YELLOW -> 0xCF9F78;
+            case YELLOW -> 0xD8A27C;
             case LIME -> 0x6FA23A;
             case PINK -> 0xD48C98;
             case GRAY -> 0x4C5054;
@@ -142,8 +142,8 @@ public final class Hulls {
             case BLUE -> 0x24406E;
             case BROWN -> 0x5C4030;
             case GREEN -> 0x3A5A38;
-            case RED -> 0x87432E;
-            case BLACK -> 0x2B2D30;
+            case RED -> 0x964B33;
+            case BLACK -> 0x353536;
         };
     }
 
@@ -163,7 +163,7 @@ public final class Hulls {
             SHAPED.put(m, block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }
-        for (Object[] t : new Object[][]{{"regala_blanca", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.WHITE)}, {"regala_negra", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.BLACK)}, {"amurada_blanca", TrimBlock.Kind.BULWARK, paint(DyeColor.WHITE)}, {"barandilla_blanca", TrimBlock.Kind.RAILING, 0xEFEADD},
+        for (Object[] t : new Object[][]{{"regala_blanca", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.WHITE)}, {"regala_negra", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.BLACK)}, {"amurada_blanca", TrimBlock.Kind.BULWARK, paint(DyeColor.WHITE)}, {"barandilla_blanca", TrimBlock.Kind.RAILING, 0xF1ECDF},
                 {"palo_ocre", TrimBlock.Kind.MAST, 0x84603A}, {"palo_ocre_fino", TrimBlock.Kind.TOPMAST, 0x4A3626}, {"palo_blanco", TrimBlock.Kind.MAST, 0xF0F0EC}, {"palo_blanco_fino", TrimBlock.Kind.STANCHION, 0xF0F0EC}, {"pluma_blanca", TrimBlock.Kind.BOOM, 0xF0F0EC}}) {
             DeferredBlock<TrimBlock> block = BLOCKS.registerBlock((String) t[0], q -> new TrimBlock(q, (TrimBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(2, 5).noOcclusion().dynamicShape());
             TRIM.add(block);

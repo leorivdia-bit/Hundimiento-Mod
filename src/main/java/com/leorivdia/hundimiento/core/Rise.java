@@ -70,6 +70,6 @@ public final class Rise {
 
     /** La fila de chapa a la que pertenece un bloque, contada desde el filete hacia abajo: asi cada hilada sigue de una rebanada a otra aunque suba de bloque. */
     public int row(int y, int plane) {
-        return y < base + FADE ? 1000 + base - y : level[slot(plane)] - y;
+        return y < base + FADE ? LOW + base - y : level[slot(plane)] - y;
     }
 }
