@@ -219,7 +219,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                 float[] e = c[d.get3DDataValue()];
                 if (e == null || (inner >> d.get3DDataValue() & 1) != 0) continue;
                 // El escalon de la cubierta, donde sube el arrufo, no es un canto: la borda pasa por encima y sigue.
-                if (SkinLook.at(level, q.relative(d).below()).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock) continue;
+                if (follows(level, q.relative(d)) && SkinLook.at(level, q.relative(d).below()).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock) continue;
                 // Un mamparo que pasa por debajo de la cubierta no es un canto: el canto es el que da a la calle tambien a la altura del suelo.
                 if (down == 2 && !SkinLook.at(level, q.relative(d).above()).isAir()) continue;
                 float[][] arm = new float[3][];
