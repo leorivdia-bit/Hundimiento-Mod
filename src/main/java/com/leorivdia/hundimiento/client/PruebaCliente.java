@@ -92,7 +92,7 @@ final class PruebaCliente {
             java.util.List<com.leorivdia.hundimiento.net.WaterPayload.Jet> js = new java.util.ArrayList<>(java.util.List.of(s.jets));
             js.sort((p, q) -> Float.compare(q.flow() * q.speed(), p.flow() * p.speed()));
             StringBuilder top = new StringBuilder();
-            BlockPos zero = PruebaMapaVista.hull == null ? BlockPos.ZERO : PruebaMapaVista.hull.inPlot(0, 0, 0);
+            net.minecraft.core.BlockPos zero = PruebaMapaVista.hull == null ? net.minecraft.core.BlockPos.ZERO : PruebaMapaVista.hull.inPlot(0, 0, 0);
             for (int k = 0; k < Math.min(9, js.size()); k++) {
                 var j = js.get(k);
                 top.append(String.format(" [%.1f %.1f %.1f eje %d %+d, %.1f m3/s a %.1f, de %d a %d]", s.layout.ox + j.x() - zero.getX(), s.layout.oy + j.y() - zero.getY(), s.layout.oz + j.z() - zero.getZ(), j.axis(), j.dir(), j.flow(), j.speed(), j.from(), j.room()));

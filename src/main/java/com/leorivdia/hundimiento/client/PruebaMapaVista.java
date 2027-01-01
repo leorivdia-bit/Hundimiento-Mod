@@ -24,7 +24,7 @@ final class PruebaMapaVista {
 
     private static boolean opened;
     private static final List<View> VIEWS = new ArrayList<>();
-    private static volatile Prueba.Hull hull;
+    static volatile Prueba.Hull hull;
     private static int next, since;
     private static volatile double until;
     private static float pace;
