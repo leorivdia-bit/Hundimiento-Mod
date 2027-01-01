@@ -37,7 +37,7 @@ import java.util.function.Function;
 final class ShapedModel extends BakedModelWrapper<BakedModel> {
     /**
      * c, las esquinas de cada cara abierta (ver Plates.face); inner, las caras que dan al interior; outer, si su hilada va por fuera; low, si es el bloque de abajo de la hilada; strake, cual es;
-     * rims, en que cantos asoma (1, el de abajo; 2, el de arriba); deck, la cubierta que llega hasta el borde por arriba, si la hay; glow, la luz que le da a cada cara.
+     * rims, en que cantos asoma (1, el de abajo; 2, el de arriba; 4 y 8, los de los lados, a lo largo del barco); deck, la cubierta que llega hasta el borde por arriba, si la hay; glow, la luz que le da a cada cara.
      */
     private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int rims, int strake, boolean alongX, @Nullable BlockState deck, int[][] glow, float[][] dim, int @Nullable [][] cabin, int torn, int through) {
     }
@@ -106,7 +106,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (laps(level, plates, pos.below(), plane) ? 0 : 1) | (laps(level, plates, pos.above(), plane) ? 0 : 2), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos) : 0)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (laps(level, plates, pos.below(), plane) ? 0 : 1) | (laps(level, plates, pos.above(), plane) ? 0 : 2) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.WEST : Direction.NORTH), plane - 1) ? 0 : 4) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.EAST : Direction.SOUTH), plane + 1) ? 0 : 8), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos) : 0)).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -374,6 +374,16 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             band(quads, d, q, n, lit, LINE0, LINE1, blank, GOLD, 0.02f);
         } else quads.add(quad(q, uv, d, paint, 0, color, -1, n, lit));
         if (!out) return;
+        // Y el de los lados, donde la hilada se acaba o sube un bloque con el arrufo: sin el, por ese canto se veia el otro costado por dentro.
+        if (place.alongX == (d.getAxis() == Direction.Axis.Z)) for (int far = 0; far < 2; far++) {
+            if ((place.rims >> 2 + far & 1) == 0) continue;
+            int a = far == 0 ? 0 : 1, b = far == 0 ? 3 : 2;
+            Direction look = SIDES[(place.alongX ? 0 : 2) + far];
+            Vector3f edge = new Vector3f(look.getStepX(), 0, look.getStepZ());
+            float u0 = far == 0 ? 0 : 0.94f, u1 = far == 0 ? 0.06f : 1;
+            Vector3f pa = new Vector3f(p[a]), pb = new Vector3f(p[b]), qa = new Vector3f(q[a]), qb = new Vector3f(q[b]);
+            quads.add(quad(new Vector3f[]{pa, qa, qb, pb}, new float[][]{{u0, 0}, {u1, 0}, {u1, 1}, {u0, 1}}, look, paint, 0, stripe ? black : color, -1, edge, light(edge, look)));
+        }
         // El canto de la hilada de fuera, por abajo y por arriba.
         for (int up = 0; up < 2; up++) {
             if ((place.rims >> up & 1) == 0) continue;
@@ -385,6 +395,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
                     stripe ? up == 0 ? black : white : color, -1, edge, light(edge, look)));
         }
     }
+
+    private static final Direction[] SIDES = {Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH};
 
     /** Un pelo mas grande por cada lado: donde una esquina cae a mitad del canto de al lado, no se ve luz entre las dos. */
     private static void swell(Vector3f[] q) {

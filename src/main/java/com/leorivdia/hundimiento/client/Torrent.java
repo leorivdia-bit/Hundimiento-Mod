@@ -244,10 +244,10 @@ final class Torrent {
         double far = Math.sqrt(c[0][0] * c[0][0] + c[0][1] * c[0][1] + c[0][2] * c[0][2]), lod = coarse(far), lane = 0.25 * lod, beat = 0.045 * lod;
         boolean turned = u[1] < u[0];
         // El cuerpo es una sola lamina, que sigue de un tramo al siguiente porque el dibujo va por el borde y por el tiempo de caida.
-        double inside = Math.min(1, 2 * thick);
+        double inside = Math.min(0.30, 2 * thick);
         for (int q = 0; q < 4; q++) {
             double rough = Math.min(0.10, 0.25 * t[q]) * wrinkle(u[q] * 2.2, (now - t[q]) * 4.5, 20 + salt);
-            out.addVertex((float) (c[q][0] + rough * bulge(c, 0)), (float) c[q][1], (float) (c[q][2] + rough * bulge(c, 2))).setColor(channel(alpha) << 24 | channel(inside) << 16 | 255 << 8).setUv(SHEET + (float) Math.floorMod((long) Math.floor(u[q]), 64L) + (float) (u[q] - Math.floor(u[q])), (float) (0.12 + 1.5 * t[q])).setLight(light).setNormal(0, 1, 0);
+            out.addVertex((float) (c[q][0] + rough * bulge(c, 0)), (float) c[q][1], (float) (c[q][2] + rough * bulge(c, 2))).setColor(channel(alpha) << 24 | channel(inside) << 16 | 255 << 8).setUv(SHEET + (float) Math.floorMod((long) Math.floor(u[q]), 64L) + (float) (u[q] - Math.floor(u[q])), (float) (0.22 + 1.5 * t[q])).setLight(light).setNormal(0, 1, 0);
         }
         V.set((c[3][0] + c[2][0] - c[0][0] - c[1][0]) / 2, (c[3][1] + c[2][1] - c[0][1] - c[1][1]) / 2, (c[3][2] + c[2][2] - c[0][2] - c[1][2]) / 2).div(t1 - t0);
         double fast = V.length();

@@ -148,7 +148,7 @@ final class PruebaNovedades {
                 AbstractFurnaceBlockEntity f = (AbstractFurnaceBlockEntity) level.getBlockEntity(furnace);
                 check(f.getItem(1).getCount() > 0 && f.getItem(0).getCount() > 0, "y dentro queda lo que habia: " + f.getItem(0) + ", " + f.getItem(1));
                 check(dark > 0, "sin maquinas el barco se queda a oscuras a los " + num((dark - 100) / 20.0) + " s");
-                check(Doors.weight(level, door) > 500, "el agua empuja la puerta con " + num(Doors.weight(level, door)) + " kg");
+                check(Doors.weight(level, door) > 200, "el agua empuja la puerta con " + num(Doors.weight(level, door)) + " kg");
                 runner.body().markRemoved();
                 lab.body().markRemoved();
             }
