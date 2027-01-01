@@ -58,6 +58,7 @@ public final class Blasts {
                 Vector3d local = ship.body.logicalPose().transformPositionInverse(new Vector3d(at.x, at.y, at.z));
                 scorch(level, ship, local, power, 1, true);
                 scatter(level, ship, local, power);
+                watch(level, ship, local, power);
                 ship.fittings().shatter(level, ship, local, 6 * power);
             }
             return;
@@ -81,6 +82,56 @@ public final class Blasts {
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, at.x, at.y, at.z, (int) (30 * power), power * 0.5, power * 0.5, power * 0.5, 0.3);
     }
 
+    /** Chapa que hay alrededor de una explosion en el aire: en cuanto el juego quite los bloques que se ha llevado, se doblan los bordes del agujero. */
+    private static final class Hole {
+        final ServerLevel level;
+        final Ship ship;
+        final Vector3d from;
+        final it.unimi.dsi.fastutil.longs.LongOpenHashSet walls = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        double power;
+        long when;
+        int blasts = 1;
+
+        Hole(ServerLevel level, Ship ship, Vector3d from, double power) {
+            this.level = level;
+            this.ship = ship;
+            this.from = from;
+            this.power = power;
+        }
+    }
+
+    private static final List<Hole> HOLES = new ArrayList<>();
+
+    private static void watch(ServerLevel level, Ship ship, Vector3d from, double power) {
+        int reach = (int) Math.ceil(1.8 * power) + 1;
+        Hole hole = null;
+        // Varias cargas a la vez hacen un solo agujero.
+        for (Hole h : HOLES) if (h.ship == ship && h.from.distance(from) < 2 * power) hole = h;
+        if (hole == null) HOLES.add(hole = new Hole(level, ship, new Vector3d(from), power));
+        else {
+            hole.from.mul(hole.blasts).add(from).div(++hole.blasts);
+            hole.power = Math.max(hole.power, power);
+        }
+        hole.when = level.getGameTime() + 2;
+        BlockPos middle = BlockPos.containing(from.x, from.y, from.z);
+        for (BlockPos p : BlockPos.betweenClosed(middle.offset(-reach, -reach, -reach), middle.offset(reach, reach, reach)))
+            if (ship.isWall(p) || level.getBlockState(p).getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate) hole.walls.add(p.asLong());
+    }
+
+    private static void open(ServerLevel level) {
+        for (int k = HOLES.size() - 1; k >= 0; k--) {
+            Hole h = HOLES.get(k);
+            if (h.level != level || level.getGameTime() < h.when) continue;
+            HOLES.remove(k);
+            if (h.ship.body.isRemoved() || h.ship.sim() == null) continue;
+            List<BlockPos> emptied = new ArrayList<>();
+            h.walls.forEach((long p) -> {
+                if (level.getBlockState(BlockPos.of(p)).isAir()) emptied.add(BlockPos.of(p));
+            });
+            mark(h.ship, h.from, emptied, h.power);
+        }
+    }
+
     /** Un latido de la burbuja que todavia no ha llegado. */
     private record Pulse(ServerLevel level, Vec3 at, double power, long when) {
     }
@@ -89,7 +140,8 @@ public final class Blasts {
 
     /** Los latidos no rompen nada: levantan el casco de un empujon y lo hacen temblar entero. */
     public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
-        if (PULSES.isEmpty() || !(event.getLevel() instanceof ServerLevel level)) return;
+        if (PULSES.isEmpty() && HOLES.isEmpty() || !(event.getLevel() instanceof ServerLevel level)) return;
+        open(level);
         for (int k = PULSES.size() - 1; k >= 0; k--) {
             Pulse p = PULSES.get(k);
             if (p.level != level || level.getGameTime() < p.when) continue;
@@ -102,6 +154,7 @@ public final class Blasts {
 
     static void forget() {
         PULSES.clear();
+        HOLES.clear();
     }
 
     /** Distancia al cuadrado de un punto a la caja del barco. */

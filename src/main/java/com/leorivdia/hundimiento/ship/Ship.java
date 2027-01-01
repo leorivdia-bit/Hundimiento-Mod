@@ -3126,10 +3126,22 @@ public final class Ship {
     /** Kilonewtons que aguanta un metro de la chapa a la que representa ese bloque: ver Scantling. */
     private double hold(BlockState state) {
         return holds.computeIfAbsent(state, k -> {
+            // Una barandilla, un palo, una reja o una alfombra no son chapa del casco, aunque sean de hierro.
+            if (!(state.getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock) && filled(state) < 0.35) return 0.0;
             int what = Moulding.material(state);
             // Unas tablas en la cubierta de un barco de acero van encima de chapa; unos clavos de hierro en uno de madera no lo hacen de acero.
             return Scantling.hold(what == Mould.WOOD || what == Mould.STEEL ? wooden ? Mould.WOOD : Mould.STEEL : what, built);
         });
+    }
+
+    private static double filled(BlockState state) {
+        double volume = 0;
+        try {
+            for (net.minecraft.world.phys.AABB b : state.getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs()) volume += b.getXsize() * b.getYsize() * b.getZsize();
+        } catch (RuntimeException e) {
+            return 1;
+        }
+        return volume;
     }
 
     private boolean lying(BlockPos pos) {
