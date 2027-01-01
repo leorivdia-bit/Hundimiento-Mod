@@ -175,7 +175,8 @@ public final class Corners {
             if (look < (strict ? 0.9 : p[i + 6] > 1 ? 0.38 : 0.7)) continue;
             double a = p[i] * tx + p[i + 2] * tz, b = p[i] * ux + p[i + 1] * uy + p[i + 2] * uz, h = p[i] * n[0] + p[i + 1] * n[1] + p[i + 2] * n[2];
             // Un cubo solo cuenta si esta al lado: mas lejos puede ser la cara de dentro del otro costado.
-            if (Math.abs(h) > (p[i + 6] < 1 ? 1.2 : 3)) continue;
+            // Y una plancha que queda mucho mas adelante o mas atras es de otra pared: la del balcon de abajo, o la de la cubierta de arriba.
+            if (Math.abs(h) > (p[i + 6] < 1 ? 1.2 : 1.6)) continue;
             double w = (p[i + 6] > 1 ? p[i + 6] - 1 : p[i + 6]) * look * Math.exp(-(a * a + b * b + 0.5 * h * h) / (2 * WIDE * WIDE));
             double[] q = {1, a, b, a * a, a * b, b * b};
             sum += w;

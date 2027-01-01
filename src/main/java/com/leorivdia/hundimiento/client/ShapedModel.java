@@ -239,7 +239,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         float[] g = Plates.normal(c);
         if (g == null) return;
         int f = d.get3DDataValue();
-        boolean inner = (place.inner >> f & 1) != 0, level = d.getAxis() == Direction.Axis.Y;
+        // El fondo de una plancha negra es negro aunque quede por dentro: por el costado asoma un canto, y blanco pareceria una rendija.
+        boolean inner = (place.inner >> f & 1) != 0 && !(d == Direction.DOWN && (block.dark() || block.mark == HullBlock.Mark.STRIPE)), level = d.getAxis() == Direction.Axis.Y;
         Vector3f n = inner ? new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()) : look(c, d);
         // La de arriba de la borda mira arriba, aunque sus esquinas sean del costado.
         if (d == Direction.UP) n.set(0, 1, 0);
