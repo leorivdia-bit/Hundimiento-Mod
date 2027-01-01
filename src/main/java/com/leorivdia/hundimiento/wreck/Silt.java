@@ -141,14 +141,18 @@ public final class Silt {
 
     /** Si esa columna ya sobresale de todo lo que tiene cerca: esta encerrada entre cascos, no puede resbalar, y si se le echa mas arena se hace una torre. */
     private boolean boxed(int x, int z, float height) {
-        float best = -OPEN;
-        for (int k = 0; k < 8; k++) {
-            int far = k < 4 ? 4 : 8, nx = x + ((k & 3) == 0 ? far : (k & 3) == 1 ? -far : 0), nz = z + ((k & 3) == 2 ? far : (k & 3) == 3 ? -far : 0);
-            Tile o = tile(nx, nz);
-            int j = slot(nx, nz);
-            if (known(o, j, nx, nz) && o.cap[j] >= OPEN) best = Math.max(best, o.now[j]);
+        // Con una sola vecina igual de alta no vale: dos columnas encerradas a cuatro bloques una de otra se daban permiso para subir las dos sin fin.
+        int level = 0, open = 0;
+        for (int k = 0; k < 16; k++) {
+            int far = k < 8 ? 3 : 7, dx = (k & 7) % 3 - 1, dz = (k & 7) / 3 - 1;
+            if (dx == 0 && dz == 0) dx = dz = 1;
+            Tile o = tile(x + far * dx, z + far * dz);
+            int j = slot(x + far * dx, z + far * dz);
+            if (!known(o, j, x + far * dx, z + far * dz) || o.cap[j] < OPEN) continue;
+            open++;
+            if (o.now[j] > height - 3) level++;
         }
-        return height > best + 2.5f;
+        return level < 3 || 4 * level < open;
     }
 
     /** Echa arena en una columna. Devuelve false si ahi no se puede. */
@@ -165,7 +169,7 @@ public final class Silt {
     }
 
     /** Ningun fondo de verdad se levanta mas que esto, ni por encima de como estaba ni por encima de lo que tiene enterrado. */
-    private static final float HEAP = 26, COVER = 9;
+    private static final float HEAP = 15, COVER = 6;
 
     /** Lo que se salga de toda medida, por dos cascos que se disputan la misma columna o por un hueco sin salida, se lo lleva la corriente: antes que una torre de arena de cien metros. */
     private static void tame(Tile t, int i) {
@@ -342,7 +346,7 @@ public final class Silt {
 
     /** Pendiente que aguanta la arena en cada sitio: un poco distinta, para que el monton no salga a compas. */
     private static float slope(int x, int z) {
-        return (float) (0.47 + 0.05 * Math.sin(x * 0.37 + z * 0.23) + 0.05 * Math.sin(z * 0.41 - x * 0.19 + 1.3));
+        return (float) (0.40 + 0.05 * Math.sin(x * 0.37 + z * 0.23) + 0.05 * Math.sin(z * 0.41 - x * 0.19 + 1.3));
     }
 
     /** Un paso de corrimiento. Devuelve cuantas columnas siguen moviendose. */
@@ -384,6 +388,11 @@ public final class Silt {
                 o.now[j] += flow;
                 tame(o, j);
                 touch(o, j, nx, nz);
+            }
+            // Un pilar que no tiene por donde resbalar se deshace solo.
+            if (here == start && here - t.first[i] > 3 && here > t.deck[i] + 1 && boxed(x, z, here)) {
+                here = Math.max(Math.max(t.first[i] + 1, t.deck[i]), here - 1);
+                t = tile(x, z);
             }
             if (here == start) continue;
             t.now[i] = here;

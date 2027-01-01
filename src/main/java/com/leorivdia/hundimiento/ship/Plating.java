@@ -313,6 +313,10 @@ final class Plating {
     /** Un hueco con los bordes doblados hacia way: hacia fuera si ha reventado, hacia dentro si algo lo ha atravesado. */
     void hole(double x, double y, double z, Vector3d way, double long_, double tall, double depth) {
         if (off() || way.lengthSquared() < 1e-6) return;
+        // Dos bordes levantados en el mismo sitio se suman y la chapa acaba volando.
+        BlockPos c = ship.body.getPlot().getCenterBlock();
+        for (Strain.Entry e : entries)
+            if (e instanceof Strain.Dent d && d.kind == Strain.CURL && Math.hypot(Math.hypot(x - c.getX() - d.cx, y - c.getY() - d.cy), z - c.getZ() - d.cz) < 0.8 * (d.a + Math.max(1, long_))) return;
         RandomSource r = ship.level().random;
         double[] t = along(way);
         List<Strain.Entry> all = new ArrayList<>();

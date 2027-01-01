@@ -35,14 +35,17 @@ final class Aftermath {
     private int nextPearl = 600;
 
     private final Decay decay;
+    private final Collapse collapse;
 
     Aftermath(Ship ship) {
         this.ship = ship;
         decay = new Decay(ship);
+        collapse = new Collapse(ship);
     }
 
     void save(CompoundTag data) {
         if (lying > 0) data.putLong("posado", lying);
+        if (collapse.done() > 0) data.putInt("derrumbes", collapse.done());
         if (drifted.isEmpty()) return;
         long[] at = drifted.keySet().toLongArray();
         int[] how = new int[at.length];
@@ -53,6 +56,7 @@ final class Aftermath {
 
     void load(CompoundTag data) {
         lying = data.getLong("posado");
+        collapse.resume(data.getInt("derrumbes"));
         long[] at = data.getLongArray("arrastre");
         int[] how = data.getIntArray("arrastre_alto");
         for (int i = 0; i < Math.min(at.length, how.length); i++) drifted.put(at[i], how[i] / 100f);
@@ -68,6 +72,7 @@ final class Aftermath {
         if (!ship.sunk()) return;
         lying++;
         decay.tick(level, now);
+        collapse.tick(level, now);
         // Todavia un rato le va saliendo el aire que le quedaba en los rincones.
         if (lying < 3600 && lying % (30 + lying / 40) == 0) seethe(level, 1 - lying / 3600.0);
         if (lying % 20 != 0) return;

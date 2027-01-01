@@ -33,6 +33,8 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
             switch (block.kind) {
                 case COWL -> cowl(s, block.paint);
                 case BOLLARD -> bollard(s, block.paint);
+                case CAPSTAN -> capstan(s, block.paint);
+                case WINDLASS -> windlass(s, block.paint);
                 case NEST -> nest(s, block.paint);
                 case SCREW_3 -> screw(s, block.paint, 3, 3.58, 0.52, 4.9);
                 case SCREW_4 -> screw(s, block.paint, 4, 2.55, 0.50, 4.0);
@@ -73,6 +75,52 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
             s.tube(new Vector3f[]{at(x, 0.58, 0.5), at(x, 0.61, 0.5), at(x, 0.68, 0.5), at(x, 0.71, 0.5)}, new float[]{0.135f, 0.19f, 0.19f, 0.13f}, 12, paint, false);
             s.disc(at(x, 0.71, 0.5), at(0, 1, 0), 0.13f, 12, paint);
         }
+    }
+
+    private static final int BRASS = 0xB08A4A;
+
+    /** Un tambor de cintura estrecha con sus costillas, que gira de pie, y la tapa de bronce. */
+    private static void capstan(Shape3 s, int paint) {
+        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.14, 0.5), at(0.5, 0.16, 0.5)}, new float[]{0.48f, 0.46f, 0.36f}, 20, paint, false);
+        s.disc(at(0.5, 0.15, 0.5), at(0, 1, 0), 0.47f, 20, paint);
+        double[] y = {0.14, 0.24, 0.42, 0.62, 0.78, 0.84, 0.95, 1.0}, r = {0.36, 0.29, 0.25, 0.27, 0.35, 0.43, 0.43, 0.36};
+        Vector3f[] path = new Vector3f[y.length];
+        float[] round = new float[y.length];
+        for (int k = 0; k < y.length; k++) {
+            path[k] = at(0.5, y[k], 0.5);
+            round[k] = (float) r[k];
+        }
+        s.tube(path, round, 20, paint, false);
+        for (int k = 0; k < 8; k++) {
+            double a = Math.PI / 4 * k, c = Math.cos(a), d = Math.sin(a);
+            Vector3f[] rib = new Vector3f[5];
+            float[] thin = new float[5];
+            for (int i = 0; i < 5; i++) {
+                rib[i] = at(0.5 + c * (r[i] + 0.015), y[i] + (i == 0 ? 0.02 : 0), 0.5 + d * (r[i] + 0.015));
+                thin[i] = 0.035f;
+            }
+            s.tube(rib, thin, 5, paint, false);
+        }
+        s.disc(at(0.5, 1.0, 0.5), at(0, 1, 0), 0.36f, 20, paint);
+        s.tube(new Vector3f[]{at(0.5, 1.0, 0.5), at(0.5, 1.03, 0.5)}, new float[]{0.24f, 0.22f}, 16, BRASS, false);
+        s.disc(at(0.5, 1.03, 0.5), at(0, 1, 0), 0.22f, 16, BRASS);
+    }
+
+    /** El barboten: ancho y bajo, con la garganta en la que encajan los eslabones y el freno alrededor. */
+    private static void windlass(Shape3 s, int paint) {
+        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.1, 0.5)}, new float[]{0.95f, 0.93f}, 24, paint, false);
+        s.disc(at(0.5, 0.1, 0.5), at(0, 1, 0), 0.93f, 24, paint);
+        double[] y = {0.1, 0.2, 0.22, 0.34, 0.46, 0.48, 0.60, 0.62, 0.70, 0.78}, r = {0.66, 0.66, 0.78, 0.60, 0.78, 0.84, 0.84, 0.74, 0.70, 0.46};
+        Vector3f[] path = new Vector3f[y.length];
+        float[] round = new float[y.length];
+        for (int k = 0; k < y.length; k++) {
+            path[k] = at(0.5, y[k], 0.5);
+            round[k] = (float) r[k];
+        }
+        s.tube(path, round, 24, paint, false);
+        s.disc(at(0.5, 0.78, 0.5), at(0, 1, 0), 0.46f, 24, paint);
+        s.tube(new Vector3f[]{at(0.5, 0.78, 0.5), at(0.5, 0.86, 0.5)}, new float[]{0.20f, 0.17f}, 14, BRASS, false);
+        s.disc(at(0.5, 0.86, 0.5), at(0, 1, 0), 0.17f, 14, BRASS);
     }
 
     private static void box(Shape3 s, double x0, double y0, double z0, double x1, double y1, double z1, int c) {

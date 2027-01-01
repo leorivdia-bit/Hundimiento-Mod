@@ -343,5 +343,7 @@
   "block.hundimiento.bita_negra": "Mooring Bollard",
   "block.hundimiento.cofa_ocre": "Crow's Nest",
   "block.hundimiento.helice_tres": "Three-Bladed Bronze Propeller",
-  "block.hundimiento.helice_cuatro": "Four-Bladed Bronze Propeller"
+  "block.hundimiento.helice_cuatro": "Four-Bladed Bronze Propeller",
+  "block.hundimiento.cabrestante_negro": "Capstan",
+  "block.hundimiento.molinete_negro": "Anchor Windlass"
 }

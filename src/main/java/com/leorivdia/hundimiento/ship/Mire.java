@@ -25,7 +25,7 @@ import org.joml.Vector3dc;
 final class Mire {
     private static final int MOST = 1400;
     /** Parte de la arena apartada que sale a los lados; el resto se aprieta debajo. */
-    private static final double KEEP = 0.7;
+    private static final double KEEP = 0.38;
     /** Lo que crece la resistencia por cada m/s: el barro agarra algo mas cuanto mas deprisa se le aparta. */
     private static final double DRAG = 0.1;
     /**

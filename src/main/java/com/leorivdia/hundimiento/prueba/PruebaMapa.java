@@ -177,7 +177,7 @@ public final class PruebaMapa {
                 buried = Math.min(buried, 450);
                 calm = Math.min(calm, 9000);
             }
-            if (s != null && buried > 600 && carried < 900) {
+            if (s != null && (buried > 600 || carried > 0) && carried < 900) {
                 carried++;
                 if (carried < 120) com.leorivdia.hundimiento.ship.Volcado.carry(s, 3);
                 if (carried == 120) com.leorivdia.hundimiento.ship.Volcado.carry(s, 0);

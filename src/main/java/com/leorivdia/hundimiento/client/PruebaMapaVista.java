@@ -108,6 +108,27 @@ final class PruebaMapaVista {
                 from.y = Math.max(from.y, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, (int) Math.floor(from.x), (int) Math.floor(from.z)) + 9);
                 PruebaCliente.aim(level, from, to);
             });
+        } else if (v.name.startsWith("otra")) {
+            // Respecto al corte de la otra mitad: el centro de la manga, la quilla y el extremo de proa.
+            if (since % 4 == 0) PruebaCliente.server(level -> {
+                ServerSubLevel other = null;
+                long most = 0;
+                for (var b : SubLevelContainer.getContainer(level).getAllSubLevels()) {
+                    if (b == hull.body() || b.isRemoved() || !(b instanceof ServerSubLevel sub)) continue;
+                    var box = sub.getPlot().getBoundingBox();
+                    long size = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+                    if (size > most) {
+                        most = size;
+                        other = sub;
+                    }
+                }
+                if (other == null) return;
+                var box = other.getPlot().getBoundingBox();
+                Vector3d cut = new Vector3d((box.minX() + box.maxX() + 1) / 2.0, box.minY(), box.maxZ());
+                Vector3d from = other.logicalPose().transformPosition(new Vector3d(cut).add(v.from.x, v.from.y, v.from.z)), to = other.logicalPose().transformPosition(new Vector3d(cut).add(v.to.x, v.to.y, v.to.z));
+                from.y = Math.max(from.y, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, (int) Math.floor(from.x), (int) Math.floor(from.z)) + 4);
+                PruebaCliente.aim(level, from, to);
+            });
         } else if (v.name.startsWith("popa") && System.getenv("MAPA_CAMARAS").contains("partido")) {
             if (since % 4 == 0) PruebaCliente.server(level -> {
                 ServerSubLevel other = null;

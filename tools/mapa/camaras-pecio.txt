@@ -5,3 +5,9 @@ desde-arriba 70 120 150 14 16 134 200
 popa-del-pecio -40 40 -50 14 16 40 260
 proa-cerca 40 34 292 12 22 245 120
 cubierta-hundida 22 44 200 14 28 130 120
+corte-proa 32 34 66 15 17 112 160
+corte-proa-cerca 8 30 88 16 20 112 100
+otra-corte 20 34 46 0 16 -2 200
+otra-corte-cerca -8 26 24 2 16 -4 100
+otra-costado 90 40 -40 0 16 -55 160
+restos 48 14 120 40 2 150 100
