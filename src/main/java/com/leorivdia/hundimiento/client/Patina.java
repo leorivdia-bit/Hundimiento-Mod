@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class Patina {
     /** Pasos que da un trozo desde que se hunde hasta el final. */
     private static final int STEPS = 96, STAGES = 8;
+    private static final float FASTEST = 1 / 1800f;
 
     private static final class Wreck {
         final long plot;
@@ -46,6 +47,8 @@ public final class Patina {
         /** Lo que un punto de la parcela queda por encima del mar: x, y, z y lo que se suma. null si no asoma nada. */
         volatile double[] over;
         int[] drawn = new int[0];
+        /** Lo que se esta ensenando: va detras de lo que tiene de verdad, sin saltos. */
+        volatile float shown;
 
         Wreck(long plot, float age, float pace, Direction up, long since) {
             this.plot = plot;
@@ -55,8 +58,18 @@ public final class Patina {
             this.since = since;
         }
 
-        float now(long time) {
+        private float real(long time) {
             return Math.max(0, Math.min(1, age + pace * (time - since)));
+        }
+
+        float now(long time) {
+            return shown;
+        }
+
+        /** Aunque alguien acelere el tiempo, a la vista el oxido avanza poco a poco: como mucho, un siglo en minuto y medio. */
+        void creep(long time) {
+            float goal = real(time);
+            shown = shown + Math.max(-FASTEST, Math.min(FASTEST, goal - shown));
         }
     }
 
@@ -82,7 +95,7 @@ public final class Patina {
 
     static void receive(PatinaPayload p) {
         WAITING.put(p.ship(), p);
-        tick();
+        tick(false);
     }
 
     private static double[] over(ClientShip ship, ClientSubLevel body) {
@@ -94,6 +107,10 @@ public final class Patina {
     }
 
     static void tick() {
+        tick(true);
+    }
+
+    private static void tick(boolean stepped) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         time = mc.level.getGameTime();
@@ -106,6 +123,8 @@ public final class Patina {
             BlockPos center = body.getPlot().getCenterBlock();
             Wreck old = WRECKS.get(p.ship()), fresh = new Wreck(key(center.getX(), center.getZ()), p.age(), p.pace(), Direction.from3DDataValue(p.up()), time);
             if (old != null && old.up == fresh.up) fresh.drawn = old.drawn;
+            // Al encontrarse un pecio ya viejo se le ve viejo; el que envejece delante de uno, poco a poco.
+            fresh.shown = old != null ? old.shown : p.age();
             WRECKS.put(p.ship(), fresh);
             all = WRECKS.values().toArray(new Wreck[0]);
         }
@@ -124,6 +143,7 @@ public final class Patina {
             double depth = (ship.sea > -1e8 ? ship.sea : mc.level.getSeaLevel()) - body.logicalPose().position().y();
             w.shallow = (float) Math.max(0, Math.min(1, (45 - depth) / 30));
             w.deep = (float) Math.max(0, Math.min(1, (depth - 15) / 120));
+            if (stepped) w.creep(time);
             float age = w.now(time);
             for (int i = 0; i < n; i++) if (age > 0 && (int) (age * STEPS) - w.drawn[i] > 2) behind++;
             for (int k = 0; k < (late > 12 ? n : Math.min(n, 40)) && budget > 0; k++) {

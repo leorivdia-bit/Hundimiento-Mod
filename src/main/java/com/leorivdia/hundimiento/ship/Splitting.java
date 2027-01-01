@@ -128,6 +128,7 @@ public final class Splitting {
     private int cursor, wait, ticket, patience;
     private long askedAt;
     private boolean told, visible;
+    private dev.ryanhcode.sable.api.physics.constraint.@Nullable PhysicsConstraintHandle aside;
     private final Set<UUID> drawing = new HashSet<>();
     private long spent;
 
@@ -186,6 +187,8 @@ public final class Splitting {
             finish();
             return true;
         }
+        // Las dos mitades estan una dentro de otra hasta que se las une con la bisagra: que el motor de fisicas no pierda el tiempo en separarlas.
+        if (aside == null && hinge != null) aside = Hinge.passage(level, host.body, guest);
         if (cursor < moved.size()) {
             move();
             return false;
@@ -403,6 +406,8 @@ public final class Splitting {
         SECRET.remove(host.body.getPlot());
         ASKED.remove(ticket);
         host.moving = false;
+        if (aside != null && aside.isValid()) aside.remove();
+        aside = null;
         if (!host.body.isRemoved()) host.adopt();
     }
 

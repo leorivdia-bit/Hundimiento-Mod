@@ -2181,6 +2181,8 @@ public final class Ship {
     }
 
     private double[] shape;
+    private double heavy = Double.NaN, nod;
+    private @Nullable HullGrid heavyOf;
     private long shapeAt = Long.MIN_VALUE;
 
     /**
@@ -2193,6 +2195,10 @@ public final class Ship {
         if (shape == null || now - shapeAt > 200) {
             shape = Mire.shape(grid, up);
             shapeAt = now;
+            if (heavyOf != grid) {
+                heavyOf = grid;
+                heavy = slender > 0 && grid.solid.length < 4_000_000 ? com.leorivdia.hundimiento.core.Mould.heavy(Moulding.copy(this, grid), sim.alongX) : Double.NaN;
+            }
         }
         double area = shape[0], height = shape[1], load = com.leorivdia.hundimiento.core.Soil.load(height, mass / (area * height)) * area;
         double part = Math.min(1, mass / (area * height * com.leorivdia.hundimiento.core.Soil.MOVING)) * dt, mix = Math.min(1, fall / 0.9);
@@ -2206,9 +2212,29 @@ public final class Ship {
         double water = WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length() * (simVolume + roomVolume);
         double ax = 0.9 * (y + z) / (y + z + 2 * x), ay = 0.9 * (x + z) / (x + z + 2 * y), az = 0.9 * (x + y) / (x + y + 2 * z);
         turn.fma(-1.5, linear.cross(tmp.set(ax * linear.x, ay * linear.y, az * linear.z).mul(water), new Vector3d()));
-        turn.add(sim.dragTorqueX, sim.dragTorqueY, sim.dragTorqueZ).mul(part);
+        turn.add(sim.dragTorqueX, sim.dragTorqueY, sim.dragTorqueZ);
+        // Lo que pesa bajo el agua no cae en el centro de lo que pesan los bloques: si la parte maciza queda hacia una punta, esa punta va delante.
+        if (!Double.isNaN(heavy)) {
+            double off = heavy - (sim.alongX ? body.getMassTracker().getCenterOfMass().x() - sim.layout.ox : body.getMassTracker().getCenterOfMass().z() - sim.layout.oz);
+            turn.fma(-load, (sim.alongX ? tmp.set(off, 0, 0) : tmp.set(0, 0, off)).cross(up));
+        }
+        double length = sim.alongX ? x : z, speed = linear.length();
+        if (slender > 0) {
+            // En los ensayos con modelos, las dos mitades del Titanic bajaban cabeceando: pican, se enderezan, se paran y vuelven a picar. Sale del agua que se desprende de la popa y de la proa
+            // por turnos. Cada cuanto lo dice el numero de Strouhal (0,12 por la manga); la fuerza esta ajustada para que el vaiven sea de unos diez grados, como en esos ensayos.
+            nod += dt * 2 * Math.PI * 0.12 * speed / Math.max(4, Math.min(x, z)) * (1 + 0.5 * level.random.nextGaussian());
+            double heave = 0.1 * 0.5 * WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length() * speed * speed * area * length * Math.sin(nod + body.getUniqueId().hashCode());
+            if (sim.alongX) turn.z += heave;
+            else turn.x += heave;
+            // Para cabecear hay que mover tambien toda el agua de los lados: pesa mas que al girar sobre la quilla.
+            if (sim.alongX) turn.z /= 1.6;
+            else turn.x /= 1.6;
+        }
+        turn.mul(part);
         inertia.transform(angular, tmp);
-        turn.fma(-Math.min(0.2, 0.3 * dt), tmp);
+        // Contra el balanceo y el giro frenan los costados y las casetas; el cabeceo ya lo frena lo que tiene que apartar cada punta.
+        double calm = Math.min(0.2, 0.3 * dt), still = slender > 0 ? Math.min(0.2, 0.05 * dt) : calm;
+        turn.sub(tmp.x * (sim.alongX ? calm : still), tmp.y * calm, tmp.z * (sim.alongX ? still : calm));
         // Medio barco que baja con la rotura por delante no corta el agua: va dando vueltas, como la popa del Titanic.
         if (!breaks.isEmpty() && fall > 0.8 && partings.isEmpty() && body.boundingBox().maxY() < seaHeight() - 8) {
             double want = (body.getUniqueId().hashCode() & 1) == 0 ? 0.09 : -0.09, spin = angular.dot(up);

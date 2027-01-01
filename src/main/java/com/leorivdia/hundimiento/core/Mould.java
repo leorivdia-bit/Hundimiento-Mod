@@ -215,6 +215,7 @@ public final class Mould {
                 return count / 2.0;
             }
         }, grain);
+        if (to != Integer.MAX_VALUE) frame.ballast = 0.2;
         frame.brisk = !Boolean.getBoolean("despacio");
         frame.pace();
         frame.mix(hull.ox * 31 + hull.oz * 17 + count);
@@ -265,6 +266,19 @@ public final class Mould {
      * doblara aqui mas de lo que llega a doblarse el barco, cada mitad saldria curvada hacia el lado contrario. sense vale 1 si se abre por la cubierta y -1 si se abre por la quilla.
      */
     public Result rip(int sense, double turn) {
+        // Un barco que se esta partiendo no puede esperar: aqui ayudan todos los que haya.
+        try (Gang gang = new Gang(Math.max(helpers, Math.min(5, Runtime.getRuntime().availableProcessors() / 2 - 1)))) {
+            frame.gang = gang;
+            return tear(sense, turn);
+        } finally {
+            frame.gang = null;
+        }
+    }
+
+    /** Lo deprisa que giran las puntas de la ventana, en radianes por segundo cada una. */
+    static final double HASTE = 0.35;
+
+    private Result tear(int sense, double turn) {
         Frame f = frame;
         int first = Integer.MAX_VALUE, last = Integer.MIN_VALUE;
         for (int i = 0; i < f.n; i++) {
@@ -280,7 +294,7 @@ public final class Mould {
         double angle = 0, loose = -1, full = Math.toRadians(turn);
         int steps = 0;
         while (angle < full) {
-            double rate = Math.min(1, f.time / 0.25) * 0.12;
+            double rate = Math.min(1, f.time * 0.48 / HASTE) * HASTE;
             // El eje va de banda a banda.
             int over = axis == 2 ? 0 : 2;
             double way = axis == 2 ? sense : -sense;
@@ -301,7 +315,10 @@ public final class Mould {
         double at = f.time;
         Arrays.fill(f.weight, 0);
         double until = f.time + 0.3;
-        while (f.time < until) {
+        double full_ = f.kinetic();
+        for (int calm = 1; f.time < until; calm++) {
+            // En cuanto deja de moverse no hay mas que esperar.
+            if (calm % 60 == 0 && f.kinetic() < 0.004 * full_) break;
             f.advance(() -> {
                 double k = 1 - 14 * f.step;
                 for (int i = 0; i < f.v.length; i++) {
@@ -602,6 +619,35 @@ public final class Mould {
 
     /** Hasta que altura llega el casco: por encima solo hay casetas, que son de chapa fina. Lo mas alto que todavia ocupa casi todo el largo. */
     private int deck(int low, int high) {
+        return deck(hull, low, high);
+    }
+
+    /**
+     * Donde esta, a lo largo del barco, el centro de lo que pesa bajo el agua. En el juego cada bloque pesa lo suyo por su material, pero en un barco la chapa del casco es tres veces mas gruesa que
+     * la de las casetas, la madera no pesa nada en el mar, y calderas y maquinas son macizas. Los repartos son estimados. Devuelve NaN si no hay nada que pese.
+     */
+    public static double heavy(Hull h, boolean alongX) {
+        int low = h.ny, high = -1, layer = h.nx * h.nz;
+        for (int i = 0; i < h.what.length; i++) if (h.what[i] > LOOSE) {
+            low = Math.min(low, i / layer);
+            high = i / layer;
+        }
+        if (high < 0) return Double.NaN;
+        int deck = deck(h, low, high);
+        double all = 0, sum = 0;
+        for (int i = 0; i < h.what.length; i++) {
+            int kind = h.what[i];
+            if (kind <= LOOSE || kind == GLASS) continue;
+            int role = kind - OWN;
+            boolean wood = kind == WOOD || role == TIMBER;
+            double w = wood ? 0.05 : i / layer > deck ? 0.35 : kind == STEEL ? 1 : role == RIVETED || role == WELDED ? 1.3 : role == DOUBLE_BOTTOM ? 1.2 : role == ALUMINIUM || role == GRP || role == CARBON ? 0.4 : role == SAIL || role == CONTAINER ? 0.2 : 0.8;
+            all += w;
+            sum += w * (0.5 + (alongX ? i % layer % h.nx : i % layer / h.nx));
+        }
+        return all > 0 ? sum / all : Double.NaN;
+    }
+
+    private static int deck(Hull hull, int low, int high) {
         int[] rows = new int[hull.ny];
         boolean alongX = hull.nx >= hull.nz;
         int n = alongX ? hull.nx : hull.nz, most = 0;
@@ -768,6 +814,8 @@ public final class Mould {
 
     /** Un trozo suelto de menos bloques que estos ya no es parte del pecio: es chatarra a su alrededor. */
     private static final int SCRAP = 30;
+    /** Y al partirse, todo lo que no siga unido a una de las dos mitades se va al fondo, salvo que sea un pedazo de barco entero. */
+    private static final int ADRIFT = 400;
 
     /** Lo que se han movido las esquinas de cada bloque macizo, para las pruebas. */
     float[] shape;
@@ -868,7 +916,7 @@ public final class Mould {
         int main = f.group();
         int[] size = new int[f.n + 2];
         for (int i : solid) size[f.groupOf(node[i] - 1)]++;
-        if (ends != null) for (int[] e : ends) for (int i : e) size[f.groupOf(i)] = SCRAP;
+        if (ends != null) for (int[] e : ends) for (int i : e) size[f.groupOf(i)] = ADRIFT;
         for (int s : size) if (s > 0) r.pieces++;
         int total = hull.what.length, layer = hull.nx * hull.nz;
         // Donde acaba cada celda de antes: indice nuevo mas uno, o -1 si se pierde.
@@ -888,7 +936,7 @@ public final class Mould {
                 dy += corners[24 * k + 3 * c + 1] / 8;
                 dz += corners[24 * k + 3 * c + 2] / 8;
             }
-            if (!(Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 300) || f.groupOf(g) != main && size[f.groupOf(g)] < SCRAP) {
+            if (!(Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 300) || f.groupOf(g) != main && size[f.groupOf(g)] < (half != null ? ADRIFT : SCRAP)) {
                 to[from] = -1;
                 continue;
             }
@@ -1128,17 +1176,123 @@ public final class Mould {
         }
     }
 
+    /** Lo que queda de grueso en el mismo borde de un desgarro, en bloques, y a cuantos bloques de el ya esta entero. */
+    private static final float EDGE = 0.10f;
+    private static final int TAPER = 3;
+
+    /**
+     * Una chapa rasgada es una hoja, no una fila de ladrillos: cerca del desgarro cada bloque se afina hasta quedarse en casi nada, por dentro en el costado y por debajo en las
+     * cubiertas, para que la cara que se ve siga entera; y el borde no queda recto, sino a dentelladas. Devuelve las esquinas ya afinadas.
+     */
+    private float[] sharpen(float[] corners, int[] to, int[] order) {
+        int nx = hull.nx, ny = hull.ny, nz = hull.nz, layer = nx * nz, px = nx + 1, pz = nz + 1, floor = px * pz;
+        int[] step = {1, layer, nx};
+        byte[] normal = new byte[solid.length], torn = new byte[solid.length];
+        // Lo lejos que queda cada esquina de la rejilla del desgarro mas cercano, contando por la chapa.
+        byte[] off = new byte[floor * (ny + 1)];
+        Arrays.fill(off, (byte) TAPER);
+        boolean any = false;
+        for (int k = 0; k < solid.length; k++) {
+            int i = solid[k], best = 9, axis = 1;
+            for (int a : new int[]{1, 0, 2}) {
+                int near = 0;
+                for (int w = -1; w <= 1; w += 2) {
+                    int j = i + w * step[a];
+                    if (j >= 0 && j < hull.what.length && hull.what[j] > LOOSE) near++;
+                }
+                if (near < best) {
+                    best = near;
+                    axis = a;
+                }
+            }
+            normal[k] = (byte) (best == 2 ? 3 : axis);
+            for (int a = 0; a < 3; a++) for (int w = 0; w < 2; w++) {
+                int j = i + (w == 0 ? -step[a] : step[a]);
+                if (a == normal[k] || j < 0 || j >= hull.what.length || hull.what[j] <= LOOSE || node[j] == 0) continue;
+                if (to[j] > 0 && !parted(node[i] - 1, node[j] - 1, a, w == 1)) continue;
+                torn[k] |= (byte) (1 << 2 * a + w);
+            }
+            if (torn[k] == 0 || normal[k] == 3) continue;
+            any = true;
+            for (int c = 0; c < 8; c++) if (edge(torn[k], c)) off[knot(i, c, nx, layer, px, floor)] = 0;
+        }
+        if (!any) return corners;
+        for (int turn = 1; turn < TAPER; turn++) for (int k = 0; k < solid.length; k++) {
+            int i = solid[k];
+            if (normal[k] == 3) continue;
+            for (int c = 0; c < 8; c++) {
+                int from = off[knot(i, c, nx, layer, px, floor)];
+                if (from >= turn) continue;
+                for (int a = 0; a < 3; a++) {
+                    if (a == normal[k]) continue;
+                    int there = knot(i, c ^ 1 << a, nx, layer, px, floor);
+                    if (off[there] > from + 1) off[there] = (byte) (from + 1);
+                }
+            }
+        }
+        float[] out = corners.clone();
+        double middle = nx / 2.0, half = nz / 2.0;
+        for (int k = 0; k < solid.length; k++) {
+            int a = normal[k], i = solid[k], x = i % layer % nx, z = i % layer / nx;
+            if (a == 3) continue;
+            // Que cara se queda donde esta: la de arriba en una cubierta, la de fuera en un costado.
+            int keep = a == 1 || (a == 0 ? x >= middle : z >= half) ? 1 : 0;
+            for (int c = 0; c < 8; c++) {
+                int at = knot(i, c, nx, layer, px, floor), d = off[at];
+                if (d >= TAPER) continue;
+                int o = 24 * k + 3 * c;
+                if ((c >> a & 1) != keep) {
+                    float part = EDGE + (1 - EDGE) * d / TAPER;
+                    int q = 24 * k + 3 * (c ^ 1 << a), sign = keep == 1 ? 1 : -1;
+                    for (int e = 0; e < 3; e++) {
+                        float across = corners[q + e] - corners[o + e] + (e == a ? sign : 0);
+                        out[o + e] = corners[q + e] + (e == a ? sign : 0) - part * across;
+                    }
+                }
+                if (d > 0) continue;
+                // A dentelladas: cada esquina del borde se queda corta lo que le toque. La comparten los bloques de su mismo lado.
+                for (int e = 0; e < 3; e++) {
+                    int w = c >> e & 1;
+                    if (e == a || (torn[k] >> 2 * e + w & 1) == 0) continue;
+                    int h = (at - (c >> a & 1) * (a == 0 ? 1 : a == 1 ? floor : px)) * 0x9E3779B1 + 0x51ED27 * (2 * e + w);
+                    float bite = 0.55f * ((h ^ h >>> 15) & 255) / 255f;
+                    int q = 24 * k + 3 * (c ^ 1 << e);
+                    for (int f = 0; f < 3; f++) out[o + f] += bite * (corners[q + f] - corners[24 * k + 3 * c + f] + (f == e ? w == 1 ? -1 : 1 : 0));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static int knot(int i, int c, int nx, int layer, int px, int floor) {
+        return i % layer % nx + (c & 1) + px * (i % layer / nx + (c >> 2)) + floor * (i / layer + (c >> 1 & 1));
+    }
+
+    /** Si esa esquina cae en alguna de las caras por las que se ha rasgado. */
+    private static boolean edge(int torn, int c) {
+        for (int a = 0; a < 3; a++) if ((torn >> 2 * a + (c >> a & 1) & 1) != 0) return true;
+        return false;
+    }
+
+    /** Si la union entre esas dos piezas, que eran vecinas por ese eje, esta rota. */
+    private boolean parted(int g, int h, int axis, boolean up) {
+        if (g == h) return false;
+        int bond = up ? frame.up[3 * g + axis] : frame.down[3 * g + axis];
+        return bond < 0 || frame.cut[bond];
+    }
+
     /** El dibujo, en trozos de unos miles de bloques para que quepan en un paquete. */
     private void cast(Result r, int[] to, float[] corners, boolean drawn) {
         int layer = hull.nx * hull.nz, most = 9000, n = 0, blow = java.util.concurrent.ThreadLocalRandom.current().nextInt() | 1;
         int[] cells = new int[3 * most], order = new int[to.length];
         for (int k = 0; k < solid.length; k++) order[solid[k]] = k + 1;
+        float[] sharp = sharpen(corners, to, order);
         byte[] step = new byte[3 * most], by = new byte[24 * most];
         float[] mine = new float[24];
         for (int i = 0; i < to.length; i++) {
             if (to[i] <= 0) continue;
             int x = i % layer % hull.nx, y = i / layer, z = i % layer / hull.nx, t = to[i] - 1, sx = t % layer % hull.nx - x, sy = t / layer - y, sz = t % layer / hull.nx - z;
-            if (order[i] > 0) System.arraycopy(corners, 24 * (order[i] - 1), mine, 0, 24);
+            if (order[i] > 0) System.arraycopy(sharp, 24 * (order[i] - 1), mine, 0, 24);
             else if (host[i] > 0 && rides(i)) carried(i, mine);
             else if (host[i] > 0) {
                 int old = solid[host[i] - 1];

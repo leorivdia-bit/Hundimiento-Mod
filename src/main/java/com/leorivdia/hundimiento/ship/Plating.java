@@ -365,6 +365,7 @@ final class Plating {
     /** Lo que ha envejecido en el fondo, de 0 a 1, y cuando se conto por ultima vez, o -1 si ahora no envejece. */
     private double aged;
     private long counted = -1;
+    private double toldAge;
     private int turn = 1;
     private final Map<UUID, Integer> told = new HashMap<>();
 
@@ -377,7 +378,11 @@ final class Plating {
             if (counted < 0) turn++;
             else aged = Math.min(1, aged + Math.max(0, now - counted) / (hours * 72000));
             counted = now;
-            if (now % 6000 == 0) turn++;
+            // Con el tiempo acelerado, o si se cambia lo que tarda, se vuelve a contar a menudo; si no, cada cinco minutos.
+            if (now % 6000 == 0 || now % 20 == 0 && aged - toldAge > 0.01) {
+                turn++;
+                toldAge = aged;
+            }
         } else if (counted >= 0) {
             counted = -1;
             turn++;

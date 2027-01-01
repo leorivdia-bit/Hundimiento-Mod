@@ -91,10 +91,10 @@ public final class Backbone {
             ratio *= 1 + 0.1 * tired;
         }
         // Partirse no puede esperar a las cuentas: cuando se ve venir, se van haciendo.
-        if (!hit && ratio > 0.97 && ship.woundCount() + sim.totalWater() > 20 && !Rupture.rushed(ship.level())) {
+        if (!hit && ratio > 0.93 && ship.woundCount() + sim.totalWater() > 20 && !Rupture.rushed(ship.level())) {
             int at = b.slice() + (sim.alongX ? sim.layout.ox : sim.layout.oz);
             if (ahead == null || !ahead.serves(ship, sim.alongX, at, b.fromTop()) && ahead.ready()) ahead = Rupture.start(ship, sim.alongX, at, b.fromTop(), (int) length);
-        } else if (ratio < 0.9) ahead = null;
+        } else if (ratio < 0.86) ahead = null;
         // Un barco sano nunca se parte por su propio peso, por raro que sea su reparto de bloques.
         boolean hurt = hit || ship.woundCount() > 20 || sim.totalWater() > 0.03 * sim.layout.totalRoomCells();
         if (!hurt || ratio < 1) {

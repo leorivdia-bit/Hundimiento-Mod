@@ -756,6 +756,37 @@ public final class FloodSim {
         formX = k * (slender(lx, ly, lz) * s.areaX + skin);
         formY = k * (Math.max(0.6, slender(ly, lx, lz)) * 1.2 * s.areaY + skin);
         formZ = k * (slender(lz, ly, lx) * s.areaZ + skin);
+        shareX = share(s, total, 0);
+        shareY = share(s, total, 1);
+        shareZ = share(s, total, 2);
+    }
+
+    /** De lo que frena el casco en cada eje, lo que le toca a cada grupo de bloques, comparado con lo que le tocaria por su volumen. */
+    private float[] shareX, shareY, shareZ;
+
+    /**
+     * Lo que frena el agua es lo que ve por delante, no lo que hay dentro: una fila de bloques de treinta de hondo frena lo mismo que una de cinco. Por eso una punta estrecha y maciza
+     * baja antes que una panza ancha y hueca. Cada fila se lleva lo que tapa, repartido entre los suyos; en total sigue siendo lo mismo.
+     */
+    private static float[] share(SolidBricks s, double total, int axis) {
+        float[] p = axis == 0 ? s.y : s.x, q = axis == 2 ? s.y : s.z, out = new float[s.count];
+        int size = s.count == 0 ? 1 : s.grain;
+        java.util.HashMap<Long, double[]> rows = new java.util.HashMap<>();
+        long[] key = new long[s.count];
+        for (int b = 0; b < s.count; b++) {
+            key[b] = (long) ((int) p[b] / size) << 32 | (int) q[b] / size;
+            double[] r = rows.computeIfAbsent(key[b], k -> new double[2]);
+            r[0] += s.volume[b];
+            // Lo tapado de la fila: como mucho la casilla entera.
+            r[1] = Math.min(size * size, r[1] + s.blocks[b]);
+        }
+        double seen = 0;
+        for (double[] r : rows.values()) seen += r[1];
+        for (int b = 0; b < s.count; b++) {
+            double[] r = rows.get(key[b]);
+            out[b] = (float) (r[1] / Math.max(1e-6, r[0]) * total / Math.max(1e-6, seen));
+        }
+        return out;
     }
 
     /**
@@ -821,6 +852,16 @@ public final class FloodSim {
             double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * (1 - fall) * wet;
             double ax = vx + wy * rz - wz * ry, ay = vy + wz * rx - wx * rz, az = vz + wx * ry - wy * rx;
             double q = -fall * s.volume[b] * (f - dry) * Math.sqrt(ax * ax + ay * ay + az * az);
+            if (shareX != null && q != 0) {
+                double fx = (k + q * shareX[b] * formX * open[ax > 0 ? 1 : 0]) * ax, fy = (k + q * shareY[b] * formY) * ay, fz = (k + q * shareZ[b] * formZ * open[az > 0 ? 3 : 2]) * az;
+                dragX += fx;
+                dragY += fy;
+                dragZ += fz;
+                dragTorqueX += ry * fz - rz * fy;
+                dragTorqueY += rz * fx - rx * fz;
+                dragTorqueZ += rx * fy - ry * fx;
+                continue;
+            }
             double fx = (k + q * formX * open[ax > 0 ? 1 : 0]) * ax, fy = (k + q * formY) * ay, fz = (k + q * formZ * open[az > 0 ? 3 : 2]) * az;
             dragX += fx;
             dragY += fy;

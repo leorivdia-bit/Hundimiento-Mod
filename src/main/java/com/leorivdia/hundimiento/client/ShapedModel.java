@@ -192,7 +192,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             for (int k = 1; k + 1 < n; k += 2) {
                 float[][] c = {side.get(0), side.get(k), side.get(k + 1), side.get(Math.min(k + 2, n - 1))};
                 Vector3f[] p = new Vector3f[4];
-                for (int i = 0; i < 4; i++) p[i] = at(face, c[i][0], c[i][1], surface(o, c[i][0], c[i][1]) + lift);
+                for (int i = 0; i < 4; i++) p[i] = at(face, brim(c[i][0]), brim(c[i][1]), surface(o, c[i][0], c[i][1]) + lift);
                 out.add(quad(p, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, face, blank, 0, color, -1, normal, light(normal, face)));
             }
         }
@@ -208,7 +208,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             return;
         }
         for (int[] t : new int[][]{{0, 1, 2}, {0, 2, 3}}) {
-            List<float[]> poly = clip(clip(List.of(c[t[0]], c[t[1]], c[t[2]]), low, 1), high, -1);
+            List<float[]> poly = clip(clip(List.of(c[t[0]], c[t[1]], c[t[2]]), low - BRIM, 1), high + BRIM, -1);
             if (poly.size() >= 3) face(quads, face, poly, normal, paint);
         }
     }
@@ -250,12 +250,19 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             Vector3f[] p = new Vector3f[4];
             float[][] uv = new float[4][];
             for (int i = 0; i < 4; i++) {
-                p[i] = at(face, c[i][0], c[i][1], c[i][2]);
+                p[i] = at(face, brim(c[i][0]), brim(c[i][1]), c[i][2]);
                 uv[i] = lying ? new float[]{clamp(p[i].x), clamp(1 - p[i].z)} : across ? new float[]{clamp(face.getAxis() == Direction.Axis.X ? p[i].x : p[i].z), c[i][1]} : new float[]{c[i][0], c[i][1]};
             }
             quads.add(quad(p, uv, look, paint[lying ? 1 : across ? 2 : 0], 0, -1, 0, normal, light));
         }
     }
+
+    /** Cada plancha monta un pelo sobre la de al lado: con los bordes a la par, por el redondeo se colaba la luz entre una y otra. */
+    private static float brim(float k) {
+        return k <= 0 ? k - BRIM : k >= 1 ? k + BRIM : k;
+    }
+
+    private static final float BRIM = 0.004f;
 
     private static Direction ahead(Direction face) {
         return face.getAxis() == Direction.Axis.X ? Direction.SOUTH : Direction.EAST;

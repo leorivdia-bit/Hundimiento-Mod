@@ -41,8 +41,8 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     /** Planchas distintas de cada clase: ver tools/remachado.py. */
     private static final int VARIANTS = 4;
     private static final ModelProperty<BlockPos> WHERE = new ModelProperty<>();
-    /** Lo que cambia en cada costado: por donde pasa la chapa si no es plana, hacia donde mira, y por donde va el filete. */
-    private record Side(float @Nullable [] o, @Nullable Vector3f normal, float @Nullable [] line) {
+    /** Lo que cambia en cada costado: por donde pasa la chapa si no es plana, hacia donde mira, por donde va el filete, y la luz que le da. */
+    private record Side(float @Nullable [] o, @Nullable Vector3f normal, float @Nullable [] line, int light) {
     }
 
     private static final ModelProperty<Side[]> SIDES = new ModelProperty<>();
@@ -142,7 +142,7 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
             }
             if (o == null && line == null) continue;
             if (sides == null) sides = new Side[6];
-            sides[d.get3DDataValue()] = new Side(o, normal, line);
+            sides[d.get3DDataValue()] = new Side(o, normal, line, net.minecraft.client.renderer.LevelRenderer.getLightColor(level, front));
         }
         if (sides != null) out.with(SIDES, sides);
         if (mark == HullBlock.Mark.PORT) {
@@ -193,7 +193,15 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
         else if (o != FLAT) ShapedModel.sheet(all, side, o, normal, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, new TextureAtlasSprite[]{sprite, sprite, sprite});
         else all.addAll(base);
         if (there != null && there.line != null && !holed) ShapedModel.line(all, side, o, normal, there.line, mark == HullBlock.Mark.STRIPE, paint, blank);
+        if (there != null && o != FLAT) all.replaceAll(q -> lit(q, there.light));
         return all;
+    }
+
+    /** Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna, y saldria un cuadrado oscuro: lleva la de fuera. */
+    private static BakedQuad lit(BakedQuad q, int light) {
+        int[] v = q.getVertices().clone();
+        for (int k = 0, stride = v.length / 4; k < 4; k++) v[k * stride + net.neoforged.neoforge.client.model.IQuadTransformer.UV2] = light;
+        return new BakedQuad(v, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), false);
     }
 
     @Override

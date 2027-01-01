@@ -390,6 +390,8 @@ public final class Frame {
 
     /** Si se prefiere acabar antes a que cada bloque gire con su inercia exacta. */
     public boolean brisk;
+    /** Cuanta masa de mas se puede repartir para ir mas deprisa, en partes de la del barco. Con los golpes, un uno por ciento; al partirse, que va despacio y la inercia no manda, mas. */
+    double ballast = 0.01;
 
     /** El paso mas largo que no hace saltar las cuentas. */
     /** Pasos mas cortos, o mas largos, que los que salen de la cuenta. Lo que se amortigua va por paso. */
@@ -416,11 +418,11 @@ public final class Frame {
         // ciento del barco, se puede ir el doble de deprisa y el barco acaba igual.
         double all = 0;
         for (double k : mass) all += k;
-        double lo = step, hi = 3 * step;
+        double lo = step, hi = 6 * step;
         for (int k = 0; k < 30; k++) {
             double t = (lo + hi) / 2, need = 1.125 / (t * t), more = 0;
             for (int i = 0; i < n; i++) more += Math.max(0, line[i] / need - mass[i]);
-            if (more > 0.01 * all) hi = t;
+            if (more > ballast * all) hi = t;
             else lo = t;
         }
         // Lo que se amortigua va por paso: con pasos mas largos, mas en cada uno.

@@ -53,8 +53,8 @@ final class SkinLook {
     }
 
     /** Altura del centro del filete en su bloque. */
-    private static final double LINE = 0.77, WIDE = 4.5;
-    private static final int LONG = 11;
+    private static final double LINE = 0.77, WIDE = 10;
+    private static final int LONG = 26;
 
     /**
      * La linea de la cubierta: la altura, contada desde el pie de este bloque, a la que pasa el filete por el principio y por el final de la cara. En un barco sube hacia las puntas en una

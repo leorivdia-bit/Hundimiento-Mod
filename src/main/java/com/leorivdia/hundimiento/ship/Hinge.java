@@ -120,10 +120,13 @@ final class Hinge {
 
     /** Une dos cuerpos sin sujetarlos en nada: solo sirve para que no choquen entre ellos. Puede devolver null. */
     static @Nullable PhysicsConstraintHandle passage(Ship one, Ship two) {
-        if (!one.alive() || !two.alive()) return null;
-        BlockPos a = one.body.getPlot().getCenterBlock(), b = two.body.getPlot().getCenterBlock();
+        return one.alive() && two.alive() ? passage(one.level(), one.body, two.body) : null;
+    }
+
+    static @Nullable PhysicsConstraintHandle passage(net.minecraft.server.level.ServerLevel level, dev.ryanhcode.sable.sublevel.ServerSubLevel one, dev.ryanhcode.sable.sublevel.ServerSubLevel two) {
+        BlockPos a = one.getPlot().getCenterBlock(), b = two.getPlot().getCenterBlock();
         try {
-            GenericConstraintHandle free = SubLevelPhysicsSystem.require(one.level()).getPipeline().addConstraint(one.body, two.body,
+            GenericConstraintHandle free = SubLevelPhysicsSystem.require(level).getPipeline().addConstraint(one, two,
                     new GenericConstraintConfiguration(new Vector3d(a.getX(), a.getY(), a.getZ()), new Vector3d(b.getX(), b.getY(), b.getZ()), new Quaterniond(), new Quaterniond()));
             if (free != null) free.setContactsEnabled(false);
             return free;

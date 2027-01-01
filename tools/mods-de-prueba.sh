@@ -13,3 +13,4 @@ get sable 2.0.7 "$1"
 get create 6.0.10 "$1"
 get create-aeronautics 1.3.3 "$1"
 if [ "${2:-}" = sodium ]; then get sodium 0.8.15 "$1"; fi
+if git -C "$(dirname "$0")" log -1 --format=%s | grep -q "\[dh\]"; then get distanthorizons "" "$1"; fi

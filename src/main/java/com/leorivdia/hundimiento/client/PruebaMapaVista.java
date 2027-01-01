@@ -164,6 +164,31 @@ final class PruebaMapaVista {
             if (ship != null) ship.backbone().force();
             return;
         }
+        if (p[0].equals("tnt")) {
+            // tnt x y z cuantas: encendidas y pegadas al casco.
+            Vector3d at = hull.world(Double.parseDouble(p[1]), Double.parseDouble(p[2]), Double.parseDouble(p[3]));
+            for (int k = 0; k < Integer.parseInt(p[4]); k++) {
+                var tnt = new net.minecraft.world.entity.item.PrimedTnt(level, at.x + 0.05 * k, at.y, at.z + 0.6 * (k - 1), null);
+                tnt.setNoGravity(true);
+                tnt.setDeltaMovement(0, 0, 0);
+                tnt.setFuse(20);
+                level.addFreshEntity(tnt);
+            }
+            return;
+        }
+        if (p[0].equals("portillos")) {
+            // portillos z0 z1 estado: los de ese trozo del costado de estribor.
+            int done = 0;
+            for (int x = 16; x < 31; x++) for (int y = 5; y < 30; y++) for (int z = Integer.parseInt(p[1]); z <= Integer.parseInt(p[2]); z++) {
+                BlockPos q = hull.inPlot(x, y, z);
+                var s = level.getBlockState(q);
+                if (!(s.getBlock() instanceof com.leorivdia.hundimiento.plate.PortBlock)) continue;
+                level.setBlock(q, s.setValue(com.leorivdia.hundimiento.plate.PortBlock.PANE, com.leorivdia.hundimiento.plate.PortBlock.Pane.valueOf(p[3].toUpperCase(java.util.Locale.ROOT))), 3);
+                done++;
+            }
+            Hundimiento.LOG.info("[prueba] portillos {}: {}", p[3], done);
+            return;
+        }
         if (p[0].equals("capa")) {
             int gone = 0;
             for (int x = Integer.parseInt(p[1]); x <= Integer.parseInt(p[4]); x++) for (int z = Integer.parseInt(p[3]); z <= Integer.parseInt(p[5]); z++) {
