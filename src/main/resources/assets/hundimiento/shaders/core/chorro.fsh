@@ -24,14 +24,46 @@ in vec3 rise;
 out vec4 fragColor;
 
 float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
+    p = fract(mod(p, 251.0) * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
+}
+
+float soft(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// La lamina que cae. A lo ancho, metros; a lo largo, los segundos que lleva cayendo: lo que nace a la vez va junto, asi que el dibujo baja con el agua y se estira al acelerar. Pixeles de un
+// dieciseisavo. Recien salida es cristal con alguna veta; segun cae coge aire y se vuelve blanca; y al final se rompe.
+void sheet() {
+    float age = max(0.0, uv.y), born = mod(Seconds, 512.0) - age;
+    vec2 cell = vec2(floor(uv.x * 16.0) / 16.0, floor(born * 30.0) / 30.0);
+    float vein = soft(vec2(cell.x * 7.0, cell.y * 2.2)), lump = soft(vec2(cell.x * 2.3 + 9.0, cell.y * 4.5)), grain = hash(cell * vec2(16.0, 30.0) + 0.5);
+    float air = smoothstep(0.05, 0.75, age);
+    // Los cantos y las laminas finas se rompen antes.
+    float weak = air * 0.55 + (1.0 - tint.g) * (0.25 + 0.5 * air) + (1.0 - tint.r) * 0.10;
+    if (lump * 0.65 + vein * 0.35 + (grain - 0.5) * 0.18 < weak * 0.62 - 0.06) discard;
+    if (grain > tint.a * 1.6 + 0.1) discard;
+    float white = air * 0.75 + vein * 0.55 + (lump - 0.5) * 0.45 + (grain - 0.5) * 0.14 - 0.34 + (1.0 - tint.g) * 0.25;
+    vec3 deep = mix(vec3(0.16, 0.36, 0.44), WaterTint, 0.30);
+    vec3 color;
+    float alpha;
+    if (white > 0.62) { color = vec3(0.95, 0.985, 1.0); alpha = 0.95; }
+    else if (white > 0.42) { color = vec3(0.77, 0.88, 0.93); alpha = 0.88; }
+    else if (white > 0.24) { color = mix(vec3(0.50, 0.69, 0.77), SkyTint, 0.15); alpha = 0.72; }
+    else { color = mix(deep, SkyTint, 0.22); alpha = 0.50 + 0.12 * tint.r; }
+    fragColor = linear_fog(vec4(color * max(light, vec3(0.06)), alpha), fogDistance, FogStart, FogEnd, FogColor);
 }
 
 // Un pegote de agua: cuatro pixeles de lado, del tamano de los del juego, con el borde mordido y cuatro tonos, del azul del agua al blanco de la espuma. tint: rojo, lo blanco que va; verde, un numero propio.
 void main() {
     if (SeaSplit.y > 1.5 || SeaSplit.y * (fromCamera.y - SeaSplit.x) < 0.0) discard;
+    if (uv.x > 50.0) {
+        sheet();
+        return;
+    }
     vec2 cell = clamp(floor((uv * 0.5 + 0.5) * 4.0), 0.0, 3.0), q = (cell + 0.5) / 2.0 - 1.0;
     float own = tint.g * 91.0, grain = hash(cell + own), lump = hash(floor(cell / 2.0) + own * 1.7);
     // Al apagarse pierde pixeles, no se vuelve transparente.

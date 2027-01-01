@@ -30,9 +30,94 @@ final class Torrent {
         return distance < 12 ? 1 : distance < 24 ? 1.5 : distance < 48 ? 2.4 : 4;
     }
 
+    /** Lo que se le suma a lo ancho para decirle al sombreado que eso es lamina y no pegote. */
+    private static final float SHEET = 100;
+
+    /** Un ruido suave, el mismo para los mismos sitios: las arrugas de la lamina. De -1 a 1. */
+    private static double wrinkle(double a, double b, int salt) {
+        long i = (long) Math.floor(a), j = (long) Math.floor(b);
+        double f = a - i, g = b - j;
+        f = f * f * (3 - 2 * f);
+        g = g * g * (3 - 2 * g);
+        double low = dice(i, j, salt) * (1 - f) + dice(i + 1, j, salt) * f, high = dice(i, j + 1, salt) * (1 - f) + dice(i + 1, j + 1, salt) * f;
+        return 2 * (low * (1 - g) + high * g) - 1;
+    }
+
+    /** El cuerpo del chorro: una lamina cerrada, con sus dos caras y sus dos cantos, que sale llenando el hueco, se estrecha, y se arruga segun cae. El dibujo lo pone el sombreado, y viaja con el agua. */
+    private void body(BufferBuilder out, Stream s, Vec3 camera, double distance, int light, long salt, double now) {
+        int step = distance < 20 ? 1 : distance < 44 ? 2 : 4, n = s.columns;
+        int most = 0;
+        for (int i = 0; i <= n; i++) most = Math.max(most, s.last[i]);
+        if (most < 1) return;
+        int levels = (most + step - 1) / step + 1;
+        double[] px = new double[2 * levels * (n + 1)], py = new double[px.length], pz = new double[px.length], age = new double[levels * (n + 1)];
+        double wide = Math.max(0.05, s.width), shift = (salt & 1023) * 0.37;
+        for (int i = 0; i <= n; i++) {
+            double walked = 0, share = s.share(i), across = share * wide;
+            int before = i * Stream.ROWS;
+            for (int k = 0; k < levels; k++) {
+                int row = Math.min(s.last[i], k * step), at = i * Stream.ROWS + row, up = i * Stream.ROWS + Math.max(0, row - 1), down = i * Stream.ROWS + Math.min(s.last[i], row + 1);
+                walked += Math.sqrt(Math.pow(s.x[at] - s.x[before], 2) + Math.pow(s.y[at] - s.y[before], 2) + Math.pow(s.z[at] - s.z[before], 2));
+                before = at;
+                V.set(s.x[down] - s.x[up], s.y[down] - s.y[up], s.z[down] - s.z[up]);
+                double t = s.time[row];
+                V.cross(s.side, N);
+                if (N.lengthSquared() > 1e-12) N.normalize();
+                double h, sunk = 0;
+                if (s.tongue) {
+                    h = s.thick[at];
+                    N.set(0, 1, 0);
+                } else {
+                    double f = Math.min(1, walked / s.neck), fast = s.speed + 0.8 * GRAVITY * t;
+                    f = f * f * (3 - 2 * f);
+                    h = (s.mouth[i] + (s.half[i] - s.mouth[i]) * f) * (1 - f + f * Math.sqrt(Math.max(0.5, s.speed) / Math.max(0.5, fast)));
+                    sunk = s.above[i] * (1 - f);
+                }
+                // Cuanto mas lleva cayendo, mas revuelta va.
+                double rough = s.tongue ? 0 : Math.min(0.16, 0.02 + 0.28 * t) * Math.min(1, t * 8), born = now - t;
+                for (int face = 0; face < 2; face++) {
+                    double off = (face == 0 ? h : -h) + rough * (0.7 * wrinkle(across * 2.2 + shift, born * 4.5, 7 + face) + 0.5 * wrinkle(across * 5.1 + shift, born * 11, 9 + face)) * (face == 0 ? 1 : -1);
+                    int to = 2 * (i * levels + k) + face;
+                    px[to] = s.x[at] + N.x * off + s.down.x * -sunk - camera.x;
+                    py[to] = s.y[at] + N.y * off + s.down.y * -sunk - camera.y;
+                    pz[to] = s.z[at] + N.z * off + s.down.z * -sunk - camera.z;
+                }
+                age[i * levels + k] = s.tongue ? 0.04 * t : t;
+            }
+        }
+        float alpha = s.strength;
+        for (int i = 0; i < n; i++) for (int k = 0; k + 1 < levels; k++) {
+            int a = i * levels + k, b = a + levels;
+            // Donde las dos columnas ya han llegado abajo no queda nada que dibujar.
+            if (k * step >= s.last[i] && k * step >= s.last[i + 1]) break;
+            for (int face = 0; face < (s.tongue ? 1 : 2); face++) {
+                skin(out, px, py, pz, age, 2 * a + face, a, s, i, wide, shift, alpha, light);
+                skin(out, px, py, pz, age, 2 * b + face, b, s, i + 1, wide, shift, alpha, light);
+                skin(out, px, py, pz, age, 2 * (b + 1) + face, b + 1, s, i + 1, wide, shift, alpha, light);
+                skin(out, px, py, pz, age, 2 * (a + 1) + face, a + 1, s, i, wide, shift, alpha, light);
+            }
+        }
+        if (s.tongue || distance > 44) return;
+        for (int i = 0; i <= n; i += n) for (int k = 0; k + 1 < levels && k * step < s.last[i]; k++) {
+            int a = i * levels + k;
+            skin(out, px, py, pz, age, 2 * a, a, s, i, wide, shift, alpha, light);
+            skin(out, px, py, pz, age, 2 * a + 1, a, s, i, wide, shift + 0.4, alpha, light);
+            skin(out, px, py, pz, age, 2 * a + 3, a + 1, s, i, wide, shift + 0.4, alpha, light);
+            skin(out, px, py, pz, age, 2 * a + 2, a + 1, s, i, wide, shift, alpha, light);
+        }
+    }
+
+    private static void skin(BufferBuilder out, double[] x, double[] y, double[] z, double[] age, int at, int when, Stream s, int column, double wide, double shift, float alpha, int light) {
+        double share = s.share(column), edge = Math.min(1, 2.5 * Math.min(share, 1 - share) * wide);
+        out.addVertex((float) x[at], (float) y[at], (float) z[at]).setColor(channel(alpha) << 24 | channel(Math.min(1, 2 * s.half[column])) << 16 | channel(edge) << 8).setUv(SHEET + (float) (share * wide + shift), (float) age[when]).setLight(light).setNormal(0, 1, 0);
+    }
+
     /** El chorro entero de un hueco. */
     void pour(BufferBuilder out, Stream s, Vec3 camera, double distance, int light, long salt) {
-        double now = now(), lod = coarse(distance), wide = Math.max(0.05, s.width), lane = Math.min(0.24 * lod, wide / Math.ceil(wide / (0.24 * lod)));
+        double now = now();
+        body(out, s, camera, distance, light, salt, now);
+        if (s.tongue) return;
+        double lod = coarse(distance), wide = Math.max(0.05, s.width), lane = Math.min(0.24 * lod, wide / Math.ceil(wide / (0.24 * lod)));
         double beat = Math.max(0.014, Math.min(0.09, 0.17 / Math.max(1, s.speed))) * lod;
         int lanes = (int) Math.max(1, Math.round(wide / lane));
         double longest = 0;
@@ -54,6 +139,8 @@ final class Torrent {
                 int salted = 10 * m;
                 double h = dice(id, k, 3 + salted), q = dice(id, k, 4 + salted), r = dice(id, k, 5 + salted);
                 if (t < end) {
+                    // Del cuerpo solo se sueltan unas gotas, mas cuanto mas lleva cayendo.
+                    if (m > 0 || t < 0.12 || dice(id, k, 9) > 0.35 * Math.min(1, t * 1.8)) continue;
                     int row = 0;
                     while (row < last - 1 && s.time[row + 1] < t) row++;
                     double b = (t - s.time[row]) / Math.max(1e-4, s.time[row + 1] - s.time[row]), dt = Math.max(1e-3, s.time[row + 1] - s.time[row]);
@@ -67,9 +154,9 @@ final class Torrent {
                     double slim = thick * Math.sqrt(Math.min(1, Math.max(0.5, s.speed) / Math.max(0.5, fast)));
                     V.cross(s.side, N);
                     if (N.lengthSquared() > 1e-9) N.normalize();
-                    double in = part * slim + (q - 0.5) * 0.34 * loose, to = (r - 0.5) * (0.06 + 0.5 * loose * Math.min(1, wide));
+                    double in = (q < 0.5 ? -1 : 1) * (0.5 * slim + 0.22 * loose * q), to = (r - 0.5) * (0.06 + 0.7 * loose);
                     P.fma(in, N).fma(to, s.side);
-                    double size = Math.min(0.5 * lane + 0.05, 0.05 + 0.10 * lod * (0.5 + h)) * (0.85 + 0.75 * loose);
+                    double size = 0.022 + 0.035 * h * lod;
                     clump(out, P, V, camera, size, size + 0.022 * fast, s.strength, Math.min(1, 0.30 + 0.25 * h + 0.9 * t + 0.25 * Math.min(1, thick)), q, light);
                 } else if (s.wet[near] || s.jet.room() != 0) burst(out, s, camera, near, t - end, h, q, r, m, lod, light);
             }
@@ -133,6 +220,12 @@ final class Torrent {
         }
     }
 
+    /** Hacia donde queda el frente de ese tramo, en x o en z. */
+    private static double bulge(double[][] c, int axis) {
+        double x = c[1][0] - c[0][0], z = c[1][2] - c[0][2], l = Math.max(1e-6, Math.sqrt(x * x + z * z));
+        return axis == 0 ? z / l : -x / l;
+    }
+
     private static int color(float alpha, double white, double seed, double fast) {
         return channel(alpha) << 24 | channel(white) << 16 | channel(seed) << 8 | channel(fast / FASTEST);
     }
@@ -150,18 +243,24 @@ final class Torrent {
         if (u1 - u0 < 1e-3 || t1 - t0 < 1e-4) return;
         double far = Math.sqrt(c[0][0] * c[0][0] + c[0][1] * c[0][1] + c[0][2] * c[0][2]), lod = coarse(far), lane = 0.25 * lod, beat = 0.045 * lod;
         boolean turned = u[1] < u[0];
+        // El cuerpo es una sola lamina, que sigue de un tramo al siguiente porque el dibujo va por el borde y por el tiempo de caida.
+        double inside = Math.min(1, 2 * thick);
+        for (int q = 0; q < 4; q++) {
+            double rough = Math.min(0.10, 0.25 * t[q]) * wrinkle(u[q] * 2.2, (now - t[q]) * 4.5, 20 + salt);
+            out.addVertex((float) (c[q][0] + rough * bulge(c, 0)), (float) c[q][1], (float) (c[q][2] + rough * bulge(c, 2))).setColor(channel(alpha) << 24 | channel(inside) << 16 | 255 << 8).setUv(SHEET + (float) Math.floorMod((long) Math.floor(u[q]), 64L) + (float) (u[q] - Math.floor(u[q])), (float) t[q]).setLight(light).setNormal(0, 1, 0);
+        }
         V.set((c[3][0] + c[2][0] - c[0][0] - c[1][0]) / 2, (c[3][1] + c[2][1] - c[0][1] - c[1][1]) / 2, (c[3][2] + c[2][2] - c[0][2] - c[1][2]) / 2).div(t1 - t0);
         double fast = V.length();
         for (long i = (long) Math.floor(u0 / lane) - 1; i <= (long) Math.floor(u1 / lane); i++) for (long k = (long) Math.floor((now - t1) / beat) - 1; k <= (long) Math.floor((now - t0) / beat); k++) {
             double s = (i + dice(i, k, 1 + salt)) * lane, age = now - (k + dice(i, k, 2 + salt)) * beat;
-            if (s < u0 || s >= u1 || age < t0 || age >= t1) continue;
+            if (s < u0 || s >= u1 || age < t0 || age >= t1 || age < 0.12 || dice(i, k, 9 + salt) > 0.25) continue;
             double a = (s - u0) / (u1 - u0), b = (age - t0) / (t1 - t0), h = dice(i, k, 3 + salt), q = dice(i, k, 4 + salt), r = dice(i, k, 5 + salt), loose = Math.min(1, 1.6 * age);
             if (turned) a = 1 - a;
             for (int m = 0; m < 3; m++) {
                 double top = c[0][m] + (c[1][m] - c[0][m]) * a, low = c[3][m] + (c[2][m] - c[3][m]) * a;
                 P.setComponent(m, top + (low - top) * b + (m == 1 ? 0 : 0.30 * loose * ((m == 0 ? q : r) - 0.5)));
             }
-            double size = (0.06 + 0.09 * h) * lod * (0.85 + 0.6 * loose);
+            double size = 0.02 + 0.03 * h * lod;
             clump(out, P, V, Vec3.ZERO, size, size + 0.022 * fast, alpha, Math.min(1, 0.30 + 0.25 * h + 0.9 * age + 0.25 * Math.min(1, thick)), q, light);
         }
     }

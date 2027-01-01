@@ -73,7 +73,7 @@ public final class Fair {
         return best;
     }
 
-    /** La plancha que le toca a ese cubo (ver Skin.plate), o 0 si se queda en cubo. */
+    /** La plancha que le toca a ese cubo (ver Skin.plate), o 0 si se queda en cubo porque no da a la calle. */
     public int plate(int x, int y, int z) {
         if (!hull(x, y, z)) return 0;
         int face = facing(x, y, z);
@@ -81,11 +81,9 @@ public final class Fair {
         int axis = Corners.AXIS[face], sign = Corners.SIGN[face];
         double[][] m = new double[6][7];
         double sum = 0;
-        boolean step = false;
         for (int i = -REACH; i <= REACH; i++) for (int j = -REACH; j <= REACH; j++) {
             int h = height(x, y, z, face, axis, sign, i, j);
             if (h == Integer.MIN_VALUE) continue;
-            if (h != 0) step = true;
             double w = Math.exp(-(i * i + j * j) / (2 * WIDE * WIDE));
             double[] q = {1, i, j, i * i, i * j, j * j};
             sum += w;
@@ -94,19 +92,16 @@ public final class Fair {
                 m[r][6] += w * q[r] * h;
             }
         }
-        if (!step) return 0;
         for (int r = 1; r < 6; r++) m[r][r] += (r < 3 ? 0.02 : 0.6) * sum;
         double[] s = Skin.solve(m);
         if (s == null) return 0;
         int[] v = new int[4];
-        boolean flat = true;
         for (int k = 0; k < 4; k++) {
             double a = k == 1 || k == 2 ? 0.5 : -0.5, b = k >= 2 ? 0.5 : -0.5;
             double out = s[0] + s[1] * a + s[2] * b + s[3] * a * a + s[4] * a * b + s[5] * b * b;
             v[k] = (int) Math.max(0, Math.min(4, Math.round(2 + 4 * out)));
-            flat &= v[k] == 2;
         }
-        return flat ? 0 : Skin.plate(face, v[0], v[1], v[2], v[3]);
+        return Skin.plate(face, v[0], v[1], v[2], v[3]);
     }
 
     /** Lo que sale la pared en la columna que esta a i a lo largo y j a lo alto, contado desde la cara del cubo. */

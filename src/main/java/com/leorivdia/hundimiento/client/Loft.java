@@ -200,6 +200,18 @@ public final class Loft {
         for (int f = 0; f < 6; f++) {
             if (c[f] == null) continue;
             Direction d = Direction.from3DDataValue(f);
+            // Las esquinas saben hacia donde queda la mar: si esa cara mira claramente a ella o claramente al reves, no hay mas que hablar.
+            float nx = 0, ny = 0, nz = 0;
+            for (int k = 0; k < 4; k++) {
+                nx += c[f][6 * k + 3];
+                ny += c[f][6 * k + 4];
+                nz += c[f][6 * k + 5];
+            }
+            float nl = (float) Math.sqrt(nx * nx + ny * ny + nz * nz), sea = nl < 1 ? 0 : (nx * d.getStepX() + ny * d.getStepY() + nz * d.getStepZ()) / nl;
+            if (out != null && Math.abs(sea) > 0.3f && f != 1) {
+                if (sea < 0) inner |= 1 << f;
+                continue;
+            }
             // Una cara es de dentro si mira al reves, o si por ese lado el casco sigue mas afuera y la deja encerrada.
             if (out == null ? inward(hull, pos, f) : d == out.getOpposite() || d != out && plates.hull(pos.getX() + d.getStepX() + out.getStepX(), pos.getY() + d.getStepY() + out.getStepY(), pos.getZ() + d.getStepZ() + out.getStepZ())) inner |= 1 << f;
         }

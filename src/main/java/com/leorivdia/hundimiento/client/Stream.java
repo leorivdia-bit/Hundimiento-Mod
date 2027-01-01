@@ -39,7 +39,7 @@ final class Stream {
     double neck = NECK;
     private double pace;
     final boolean[] wet = new boolean[COLUMNS + 1];
-    final Vector3d side = new Vector3d();
+    final Vector3d side = new Vector3d(), down = new Vector3d();
     double width;
     /** Donde esta, en la rejilla del barco, y la sala que recibe: ahi el agua puede no estar igual de alta en todas partes. */
     private ClientShip ship;
@@ -147,6 +147,7 @@ final class Stream {
         side.normalize();
         side.cross(N, T);
         if (T.y > 0) T.negate();
+        down.set(T);
         double x0 = WaterRenderer.PX[0], y0 = WaterRenderer.PY[0], z0 = WaterRenderer.PZ[0], a0 = 1e9, a1 = -1e9;
         for (int k = 0; k < n; k++) {
             double dx = WaterRenderer.PX[k] - x0, dy = WaterRenderer.PY[k] - y0, dz = WaterRenderer.PZ[k] - z0;

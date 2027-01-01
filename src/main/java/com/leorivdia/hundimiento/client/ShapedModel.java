@@ -104,7 +104,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (plates.outer(pos.getY() - 1, plane) ? 0 : 1) | (plates.outer(pos.getY() + 1, plane) ? 0 : 2), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (laps(level, plates, pos.below(), plane) ? 0 : 1) | (laps(level, plates, pos.above(), plane) ? 0 : 2), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn)).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -144,6 +144,11 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             if (place.cabin != null && place.cabin[d.get3DDataValue()] >= 0 && pane == null) quads.add(lit(lining(place, d, c), place.cabin[d.get3DDataValue()], NO_SHADE, d));
         }
         return quads;
+    }
+
+    /** Si la chapa de ahi monta por fuera. Solo la del casco alisado: un bloque suelto es un cubo y nada mas. */
+    private static boolean laps(BlockAndTintGetter level, Plates plates, BlockPos pos, int plane) {
+        return SkinLook.at(level, pos).getBlock() instanceof ShapedPlate && plates.outer(pos.getY(), plane);
     }
 
     /** En la mano, o donde no se sabe lo que hay alrededor. */

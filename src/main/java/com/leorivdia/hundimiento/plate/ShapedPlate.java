@@ -91,9 +91,15 @@ public class ShapedPlate extends HullBlock {
         return Shapes.empty();
     }
 
+    /** No tapa la vista entera, pero la luz no la atraviesa: por dentro del barco es de noche aunque el costado vaya en curva. */
+    @Override
+    protected int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+        return this instanceof ShapedPort ? 0 : 15;
+    }
+
     @Override
     protected boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
-        return true;
+        return false;
     }
 
     @Override
