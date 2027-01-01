@@ -230,7 +230,8 @@ final class PruebaNovedades {
             double bottom = wreck.body().logicalPose().position().y();
             check(bottom < FLOOR + 14, "y el pecio llega al fondo aunque se le pare a medio camino: " + stopped + " ticks parado");
             Vector3d end = new Vector3d(slider.body().logicalPose().position());
-            check(landedAt != null && end.x - landedAt.x > 3, "en una ladera resbala cuesta abajo: " + (landedAt == null ? "no llega" : num(end.x - landedAt.x) + " bloques, y baja " + num(landedAt.y - end.y)));
+            // O resbala, o se hunde en los cinco bloques de arena hasta clavarse en los escalones de la roca: las dos cosas son de verdad. Lo que no vale es quedarse colgado encima.
+            check(landedAt != null && (end.x - landedAt.x > 3 || landedAt.y - end.y > 4), "en una ladera resbala cuesta abajo o llega a la roca: " + (landedAt == null ? "no llega" : num(end.x - landedAt.x) + " bloques, y baja " + num(landedAt.y - end.y)));
             double crept = Math.hypot(end.x - before200.x, end.z - before200.z);
             check(sl != null && crept < 0.3, "y acaba parandose: " + num(crept) + " bloques en los ultimos segundos, " + (sl == null ? "" : sl.wreckState()));
             bell.body().markRemoved();

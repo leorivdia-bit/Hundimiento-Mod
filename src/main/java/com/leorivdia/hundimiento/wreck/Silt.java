@@ -170,9 +170,16 @@ public final class Silt {
 
     /** Ningun fondo de verdad se levanta mas que esto, ni por encima de como estaba ni por encima de lo que tiene enterrado. */
     private static final float HEAP = 15, COVER = 6;
+    /** Lo mas que se ha amontonado la arena en algun sitio: hasta ahi hay que mirar si un casco la corta. */
+    private float heap;
+
+    public double heap() {
+        return heap;
+    }
 
     /** Lo que se salga de toda medida, por dos cascos que se disputan la misma columna o por un hueco sin salida, se lo lleva la corriente: antes que una torre de arena de cien metros. */
-    private static void tame(Tile t, int i) {
+    private void tame(Tile t, int i) {
+        heap = Math.max(heap, t.now[i] - t.first[i]);
         float most = Math.max(t.first[i] + HEAP, t.deck[i] > -OPEN ? t.deck[i] + COVER : -OPEN);
         if (t.now[i] > most) t.now[i] = most;
     }
@@ -264,7 +271,7 @@ public final class Silt {
                 if (cap < OPEN && t.cap[i] > cap + 0.05f) around(x, z);
                 if (resting) {
                     float fill = Math.min(t.cap[i], t.first[i] + 1.5f);
-                    if (t.now[i] < fill) t.now[i] = Math.min(fill, t.now[i] + 0.5f);
+                    if (t.now[i] < fill) t.now[i] = Math.min(fill, t.now[i] + 0.8f);
                 }
                 double out = t.now[i] - t.cap[i];
                 if (out > 0) {
@@ -436,6 +443,7 @@ public final class Silt {
     /** Olvida las zonas que nadie toca desde hace rato. Solo cuando no queda nada pendiente ni casco dentro. */
     public void forget() {
         tiles.clear();
+        heap = 0;
         lastKey = Long.MIN_VALUE;
         last = null;
     }

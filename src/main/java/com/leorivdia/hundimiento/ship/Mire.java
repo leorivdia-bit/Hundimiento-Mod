@@ -260,8 +260,8 @@ final class Mire {
             // Ya esta. Solo falta que acabe lo que le estuviera pasando a su chapa.
             if (!ready && age - stoppedAt < 1200) return false;
             // Con el casco ya quieto, el fango sigue un rato entrando en los huecos que ha dejado debajo y alrededor del corte.
-            if (age - stoppedAt < 240) {
-                if (age % 4 == 0) press();
+            if (age - stoppedAt < 200) {
+                if (age % 8 == 0) press();
                 return false;
             }
             Hundimiento.LOG.info("El pecio {} queda enterrado {} bloques por donde mas, sobre {} columnas, con {} de fondo apartados", ship.body.getUniqueId(), Math.round(10 * deepest) / 10.0, print.size(), Math.round(moved));
@@ -419,7 +419,7 @@ final class Mire {
             if (Double.isNaN(top) || y0 > top + 3) continue;
             span[3 * cells] = y0;
             // Hasta por encima de lo que puede amontonarse a los lados: si el casco se queda por debajo, la arena le cae encima en vez de quedarse de pie como una pared.
-            span[3 * cells + 1] = Math.min(y1, Math.max(top + 0.8, floor.silt.first(x0 + i, z0 + j) + 16));
+            span[3 * cells + 1] = Math.min(y1, Math.max(top + 0.8, floor.silt.first(x0 + i, z0 + j) + Math.max(5, floor.silt.heap() + 1)));
             span[3 * cells + 2] = top;
             column[cells++] = k;
         }

@@ -210,8 +210,19 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         }
         for (int[] t : new int[][]{{0, 1, 2}, {0, 2, 3}}) {
             List<float[]> poly = clip(clip(List.of(c[t[0]], c[t[1]], c[t[2]]), low - BRIM, 1), high + BRIM, -1);
-            if (poly.size() >= 3) face(quads, face, poly, normal, paint);
+            if (poly.size() >= 3 && !sliver(poly)) face(quads, face, poly, normal, paint);
         }
+    }
+
+    /** Un hilo mas fino que un pixel de la textura: no tapa nada y se ve como una raya en el aire. */
+    private static boolean sliver(List<float[]> poly) {
+        float area = 0, far = 0;
+        for (int k = 0; k < poly.size(); k++) {
+            float[] a = poly.get(k), b = poly.get((k + 1) % poly.size());
+            area += a[0] * b[1] - a[1] * b[0];
+            for (float[] p : poly) far = Math.max(far, Math.abs(p[0] - a[0]) + Math.abs(p[1] - a[1]));
+        }
+        return Math.abs(area) < 0.14f * far;
     }
 
     /** Se queda con lo que esta a ese lado de la altura: por encima si sign es 1. */
