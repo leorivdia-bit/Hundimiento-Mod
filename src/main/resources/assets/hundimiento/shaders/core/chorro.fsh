@@ -101,6 +101,11 @@ void stream() {
     float foamAlpha = mix(0.50, 0.95, smoothstep(0.35, 0.75, rope + 0.6 * thick)) * smoothstep(0.02, 0.40, facing);
     vec3 color = mix(clear, foam, white) + lit * shine * 0.55;
     float alpha = mix(clearAlpha, foamAlpha, white) * mix(1.0, hole, torn) + shine * 0.35;
+    // Los cantos no son un corte limpio: el agua se abre en hilos y gotas, mas cuanto mas lleva cayendo.
+    if (tint.g < 0.99) {
+        float wide = tint.g * tint.g * 32.0, side = min(uv.x, wide - uv.x), fray = min(0.45 * wide, 0.06 + 0.34 * torn);
+        alpha *= smoothstep(0.0, 0.5 * fray + 0.02, side - fray * (0.9 - 0.9 * beside - 0.25 * fine));
+    }
     // Donde se deshace, se van los hilos finos antes que los gruesos.
     alpha *= smoothstep(1.0 - shown, 1.25 - shown, rope + 0.25) * smoothstep(0.02, 0.25, shown);
     if (alpha < 0.012) discard;

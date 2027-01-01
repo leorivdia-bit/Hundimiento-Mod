@@ -448,7 +448,10 @@ public final class FloodSim {
     public void step(double dt) {
         int parts = Math.max(1, (int) Math.ceil(dt / longestStep - 1e-6));
         for (int i = 0; i < parts; i++) subStep(dt / parts);
-        if (seepTime > 0) seep(dt);
+        if (seepTime > 0) {
+            seep(dt);
+            gape(dt);
+        }
     }
 
     /**
@@ -468,6 +471,49 @@ public final class FloodSim {
             if (more <= 0) continue;
             water[r] += more;
             air[r] = Math.max(0, air[r] - more * pressure);
+        }
+    }
+
+    /** Metros cuadrados abiertos al mar a partir de los que una sala de un casco partido ya no es una sala. */
+    private static final double GAPE = 4;
+    private double[] mouth = new double[0], sill = new double[0];
+
+    /**
+     * En el corte de un casco partido las salas se quedan sin pared: lo de fuera y lo de dentro es la misma agua. Por debajo del mar se llenan hasta su altura en lo que dura una ola, y por
+     * encima escurren igual de deprisa: no puede quedar un cuarto lleno de agua de pie, colgado sobre el hueco.
+     */
+    private void gape(double dt) {
+        if (mouth.length != n) {
+            mouth = new double[n];
+            sill = new double[n];
+        }
+        java.util.Arrays.fill(mouth, 0);
+        java.util.Arrays.fill(sill, Double.MAX_VALUE);
+        HullLayout l = layout;
+        for (int o = 0; o < l.openingCount; o++) {
+            if (l.crack[o] || l.oa[o] != 0 && l.ob[o] != 0) continue;
+            int r = l.oa[o] + l.ob[o];
+            mouth[r] += l.area[o];
+            sill[r] = Math.min(sill[r], openingHeight(o) - openingHalf(o));
+        }
+        double part = 1 - Math.exp(-dt / 0.5);
+        for (int r = 1; r < n; r++) {
+            if (mouth[r] < GAPE) continue;
+            double stays = 0;
+            for (int b = layout.brickStart[r]; b < layout.brickStart[r + 1]; b++) {
+                double w = brickHalf(b), up = Math.max(sill[r], brickSea[b] <= DRY / 2 ? -Double.MAX_VALUE : brickSea[b]);
+                stays += layout.bn[b] * clamp((up - brickHeight(b) + w) / (2 * w));
+            }
+            // Un charco por debajo del borde se queda; de mas, no entra si el mar no llega.
+            boolean sea = false;
+            for (int b = layout.brickStart[r]; b < layout.brickStart[r + 1] && !sea; b++) sea = brickSea[b] > sill[r];
+            double change = (stays - water[r]) * part;
+            if (change > 0 && !sea || Math.abs(change) < 1e-6) continue;
+            double pressure = vented[r] ? ATM : Math.max(ATM, gauge[r] + ATM);
+            if (change > 0) change = Math.min(change, airVolume(r));
+            water[r] += change;
+            if (vented[r]) air[r] = ATM * airVolume(r);
+            else air[r] = Math.max(0, air[r] - change * pressure);
         }
     }
 
