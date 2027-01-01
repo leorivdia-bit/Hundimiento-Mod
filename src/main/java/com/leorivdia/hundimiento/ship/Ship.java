@@ -167,6 +167,7 @@ public final class Ship {
         family = data.hasUUID("familia") ? data.getUUID("familia") : mother != null ? mother : body.getUniqueId();
         piece = data.getBoolean("trozo") || mother != null;
         built = data.getDouble("eslora");
+        coal = data.getBoolean("carbon");
         broken = data.contains("roto") ? data.getBoolean("roto") : data.getLongArray("roturas").length > 0;
         for (long b : data.getLongArray("roturas")) loadedBreaks.add(b);
         for (long p : data.getLongArray("reventadas")) spent.add(p);
@@ -1209,6 +1210,7 @@ public final class Ship {
                 BlockPos at = new BlockPos(bx + x, by + y, bz + z);
                 fittings.track(at, state);
                 power.track(level, at, state);
+                if (state.is(net.minecraft.world.level.block.Blocks.COAL_BLOCK)) coal = true;
                 helm.steam.track(at, state);
                 smoke.track(at, state);
                 double volume = volumeOf(state, at);
@@ -3389,9 +3391,12 @@ public final class Ship {
         return mired;
     }
 
+    /** Si alguna vez ha llevado carbon en las carboneras: quema eso, y no hay tanques de fueloil que se abran. */
+    private boolean coal;
+
     /** Si lleva combustible que se pueda escapar. */
     boolean oily() {
-        return !power.isEmpty() || isMetal();
+        return !coal && (!power.isEmpty() || isMetal());
     }
 
     boolean mayCrash() {
@@ -3635,6 +3640,7 @@ public final class Ship {
         data.putUUID("familia", family);
         data.putBoolean("trozo", true);
         data.putDouble("eslora", built);
+        if (coal) data.putBoolean("carbon", true);
         if (plating.size() > 0) data.putByteArray("chapa", plating.save(anchor));
         plating.saveAge(data);
         aftermath.save(data);
@@ -4075,6 +4081,7 @@ public final class Ship {
         data.putUUID("familia", family);
         data.putBoolean("trozo", piece);
         data.putDouble("eslora", built);
+        if (coal) data.putBoolean("carbon", true);
         data.putBoolean("roto", broken);
         data.putLongArray("roturas", packBreaks(center));
         if (wanted != null) data.put("lastre", pack(wanted));

@@ -106,7 +106,7 @@ public final class PruebaMapa {
             com.leorivdia.hundimiento.ship.Vigil.always = true;
             com.leorivdia.hundimiento.Config.VEJEZ.set(0.03);
         }
-        if (tick == 1300) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "function mapa:" + ("torpedo".equals(System.getenv("MAPA_HUNDIR")) ? "torpedo" : "iceberg"));
+        if (tick == 1300) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "function mapa:" + (List.of("torpedo", "iceberg_real").contains(String.valueOf(System.getenv("MAPA_HUNDIR"))) ? System.getenv("MAPA_HUNDIR") : "iceberg"));
         if (tick > 1300) {
             Ship s = ShipManager.get(level, hull.body());
             if (tick % 600 == 0 && s != null && s.sim() != null) Hundimiento.LOG.info("[prueba] hundiendose {} s: proa {} popa {}, cabeceo {}, escora {}, agua {} de {}, chimeneas caidas {}, {}, mod {} ms, tick {} ms", (tick - 1300) / 20, hull.world(15, 25, 268).y - SEA,
@@ -244,6 +244,21 @@ public final class PruebaMapa {
                 }
             }
         }
+        // Y como fue de verdad: un metro y pico cuadrado en total, por las costuras que se abrieron. Son doce, de un decimetro cuadrado cada una y las chapas de fuera quitadas donde hay dos.
+        List<String> real = new ArrayList<>();
+        for (int[] c : at) for (int k = 1; k <= 2; k++) {
+            int s = c[0] + (c[1] - c[0]) * k / 3, z = lz - 1 - s, y = 5, x = 0;
+            while (x < lx && cells[x + lx * (y + ly * z)] == 0) x++;
+            int last = x;
+            while (last + 1 < lx / 2 && last - x < 5 && cells[last + 1 + lx * (y + ly * z)] != 0) last++;
+            for (; x < last; x++) {
+                BlockPos p = hull.inPlot(x, y, z);
+                real.add("setblock " + p.getX() + " " + p.getY() + " " + p.getZ() + " minecraft:air");
+            }
+            BlockPos p = hull.inPlot(last, y, z);
+            real.add("hundimiento rajar " + p.getX() + " " + p.getY() + " " + p.getZ());
+        }
+        Files.write(dir.resolve("iceberg_real.mcfunction"), join(real, List.of("title @a actionbar {\"text\":\"El iceberg ha abierto las costuras de seis compartimentos\",\"color\":\"aqua\"}")));
         // Una brecha corrida de quince metros por compartimento, en nueve seguidos.
         int[][] torn = {{8, 12}, {17, 26}, {30, 41}, {45, 57}, {61, 73}, {77, 91}, {95, 108}, {112, 125}, {129, 144}};
         for (int[] c : torn) {
@@ -268,7 +283,8 @@ public final class PruebaMapa {
                 "tellraw @a {\"text\":\"El Titanic, a tamano real, con mil metros de agua debajo. Pulsa una orden:\",\"color\":\"gold\"}",
                 button("Ver en la oscuridad y respirar bajo el agua", "/function mapa:ver", "green"),
                 button("Quitar los efectos", "/function mapa:normal", "gray"),
-                button("Iceberg como el del Titanic (se hunde despacio)", "/function mapa:iceberg", "aqua"),
+                button("Iceberg de verdad (las costuras abiertas, como en 1912: tarda horas)", "/function mapa:iceberg_real", "white"),
+                button("Iceberg rapido (se parte a los veinte minutos)", "/function mapa:iceberg", "aqua"),
                 button("Brecha enorme (se hunde deprisa)", "/function mapa:iceberg_grande", "red"),
                 button("Costado abierto de punta a punta (se hunde muy deprisa)", "/function mapa:torpedo", "dark_red")));
         BlockPos o = hull.inPlot(0, 0, 0);
