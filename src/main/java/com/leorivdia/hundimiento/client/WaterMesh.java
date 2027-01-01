@@ -59,7 +59,7 @@ final class WaterMesh {
     private final LongOpenHashSet pouring = new LongOpenHashSet();
 
     /** Lo que sale: el agua, la misma para el paquete de shaders y las laminas que caen. */
-    record Made(@Nullable MeshData water, @Nullable MeshData pack, @Nullable MeshData falls, long cost) {
+    record Made(@Nullable MeshData water, @Nullable MeshData pack, @Nullable MeshData falls, long cost, double stamp) {
         void close() {
             if (water != null) water.close();
             if (pack != null) pack.close();
@@ -92,13 +92,14 @@ final class WaterMesh {
                     lit = from;
                     LIGHT.clear();
                 }
+                stamp = Torrent.now();
                 level();
                 buildSurfaces(water, mc, ship, body, pose, camera, range);
                 for (Running r : pools) buildPool(water, falls, mc, ship, body, pose, camera, r.pool, r.fluid, partial, range);
                 buildWalls(water, mc, ship, body, pose, camera);
                 if (!diving) buildPanes(water, mc, ship, body, pose, camera);
                 level();
-                return new Made(water.build(), pack == null ? null : pack.build(), falls.build(), System.nanoTime() - from);
+                return new Made(water.build(), pack == null ? null : pack.build(), falls.build(), System.nanoTime() - from, stamp);
             } catch (Throwable e) {
                 // Lo que quede a medias no se puede dejar para la siguiente.
                 waterBytes.clear();
@@ -244,6 +245,10 @@ final class WaterMesh {
      * El agua que corre por las salas. La forma la da Surface: una sola pieza, sin rendijas, plana donde se remansa y pegada al suelo donde es una lamina, con
      * una cortina donde salta un escalon.
      */
+    /** El instante con el que se dibuja todo lo que cae en esta malla. */
+    private volatile double stamp;
+    private final Torrent torrent = new Torrent();
+
     private void buildPool(BufferBuilder out, BufferBuilder falls, Minecraft mc, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, RoomWater.Pool pool, Fluid f, float partial, int range) {
         HullLayout l = ship.layout;
         double baseX = Math.floor(camera.x / 256) * 256, baseY = Math.floor(camera.y / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
@@ -274,14 +279,23 @@ final class WaterMesh {
             public void fall(int column, double[][] points) {
                 place(points[0]);
                 if (TMP.distanceSquared(camera.x, camera.y, camera.z) > 64 * 64) return;
+                double[][] c = new double[4][];
+                double[] along = new double[4], age = new double[4];
+                double thick = 0, shown = 0;
+                int lit = 0;
                 for (int k = 0; k < 4; k++) {
                     double[] p = points[k];
                     place(p);
-                    pose.orientation().transform(f.axis == 0 ? TMP2.set(f.sense * p[11], p[10], p[9]) : f.axis == 1 ? TMP2.set(p[9], f.sense * p[11], p[10]) : TMP2.set(p[9], p[10], f.sense * p[11])).normalize();
-                    // Ancho sin fin: la lamina sigue en la de al lado.
-                    falls.addVertex((float) (TMP.x - camera.x), (float) (TMP.y - camera.y), (float) (TMP.z - camera.z)).setColor(pack((float) (0.95 * p[7]), (float) (p[8] / 1.5), 1, (float) (p[5] / 5)))
-                            .setUv((float) p[3], (float) p[4]).setLight(light(mc, body, l, X, Y, Z)).setNormal((float) TMP2.x, (float) TMP2.y, (float) TMP2.z);
+                    c[k] = new double[]{TMP.x - camera.x, TMP.y - camera.y, TMP.z - camera.z};
+                    along[k] = p[3];
+                    age[k] = p[5];
+                    thick = Math.max(thick, p[8]);
+                    shown = Math.max(shown, p[7]);
+                    if (k == 0) lit = light(mc, body, l, X, Y, Z);
                 }
+                // La lamina tiene dos caras, y cada una lleva sus pegotes.
+                double[] p = points[0];
+                torrent.sheet(falls, c, along, age, thick, (float) shown, lit, p[9] + 3 * p[10] + 7 * p[11] > 0 ? 0 : 100, stamp);
             }
 
             @Override

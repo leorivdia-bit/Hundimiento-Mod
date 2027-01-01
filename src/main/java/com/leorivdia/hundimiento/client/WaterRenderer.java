@@ -48,6 +48,7 @@ public final class WaterRenderer {
     private static @Nullable VertexBuffer jetBuffer, smokeBuffer, dropBuffer;
     /** Lo que se hace en el propio hilo del juego. */
     private static final WaterMesh MAIN = new WaterMesh();
+    private static final Torrent TORRENT = new Torrent();
     static final double[] PX = MAIN.PX, PY = MAIN.PY, PZ = MAIN.PZ;
     private static final Vector3d TMP = new Vector3d(), TMP2 = new Vector3d();
     private static long lastFrame;
@@ -193,6 +194,8 @@ public final class WaterRenderer {
         private int version = -1;
         private boolean shaded, packed, falling;
         boolean any;
+        /** El instante con el que se hizo lo que cae. */
+        private double stamp;
         /** Hasta donde llega el detalle fino del agua, de 0 a 1. */
         private float fine = 0.5f;
 
@@ -236,6 +239,7 @@ public final class WaterRenderer {
             any = made.water() != null;
             packed = made.pack() != null;
             falling = made.falls() != null;
+            stamp = made.stamp();
             water = load(water, made.water());
             pack = load(pack, made.pack());
             falls = load(falls, made.falls());
@@ -330,7 +334,12 @@ public final class WaterRenderer {
         // Las laminas que caen por las escotillas y los escalones.
         seaLine = -1e6f;
         split(0);
-        for (Shot shot : pools) if (shot.film.falling) draw(null, shot.film.falls, jetShader, shot.view, event, camera);
+        for (Shot shot : pools) if (shot.film.falling) {
+            // Entre malla y malla, cada pegote sigue a su velocidad.
+            if (jetShader != null) jetShader.safeGetUniform("Drift").set((float) Math.max(0, Math.min(0.2, Torrent.now() - shot.film.stamp)));
+            draw(null, shot.film.falls, jetShader, shot.view, event, camera);
+        }
+        if (jetShader != null) jetShader.safeGetUniform("Drift").set(0f);
         if (falling != null) {
             double line = -1e9;
             for (ClientShip ship : ClientShips.all()) line = Math.max(line, ship.sea);
@@ -403,7 +412,7 @@ public final class WaterRenderer {
 
     // ---------------------------------------------------------------- chorros
 
-    /** El agua que cae por los huecos: una cortina de varias columnas, con una cara por delante y otra por detras. */
+    /** El agua que entra y cae por los huecos. */
     private static void buildJets(BufferBuilder out, ClientShip ship, ClientSubLevel body, Pose3dc pose, Vec3 camera, float seconds) {
         HullLayout l = ship.layout;
         for (var it = ship.streams.values().iterator(); it.hasNext(); ) {
@@ -422,137 +431,7 @@ public final class WaterRenderer {
                 int here = body.scaleLightColor(LevelRenderer.getLightColor(Minecraft.getInstance().level, BlockPos.containing(TMP.x, TMP.y, TMP.z)));
                 light = Math.max(light & 0xFFFF, here & 0xFFFF) | Math.max(light >>> 16, here >>> 16) << 16;
             }
-            curtain(out, s, camera, 1, 0, light);
-            curtain(out, s, camera, -1, 5.3f, light);
-            foam(out, s, camera, light);
+            TORRENT.pour(out, s, camera, distance, light, Stream.key(s.jet) & 0xFFFFFF);
         }
-    }
-
-    private static final int LANE = 12;
-    private static final float[] RING = new float[LANE * Stream.ROWS], NEXT = new float[LANE * Stream.ROWS];
-
-    /** Los puntos de una columna por una de sus caras: posicion, recorrido, ancho, grueso, cuanto se ve y hacia donde mira. El corte es redondo: en los cantos las dos caras se juntan. */
-    private static void rail(float[] out, Stream s, int column, Vec3 camera, double face) {
-        int base = column * Stream.ROWS;
-        double along = 0, first = Math.max(0.8, s.speed), share = s.share(column), breadth = s.width * share, edge = 2 * share - 1, now = System.nanoTime() / 1_000_000 % 3_600_000 / 1000.0;
-        // Un chorro estrecho es un cilindro; una cortina ancha, una lamina con los bordes redondos.
-        double bank = Math.signum(edge) * Math.pow(Math.abs(edge), Math.max(1, Math.min(9, 1.2 * s.width / Math.max(0.15, 2 * s.half[column])))), round = s.tongue ? 1 : Math.sqrt(Math.max(0, 1 - bank * bank));
-        for (int k = 0; k < s.rows; k++) {
-            int at = base + k, a = base + Math.max(0, k - 1), b = base + Math.min(Math.max(1, s.last[column]), k + 1);
-            if (b <= a) b = a + 1;
-            double dx = s.x[b] - s.x[a], dy = s.y[b] - s.y[a], dz = s.z[b] - s.z[a], step = 0, fast = first;
-            if (k > 0) {
-                step = Math.sqrt((s.x[at] - s.x[at - 1]) * (s.x[at] - s.x[at - 1]) + (s.y[at] - s.y[at - 1]) * (s.y[at] - s.y[at - 1]) + (s.z[at] - s.z[at - 1]) * (s.z[at] - s.z[at - 1]));
-                fast = step / Math.max(1e-3, s.time[k] - s.time[k - 1]);
-            }
-            along += step;
-            // Perpendicular a la caida: al acelerar, la lamina adelgaza. En el hueco ocupa todo lo que hay de agua, y en unos palmos se contrae.
-            TMP2.set(dx, dy, dz).cross(s.side);
-            double size = TMP2.length(), neck = Math.max(0, 1 - along / s.neck), thick = s.half[column] * Math.pow(first / Math.max(first, fast), 0.5);
-            neck *= neck;
-            thick += (s.mouth[column] - thick) * neck;
-            // Lo que sale del hueco ya no es liso: bultos que bajan con el agua, mayores cuanto mas lleva cayendo.
-            double born = now - s.time[k], loose = Math.min(1, 1.6 * s.time[k]) * (1 - neck), lump = com.leorivdia.hundimiento.core.Surface.wave(breadth * 2.3 + 1.7 * face, born * 5.1), sway = com.leorivdia.hundimiento.core.Surface.wave(3.7, born * 3.3);
-            thick *= round * (1 + 0.38 * loose * lump);
-            double h = size < 1e-6 ? 0 : face * thick / size, rise = s.above[column] * neck, wide = loose * (0.10 * sway + 0.16 * edge * lump) * Math.min(0.5, s.width);
-            if (s.tongue) {
-                TMP2.zero();
-                rise = face * s.thick[at];
-                wide = 0;
-            }
-            int o = k * LANE;
-            out[o] = (float) (s.x[at] + TMP2.x * h + s.side.x * wide - camera.x);
-            out[o + 1] = (float) (s.y[at] + TMP2.y * h + rise - camera.y);
-            out[o + 2] = (float) (s.z[at] + TMP2.z * h + s.side.z * wide - camera.z);
-            out[o + 3] = (float) along;
-            out[o + 4] = (float) breadth;
-            out[o + 5] = (float) (2 * Math.max(thick, 0.15 * s.half[column]));
-            // Al llegar abajo se deshace: no acaba en una raya.
-            int left = s.last[column] - k;
-            out[o + 6] = s.tongue ? 1 : left <= 0 ? 0.45f : 1;
-            double q = size < 1e-6 ? 0 : face * Math.max(0.05, round) / size, nx = s.tongue ? 0 : TMP2.x * q + s.side.x * bank, ny = s.tongue ? face : TMP2.y * q + s.side.y * bank, nz = s.tongue ? 0 : TMP2.z * q + s.side.z * bank, n = Math.max(1e-6, Math.sqrt(nx * nx + ny * ny + nz * nz));
-            out[o + 7] = (float) (nx / n);
-            out[o + 8] = (float) (ny / n);
-            out[o + 9] = (float) (nz / n);
-        }
-    }
-
-    private static void curtain(BufferBuilder out, Stream s, Vec3 camera, int face, float shift, int light) {
-        rail(RING, s, 0, camera, face);
-        for (int i = 0; i < s.columns; i++) {
-            rail(NEXT, s, i + 1, camera, face);
-            float apart = distance(RING, 0, NEXT, 0);
-            for (int k = 0; k + 1 < s.rows && (k < s.last[i] || k < s.last[i + 1]); k++) {
-                // Si una parte se queda en un escalon y la otra sigue cayendo, la cortina se rasga por ahi.
-                if (distance(RING, k + 1, NEXT, k + 1) > 2.2f * apart + 0.6f) break;
-                jetVertex(out, RING, k, s, shift, light);
-                jetVertex(out, NEXT, k, s, shift, light);
-                jetVertex(out, NEXT, k + 1, s, shift, light);
-                jetVertex(out, RING, k + 1, s, shift, light);
-            }
-            System.arraycopy(NEXT, 0, RING, 0, s.rows * LANE);
-        }
-    }
-
-    private static float distance(float[] a, int i, float[] b, int j) {
-        float x = a[i * LANE] - b[j * LANE], y = a[i * LANE + 1] - b[j * LANE + 1], z = a[i * LANE + 2] - b[j * LANE + 2];
-        return (float) Math.sqrt(x * x + y * y + z * z);
-    }
-
-    private static void jetVertex(BufferBuilder out, float[] rail, int k, Stream s, float shift, int light) {
-        int o = k * LANE;
-        // Rojo, el grueso; verde, el ancho de la cortina; azul, el tiempo de caida. El opaco del todo se reserva para la espuma.
-        out.addVertex(rail[o], rail[o + 1], rail[o + 2]).setColor(pack(s.strength * 0.95f * rail[o + 6], rail[o + 5] / 1.5f, (float) Math.sqrt(s.width / 32), s.time[k] / 5)).setUv(rail[o + 4], rail[o + 3] + shift).setLight(light)
-                .setNormal(rail[o + 7], rail[o + 8], rail[o + 9]);
-    }
-
-    /** Espuma a lo largo de la linea en la que cae al agua: una franja que sigue la cortina, mas ancha cuanto mas fuerte y de mas alto cae. */
-    private static void foam(BufferBuilder out, Stream s, Vec3 camera, int light) {
-        float reach = (float) (Math.min(1.7, 0.25 + 0.4 * Math.sqrt(s.flow / Math.max(1, s.width / 2) * s.speed * 0.5)) * Math.min(1, s.strength * 1.5) * Math.min(1, s.drop / 0.7));
-        if (reach < 0.2f) return;
-        boolean point = s.width < 1.3;
-        int color = pack(1, Math.min(1, s.speed / 12), reach / 10, point ? 0 : 1);
-        float along = 0;
-        for (int i = 0; i < s.columns; i++) {
-            s.end(i, TMP);
-            s.end(i + 1, TMP2);
-            double gap = TMP.distance(TMP2);
-            along += (float) gap;
-            if (!s.wet[i] || !s.wet[i + 1] || !point && (gap < 1e-3 || gap > 5)) continue;
-            double y0 = TMP.y, y1 = TMP2.y;
-            if (s.jet.room() == 0) y0 = y1 = seaTop((TMP.x + TMP2.x) / 2, y0, (TMP.z + TMP2.z) / 2);
-            float x0 = (float) (TMP.x - camera.x), z0 = (float) (TMP.z - camera.z), x1 = (float) (TMP2.x - camera.x), z1 = (float) (TMP2.z - camera.z);
-            float h0 = (float) (y0 + 0.03 - camera.y), h1 = (float) (y1 + 0.03 - camera.y);
-            if (point) {
-                float cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-                for (int c = 0; c < 4; c++) {
-                    float dx = c == 0 || c == 3 ? -reach : reach, dz = c < 2 ? -reach : reach;
-                    out.addVertex(cx + dx, h0, cz + dz).setColor(color).setUv(dx, dz).setLight(light).setNormal(0, 1, 0);
-                }
-                continue;
-            }
-            // De lado a lado de la linea de caida.
-            float nx = (float) (-(z1 - z0) / gap) * reach, nz = (float) ((x1 - x0) / gap) * reach, a0 = along - (float) gap;
-            out.addVertex(x0 - nx, h0, z0 - nz).setColor(color).setUv(a0, -reach).setLight(light).setNormal(0, 1, 0);
-            out.addVertex(x1 - nx, h1, z1 - nz).setColor(color).setUv(along, -reach).setLight(light).setNormal(0, 1, 0);
-            out.addVertex(x1 + nx, h1, z1 + nz).setColor(color).setUv(along, reach).setLight(light).setNormal(0, 1, 0);
-            out.addVertex(x0 + nx, h0, z0 + nz).setColor(color).setUv(a0, reach).setLight(light).setNormal(0, 1, 0);
-        }
-    }
-
-    /** El mar queda un poco por debajo del borde del bloque. */
-    private static double seaTop(double x, double y, double z) {
-        BlockPos at = BlockPos.containing(x, y, z);
-        var world = Minecraft.getInstance().level;
-        for (int k = 0; k < 3 && !world.getFluidState(at.above()).isEmpty(); k++) at = at.above();
-        return at.getY() + world.getFluidState(at).getHeight(world, at);
-    }
-
-    private static int pack(float a, float r, float g, float b) {
-        return channel(a) << 24 | channel(r) << 16 | channel(g) << 8 | channel(b);
-    }
-
-    private static int channel(float v) {
-        return Math.round(Math.max(0, Math.min(1, v)) * 255);
     }
 }

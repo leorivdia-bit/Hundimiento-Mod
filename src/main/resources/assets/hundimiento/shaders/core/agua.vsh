@@ -15,6 +15,8 @@ uniform int FogShape;
 // Con un paquete de shaders puesto, lo claro que esta el dia, de 0 a 1, y 2 mas si se ve en la oscuridad; sin el, 0.
 uniform float Shaded;
 uniform float Veil;
+// Segundos desde que se hizo la malla de lo que cae: cada trozo sigue a su velocidad, que va en el azul.
+uniform float Drift;
 
 out vec4 tint;
 out vec3 light;
@@ -27,7 +29,7 @@ out float oil;
 out vec3 rise;
 
 void main() {
-    vec3 at = Position;
+    vec3 at = Position + Normal * Color.b * 25.0 * Drift;
     if (Veil > 0.5) {
         // El paquete de shaders mueve su agua con las olas: la espuma se acerca un poco al que mira para quedar siempre por encima.
         float far = max(length(Position), 0.001);

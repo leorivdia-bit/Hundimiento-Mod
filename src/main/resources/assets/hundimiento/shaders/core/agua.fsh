@@ -59,27 +59,17 @@ vec2 ripples(vec2 p, float t, float rough, float blur) {
     return sum;
 }
 
-float ridge(float n) {
-    return 1.0 - abs(2.0 * n - 1.0);
-}
-
-/** Espuma: capa espesa donde el agua rompe, con claros, que al deshacerse se queda en hilos sueltos y retorcidos. amount, de 0 a 1, es la que hay. */
+/** Espuma a pixeles, como la pondria el juego: manchas blancas con el borde roto que al deshacerse dejan motas sueltas. amount, de 0 a 1, es la que hay. */
 float lather(vec2 p, float amount, float blur) {
-    // Manchas de todos los tamanos, giradas unas sobre otras y dobladas por los remolinos, para que no salga ni cuadricula ni peine.
+    vec2 q = (floor(p * 16.0) + 0.5) / 16.0;
     mat2 turn = mat2(0.80, 0.60, -0.60, 0.80);
-    vec2 q = p + 0.45 * (vec2(noise(p * 0.9 + 3.1), noise(p * 0.9 + 27.7)) - 0.5), a = turn * q;
-    float wide = noise(q * 0.8) * 0.40 + noise(a * 1.9 + 5.3) * 0.30 + noise(turn * a * 4.3 + 11.9) * 0.19 + noise(q * 9.7 + 2.3) * 0.11;
-    float level = 0.92 - 0.72 * amount, body = smoothstep(level - 0.10, level + 0.34, wide);
-    if (body < 0.01) return 0.0;
-    float far = smoothstep(0.02, 0.09, blur), whole = body * body * 0.80;
+    float wide = noise(q * 0.9) * 0.42 + noise(turn * q * 2.3 + 5.3) * 0.34 + noise(q * 5.7 + 2.3) * 0.24, grain = hash(floor(p * 16.0));
+    float level = 0.90 - 0.62 * amount, body = wide - level;
+    // De lejos los pixeles no caben: se ve lo que suman.
+    float whole = 0.8 * smoothstep(-0.05, 0.22, body), far = smoothstep(0.04, 0.12, blur);
     if (far > 0.99) return whole;
-    float thick = smoothstep(0.35, 1.0, body);
-    vec2 b = p + 0.16 * (vec2(noise(p * 3.1), noise(p * 3.1 + 19.0)) - 0.5) + 0.05 * (vec2(noise(p * 11.0), noise(p * 11.0 + 7.0)) - 0.5), u = turn * b;
-    float web = max(smoothstep(0.72, 0.98, ridge(noise(b * 3.3))), 0.8 * smoothstep(0.70, 0.98, ridge(noise(u * 7.1 + 4.4))));
-    float grain = mix(noise(turn * u * 17.0 + 9.1) * 0.6 + noise(b * 37.0) * 0.4, 0.5, smoothstep(0.008, 0.03, blur));
-    float thin = 0.75 * web * (0.35 + 0.65 * grain) * smoothstep(0.25, 0.60, noise(p * 1.7 + 31.0)), full = 0.64 + 0.36 * smoothstep(0.20, 0.75, grain + 0.25 * (web - 0.3));
-    float lace = mix(thin, full * smoothstep(-0.05, 0.40, thick + grain - 0.45), thick) * smoothstep(0.0, 0.30, body);
-    return clamp(mix(lace, whole, far), 0.0, 1.0);
+    float sharp = body > 0.16 + 0.05 * grain ? 1.0 : body > 0.06 + 0.06 * grain ? 0.78 : body > -0.02 && grain > 0.62 ? 0.60 : body > -0.10 && grain > 0.90 ? 0.50 : 0.0;
+    return mix(sharp, whole, far);
 }
 
 void main() {
@@ -93,10 +83,11 @@ void main() {
             return;
         }
         // Agua que cae por un hueco: aire y agua a partes iguales, blanca, en hilos que bajan cada uno a su paso y se deshilachan.
-        float drop = Seconds * 4.2, x = uv.x + 0.12 * (noise(vec2(uv.x * 1.1, (uv.y + drop) * 0.35)) - 0.5);
-        float wide = noise(vec2(x * 1.3, (uv.y + drop * 0.85) * 0.45)), mid = noise(vec2(x * 4.3 + 7.0, (uv.y + drop) * 1.1)), fine = noise(vec2(x * 15.0, (uv.y + drop * 1.15) * 3.6)), grain = noise(vec2(x, uv.y + drop) * 31.0);
-        float rope = wide * 0.40 + mid * 0.34 + mix(fine * 0.18 + grain * 0.08, 0.13, smoothstep(0.03, 0.12, blur));
-        float white = smoothstep(0.62 - 0.55 * rough, 0.86 - 0.42 * rough, rope), shade = smoothstep(0.25, 0.80, rope + 0.12 * (fine - 0.5));
+        float drop = Seconds * 4.2;
+        vec2 cell = floor(vec2(uv.x, uv.y + drop) * 16.0);
+        float wide = noise(vec2(cell.x / 7.0, cell.y / 30.0)), mid = noise(vec2(cell.x / 2.5 + 7.0, cell.y / 11.0)), grain = hash(vec2(cell.x, floor(cell.y / 3.0)));
+        float rope = wide * 0.40 + mid * 0.36 + grain * 0.24;
+        float white = rope > 0.72 - 0.50 * rough ? 1.0 : rope > 0.60 - 0.50 * rough ? 0.55 : 0.0, shade = floor(clamp(rope * 1.3, 0.0, 0.99) * 4.0) / 3.0;
         vec3 froth = light * mix(vec3(0.55, 0.64, 0.66), vec3(0.94, 0.97, 0.97), shade);
         if (Veil > 0.5) froth = min(froth * 1.7 + 0.03 * light, vec3(1.0));
         fragColor = linear_fog(vec4(mix(body * light * 1.3, froth, white), mix(0.55, 0.97, white)), fogDistance, FogStart, FogEnd, FogColor);
