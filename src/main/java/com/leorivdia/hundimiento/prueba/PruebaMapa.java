@@ -111,6 +111,15 @@ public final class PruebaMapa {
             Ship s = ShipManager.get(level, hull.body());
             if (tick % 600 == 0 && s != null && s.sim() != null) Hundimiento.LOG.info("[prueba] hundiendose {} s: proa {} popa {}, cabeceo {}, escora {}, agua {} de {}, chimeneas caidas {}, {}, mod {} ms, tick {} ms", (tick - 1300) / 20, hull.world(15, 25, 268).y - SEA,
                     hull.world(15, 25, 0).y - SEA, hull.trim(), hull.list(), s.sim().totalWater(), s.sim().layout.totalRoomCells(), s.felled(), s.wreckState(), ShipManager.averageMillis(), server.getAverageTickTimeNanos() / 1e6);
+            if (tick % 2400 == 0 && s != null && s.sim() != null && s.landings() == 0) {
+                rooms(s);
+                double now = s.sim().totalWater();
+                if (now > 500 && now < 60000 && Math.abs(now - lastWater) < 60) {
+                    Hundimiento.LOG.info("[prueba] se queda a flote con {} m3", now);
+                    return true;
+                }
+                lastWater = now;
+            }
             if (tick == 1301) server.tickRateManager().requestGameToSprint(50000);
             if (REAL) pace(server, level);
             boolean cut = System.getenv("MAPA_PARTIR") != null && !System.getenv("MAPA_PARTIR").isEmpty();
@@ -161,6 +170,23 @@ public final class PruebaMapa {
     /** La caida y el golpe, a la velocidad a la que se juega: a camara rapida el juego espera a los calculos, y ahi no se ven los fallos de ir justo. */
     private static final boolean REAL = System.getenv("MAPA_REAL") != null && !System.getenv("MAPA_REAL").isEmpty();
     private static boolean slowed;
+    private static double lastWater;
+
+    /** Sala por sala, en el centro de cada compartimento y cubierta: cuanto tiene de agua y si le queda aire encerrado. */
+    private static void rooms(Ship s) {
+        int[] cuts = {269, 255, 241, 226, 210, 194, 176, 159, 142, 123, 113, 92, 72, 55, 39, 21, 4};
+        String[] name = {"pique", "B1", "B2", "B3", "C6", "C5", "C4", "C3", "C2", "C1", "maq", "turb", "elec", "tun", "tun2", "popa"};
+        StringBuilder b = new StringBuilder();
+        for (int k = 0; k < name.length; k++) {
+            b.append(' ').append(name[k]).append(':');
+            for (int y : new int[]{3, 6, 9, 12, 15, 18}) {
+                int r = 0;
+                for (int x = 15; x < 24 && r == 0; x++) r = s.roomAt(hull.inPlot(x, y, (cuts[k] + cuts[k + 1]) / 2 + 1));
+                b.append(r == 0 ? " -" : " " + r + "=" + Math.round(100 * s.sim().water[r] / Math.max(1, s.sim().layout.roomCells[r])) + (s.sim().vented[r] ? "%" : "%a"));
+            }
+        }
+        Hundimiento.LOG.info("[prueba] compartimentos (fondo, sollado, G, F, E, D):{}", b);
+    }
 
     private static void pace(MinecraftServer server, ServerLevel level) {
         boolean falling = false;

@@ -213,6 +213,10 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         Direction look = lying ? normal.y < 0 ? Direction.DOWN : Direction.UP : across ? facing < 0 ? front.getOpposite() : front : face;
         // La luz de Minecraft cambia de golpe de una cara a otra; aqui va con lo que mira la chapa.
         float light = normal.x * normal.x * 0.6f + normal.z * normal.z * 0.8f + normal.y * normal.y * (normal.y < 0 ? 0.5f : 1);
+        // Las cuestas suaves van con el tono de la cara: entre una plancha y otra cambia un poco la inclinacion, y en blanco se veria a rayas.
+        float side = Math.abs(normal.dot(face.getStepX(), face.getStepY(), face.getStepZ())), plain = face.getAxis() == Direction.Axis.X ? 0.6f : face.getAxis() == Direction.Axis.Z ? 0.8f : 0.5f;
+        float mix = clamp((side - 0.72f) / 0.18f);
+        light += (plain - light) * mix * mix * (3 - 2 * mix);
         for (int k = 1; k + 1 < n; k += 2) {
             float[][] c = {poly.get(0), poly.get(k), poly.get(k + 1), poly.get(Math.min(k + 2, n - 1))};
             Vector3f[] p = new Vector3f[4];
@@ -238,42 +242,69 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         List<BakedQuad> out = new ArrayList<>();
         if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) {
             float l = LINE + 0.5f * (ramp % 3 - 1), r = LINE + 0.5f * (ramp / 3 - 1), t = WIDE / 2;
-            out.add(strip(face, o, l - t, r - t, l + t, r + t, 0.006f, GOLD, blank));
+            strip(out, face, o, l - t, r - t, l + t, r + t, 0.008f, GOLD, blank);
             // Por encima va el blanco y por debajo el negro, aunque el escalon del bloque diga otra cosa.
-            out.add(strip(face, o, l + t, r + t, Math.max(1, l + t), Math.max(1, r + t), 0.004f, ABOVE, blank));
-            if (l - t > 1 || r - t > 1) out.add(strip(face, o, 1, 1, Math.max(1, l - t), Math.max(1, r - t), 0.005f, BELOW, blank));
+            strip(out, face, o, l + t, r + t, Math.max(1, l + t), Math.max(1, r + t), 0.004f, ABOVE, blank);
+            if (l - t > 1 || r - t > 1) strip(out, face, o, 1, 1, Math.max(1, l - t), Math.max(1, r - t), 0.005f, BELOW, blank);
             return out;
         }
         // El aro de bronce y el cristal: dos cruces de rectangulos hacen un circulo de pixeles.
         int brass = 0xFFB99A55, glass = 0xFF2C4250, shine = 0xFFA9C6D2;
-        out.add(patch(face, o, 4, 6, 12, 12, 0.006f, brass, blank));
-        out.add(patch(face, o, 5, 5, 11, 13, 0.0062f, brass, blank));
-        out.add(patch(face, o, 5, 7, 11, 11, 0.010f, glass, blank));
-        out.add(patch(face, o, 6, 6, 10, 12, 0.0102f, glass, blank));
-        out.add(patch(face, o, 6, 9, 8, 11, 0.013f, shine, blank));
+        patch(out, face, o, 4, 6, 12, 12, 0.006f, brass, blank);
+        patch(out, face, o, 5, 5, 11, 13, 0.0062f, brass, blank);
+        patch(out, face, o, 5, 7, 11, 11, 0.010f, glass, blank);
+        patch(out, face, o, 6, 6, 10, 12, 0.0102f, glass, blank);
+        patch(out, face, o, 6, 9, 8, 11, 0.013f, shine, blank);
         return out;
     }
 
     /** Una banda de lado a lado, de l0 a l1 por el principio de la cara y de r0 a r1 por el final. */
-    private static BakedQuad strip(Direction face, float[] o, float l0, float r0, float l1, float r1, float lift, int color, TextureAtlasSprite blank) {
-        float[][] c = {{0, l0}, {1, r0}, {1, r1}, {0, l1}};
-        Vector3f[] p = new Vector3f[4];
-        for (int k = 0; k < 4; k++) {
-            float u = c[k][0], v = c[k][1];
-            p[k] = at(face, u, v, o[0] * (1 - u) * (1 - v) + o[1] * u * (1 - v) + o[2] * u * v + o[3] * (1 - u) * v + lift);
-        }
-        return quad(p, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, face, blank, 0, color, -1);
+    private static void strip(List<BakedQuad> out, Direction face, float[] o, float l0, float r0, float l1, float r1, float lift, int color, TextureAtlasSprite blank) {
+        lay(out, face, o, new float[][]{{0, l0}, {1, r0}, {1, r1}, {0, l1}}, lift, color, blank);
     }
 
-    /** Un rectangulo pegado a la cara, en dieciseisavos, siguiendo su forma. */
-    private static BakedQuad patch(Direction face, float[] o, float u0, float v0, float u1, float v1, float lift, int color, TextureAtlasSprite blank) {
-        float[][] c = {{u0 / 16, v0 / 16}, {u1 / 16, v0 / 16}, {u1 / 16, v1 / 16}, {u0 / 16, v1 / 16}};
-        Vector3f[] p = new Vector3f[4];
-        for (int k = 0; k < 4; k++) {
-            float u = c[k][0], v = c[k][1];
-            p[k] = at(face, u, v, o[0] * (1 - u) * (1 - v) + o[1] * u * (1 - v) + o[2] * u * v + o[3] * (1 - u) * v + lift);
+    /** Un rectangulo pegado a la cara, en dieciseisavos. */
+    private static void patch(List<BakedQuad> out, Direction face, float[] o, float u0, float v0, float u1, float v1, float lift, int color, TextureAtlasSprite blank) {
+        lay(out, face, o, new float[][]{{u0 / 16, v0 / 16}, {u1 / 16, v0 / 16}, {u1 / 16, v1 / 16}, {u0 / 16, v1 / 16}}, lift, color, blank);
+    }
+
+    /** Pega un poligono a la chapa: a cada lado de la diagonal sigue el triangulo que le toca, que es como esta dibujada. */
+    private static void lay(List<BakedQuad> out, Direction face, float[] o, float[][] shape, float lift, int color, TextureAtlasSprite blank) {
+        boolean flat = Math.abs(o[0] + o[2] - o[1] - o[3]) < 1e-4f, other = Math.abs(o[0] - o[2]) > Math.abs(o[1] - o[3]);
+        for (int half = flat ? 1 : 0; half < 2; half++) {
+            // Lo que queda a este lado: la diagonal es u = v, o u + v = 1.
+            int sign = half == 0 ? -1 : 1;
+            List<float[]> poly = new ArrayList<>();
+            for (float[] p : shape) poly.add(new float[]{p[0], p[1], other ? p[0] + p[1] - 1 : p[0] - p[1]});
+            if (!flat) poly = clip(poly, 0, sign);
+            if (poly.size() < 3) continue;
+            // El plano de ese triangulo, por su esquina y sus dos pendientes.
+            float base, du, dv;
+            if (other && half == 1) {
+                du = o[2] - o[3];
+                dv = o[2] - o[1];
+                base = o[2] - du - dv;
+            } else if (other) {
+                du = o[1] - o[0];
+                dv = o[3] - o[0];
+                base = o[0];
+            } else if (half == 1) {
+                du = o[1] - o[0];
+                dv = o[2] - o[1];
+                base = o[0];
+            } else {
+                dv = o[3] - o[0];
+                du = o[2] - o[3];
+                base = o[0];
+            }
+            int n = poly.size();
+            for (int k = 1; k + 1 < n; k += 2) {
+                float[][] c = {poly.get(0), poly.get(k), poly.get(k + 1), poly.get(Math.min(k + 2, n - 1))};
+                Vector3f[] p = new Vector3f[4];
+                for (int i = 0; i < 4; i++) p[i] = at(face, c[i][0], c[i][1], base + du * c[i][0] + dv * c[i][1] + lift);
+                out.add(quad(p, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, face, blank, 0, color, -1));
+            }
         }
-        return quad(p, c, face, blank, 0, color, -1);
     }
 
     private static BakedQuad quad(Vector3f[] p, float[][] uv, Direction look, TextureAtlasSprite sprite, int first) {
