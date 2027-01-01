@@ -44,7 +44,7 @@ public final class Hulls {
         CUBIERTA_GRIS("cubierta_antideslizante_gris", "antideslizante", false, 0x6A6E72, true, SoundType.METAL, Role.STEEL_DECK),
         CUBIERTA_ROJA("cubierta_antideslizante_roja", "antideslizante", false, 0x8A3B2C, true, SoundType.METAL, Role.STEEL_DECK),
         CUBIERTA_AZUL("cubierta_antideslizante_azul", "antideslizante", false, 0x2F5C86, true, SoundType.METAL, Role.STEEL_DECK),
-        TECA("cubierta_teca", "teca", false, 0xB28652, true, SoundType.WOOD, Role.STEEL_DECK),
+        TECA("cubierta_teca", "teca", false, 0xC6A06C, true, SoundType.WOOD, Role.STEEL_DECK),
         TECA_VIEJA("cubierta_teca_vieja", "teca", false, 0x9A948A, true, SoundType.WOOD, Role.STEEL_DECK),
         TECA_SINTETICA("cubierta_teca_sintetica", "teca_sintetica", false, 0x968C7E, false, SoundType.WOOD, Role.GRP),
         CUBIERTA_PINO("cubierta_pino", "cubierta_pino", false, 0xCEA870, false, SoundType.WOOD, Role.TIMBER),
@@ -92,7 +92,7 @@ public final class Hulls {
     public static final List<DeferredBlock<HullBlock>> ALL = new ArrayList<>();
     /** Planchas curvadas en frio, a la forma del casco. Cada una tiene mas de tres mil formas: solo en los colores de una obra viva y una obra muerta. */
     public enum Marked {
-        BLACK("black", DyeColor.BLACK, HullBlock.Mark.NONE), WHITE("white", DyeColor.WHITE, HullBlock.Mark.NONE), RED("red", DyeColor.RED, HullBlock.Mark.NONE),
+        BLACK("black", DyeColor.BLACK, HullBlock.Mark.NONE), WHITE("white", DyeColor.WHITE, HullBlock.Mark.NONE), RED("red", DyeColor.RED, HullBlock.Mark.NONE), YELLOW("yellow", DyeColor.YELLOW, HullBlock.Mark.NONE),
         STRIPE("filete", DyeColor.BLACK, HullBlock.Mark.STRIPE), PORT_BLACK("portillo_black", DyeColor.BLACK, HullBlock.Mark.PORT), PORT_WHITE("portillo_white", DyeColor.WHITE, HullBlock.Mark.PORT);
 
         public final String id;
@@ -118,11 +118,11 @@ public final class Hulls {
     /** Pintura de barco, y no de lana: el rojo de los fondos, el crema de las chimeneas, el blanco roto. */
     public static int paint(DyeColor dye) {
         return switch (dye) {
-            case WHITE -> 0xE2E1DA;
+            case WHITE -> 0xF2F1EC;
             case ORANGE -> 0xC4622A;
             case MAGENTA -> 0x9C3E84;
             case LIGHT_BLUE -> 0x5E9CC4;
-            case YELLOW -> 0xD8A53C;
+            case YELLOW -> 0xDCA95E;
             case LIME -> 0x6FA23A;
             case PINK -> 0xD48C98;
             case GRAY -> 0x4C5054;

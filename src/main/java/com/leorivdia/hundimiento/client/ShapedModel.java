@@ -27,7 +27,8 @@ import java.util.function.Function;
 
 /** El dibujo de una plancha conformada. Lleva el mismo remachado que las planas, y sigue el de sus vecinas: solo cambia donde cae cada esquina. */
 final class ShapedModel extends BakedModelWrapper<BakedModel> {
-    private record Place(BlockPos pos, int bare) {
+    /** Donde esta, por donde pasa la superficie en sus cuatro esquinas (en cuartos, contados desde el fondo de la celda: puede caer fuera de ella) y que cantos dan al aire. */
+    private record Place(BlockPos pos, int a, int b, int c, int d, int bare) {
     }
 
     private static final ModelProperty<Place> WHERE = new ModelProperty<>();
@@ -58,7 +59,33 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = level.getBlockState(beside);
             if (!s.isSolidRender(level, beside) && !(s.getBlock() instanceof ShapedPlate && s.getValue(ShapedPlate.FACING) == face)) bare |= 1 << k;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), bare)).build();
+        BlockPos behind = pos.relative(face.getOpposite());
+        BlockState back = level.getBlockState(behind);
+        if (!back.isSolidRender(level, behind) && !(back.getBlock() instanceof ShapedPlate)) bare |= 16;
+        return data.derive().with(WHERE, new Place(pos.immutable(), reach(level, pos, state, face, 0), reach(level, pos, state, face, 1), reach(level, pos, state, face, 2), reach(level, pos, state, face, 3), bare)).build();
+    }
+
+    /**
+     * Por donde pasa la superficie en esa esquina. Cada plancha solo guarda el trozo que le cabe; si ahi esta vacia o llena, la superficie sigue en la de dentro o en la de fuera, y
+     * hay que ir a mirarlo: asi todas dibujan trozos de la misma chapa, y no cada una la suya.
+     */
+    private static int reach(BlockAndTintGetter level, BlockPos pos, BlockState state, Direction face, int corner) {
+        int v = value(state, corner), off = 0;
+        if (v > 0 && v < ShapedPlate.FULL) return v;
+        BlockPos.MutableBlockPos at = pos.mutable();
+        for (int k = 0; k < 14; k++) {
+            at.move(v == 0 ? face.getOpposite() : face);
+            BlockState s = level.getBlockState(at);
+            if (!(s.getBlock() instanceof ShapedPlate) || s.getValue(ShapedPlate.FACING) != face) return v == 0 ? off : off + ShapedPlate.FULL;
+            off += v == 0 ? -ShapedPlate.FULL : ShapedPlate.FULL;
+            int w = value(s, corner);
+            if (v == 0 ? w > 0 : w < ShapedPlate.FULL) return off + w;
+        }
+        return v == 0 ? off : off + ShapedPlate.FULL;
+    }
+
+    private static int value(BlockState s, int corner) {
+        return s.getValue(corner == 0 ? ShapedPlate.A : corner == 1 ? ShapedPlate.B : corner == 2 ? ShapedPlate.C : ShapedPlate.D);
     }
 
     /** Hacia donde da cada canto: menos u, mas u, menos v, mas v. */
@@ -71,9 +98,14 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         if (side != null || state == null) return List.of();
         Place place = data.get(WHERE);
         Direction face = state.getValue(ShapedPlate.FACING);
-        int piece = place == null ? 4 : HullModel.piece(place.pos, face, true, true), bare = place == null ? 15 : place.bare;
-        int form = state.getValue(ShapedPlate.A) + 5 * state.getValue(ShapedPlate.B) + 25 * state.getValue(ShapedPlate.C) + 125 * state.getValue(ShapedPlate.D);
-        return ready.computeIfAbsent((long) form | (long) face.ordinal() << 12 | (long) bare << 16 | (long) piece << 24, k -> bake(state, face, art[piece], bare, mark, blank));
+        int piece = place == null ? 4 : HullModel.piece(place.pos, face, true, true), flat = place == null ? 4 : HullModel.piece(place.pos, Direction.DOWN, true, true),
+                end = place == null ? 4 : HullModel.piece(place.pos, ahead(face), true, true), bare = place == null ? 31 : place.bare;
+        int[] q = place == null ? new int[]{value(state, 0), value(state, 1), value(state, 2), value(state, 3)} : new int[]{place.a, place.b, place.c, place.d};
+        // Siete bits por esquina, para cada una de las cuatro; luego la cara, los cantos y los dos trozos de dibujo.
+        long key = 0;
+        for (int v : q) key = key << 7 | v + 60;
+        key = ((key << 3 | face.ordinal()) << 5 | bare) << 24 | (long) end << 16 | (long) piece << 8 | flat;
+        return ready.computeIfAbsent(key, k -> bake(q, face, new TextureAtlasSprite[]{art[piece], art[flat], art[end]}, bare, mark, new TextureAtlasSprite[]{blank, blank, blank}));
     }
 
     private static Vector3f at(Direction face, float u, float v, float out) {
@@ -85,32 +117,109 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         };
     }
 
-    private static List<BakedQuad> bake(BlockState s, Direction face, TextureAtlasSprite sprite, int bare, com.leorivdia.hundimiento.plate.HullBlock.Mark mark, TextureAtlasSprite blank) {
+    private static List<BakedQuad> bake(int[] q, Direction face, TextureAtlasSprite[] paint, int bare, com.leorivdia.hundimiento.plate.HullBlock.Mark mark, TextureAtlasSprite[] blank) {
         List<BakedQuad> quads = new ArrayList<>();
-        float[] o = {ShapedPlate.out(s, 0, 0), ShapedPlate.out(s, 1, 0), ShapedPlate.out(s, 1, 1), ShapedPlate.out(s, 0, 1)};
-        float[][] c = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-        if (o[0] + o[1] + o[2] + o[3] > 0) {
-            Vector3f[] p = new Vector3f[4];
-            for (int k = 0; k < 4; k++) p[k] = at(face, c[k][0], c[k][1], o[k]);
-            // Se parte por la diagonal que menos dobla: la otra dejaria una arista hacia dentro.
-            quads.add(quad(p, c, face, sprite, Math.abs(o[0] - o[2]) > Math.abs(o[1] - o[3]) ? 1 : 0));
+        float[] o = {q[0] / 4f, q[1] / 4f, q[2] / 4f, q[3] / 4f};
+        sheet(quads, face, o, 0, 0, 1, 1, 0, paint, -1, 0);
+        float middle = (o[0] + o[1] + o[2] + o[3]) / 4, steep = Math.abs(o[0] + o[1] - o[2] - o[3]) / 2;
+        if (face.getAxis() != Direction.Axis.Y && steep < 1.5f) {
+            if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) sheet(quads, face, o, 0, STRIPE_LOW / 16f, 1, STRIPE_HIGH / 16f, 0.004f, blank, GOLD, -1);
+            else if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.PORT && middle >= 0 && middle < 1) quads.addAll(over(mark, face, o, blank[0]));
         }
-        if (face.getAxis() != Direction.Axis.Y && mark != com.leorivdia.hundimiento.plate.HullBlock.Mark.NONE && o[0] + o[1] + o[2] + o[3] > 1.2f) quads.addAll(over(mark, face, o, blank));
+        float[][] c = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+        float[] in = new float[4];
+        for (int k = 0; k < 4; k++) in[k] = Math.max(0, Math.min(1, o[k]));
         int[][] ends = {{0, 3}, {1, 2}, {0, 1}, {3, 2}};
         for (int k = 0; k < 4; k++) {
             int a = ends[k][0], b = ends[k][1];
-            if ((bare >> k & 1) == 0 || o[a] + o[b] == 0) continue;
-            Vector3f[] p = {at(face, c[a][0], c[a][1], 0), at(face, c[b][0], c[b][1], 0), at(face, c[b][0], c[b][1], o[b]), at(face, c[a][0], c[a][1], o[a])};
-            quads.add(quad(p, new float[][]{{0, 0}, {1, 0}, {1, o[b]}, {0, o[a]}}, edge(face, k), sprite, 0));
+            if ((bare >> k & 1) == 0 || in[a] + in[b] == 0) continue;
+            Vector3f[] p = {at(face, c[a][0], c[a][1], 0), at(face, c[b][0], c[b][1], 0), at(face, c[b][0], c[b][1], in[b]), at(face, c[a][0], c[a][1], in[a])};
+            quads.add(quad(p, new float[][]{{0, 0}, {1, 0}, {1, in[b]}, {0, in[a]}}, edge(face, k), paint[0], 0));
         }
+        if ((bare & 16) != 0) quads.add(quad(new Vector3f[]{at(face, 0, 0, 0), at(face, 1, 0, 0), at(face, 1, 1, 0), at(face, 0, 1, 0)}, c, face.getOpposite(), paint[0], 0));
         return List.copyOf(quads);
+    }
+
+    private static final int GOLD = 0xFFE8B848;
+    private static final float STRIPE_LOW = 11, STRIPE_HIGH = 13.6f;
+
+    /** El trozo de la superficie que pasa por dentro de la celda, entre esos dos puntos de la cara. Lo que se sale por dentro o por fuera lo dibuja la plancha de al lado. */
+    private static void sheet(List<BakedQuad> quads, Direction face, float[] o, float u0, float v0, float u1, float v1, float lift, TextureAtlasSprite[] paint, int color, int tint) {
+        float[][] c = {{u0, v0, 0}, {u1, v0, 0}, {u1, v1, 0}, {u0, v1, 0}};
+        for (float[] p : c) p[2] = o[0] * (1 - p[0]) * (1 - p[1]) + o[1] * p[0] * (1 - p[1]) + o[2] * p[0] * p[1] + o[3] * (1 - p[0]) * p[1];
+        boolean inside = true;
+        for (float[] p : c) inside &= p[2] >= 0 && p[2] <= 1;
+        // Plana y entera en la celda: un solo cuadro. Si no, dos triangulos, por la diagonal que menos dobla, recortados.
+        if (inside && Math.abs(c[0][2] + c[2][2] - c[1][2] - c[3][2]) < 1e-4f) {
+            face(quads, face, List.of(c), lift, paint, color, tint);
+            return;
+        }
+        boolean other = Math.abs(c[0][2] - c[2][2]) > Math.abs(c[1][2] - c[3][2]);
+        int[][] tri = other ? new int[][]{{0, 1, 3}, {1, 2, 3}} : new int[][]{{0, 1, 2}, {0, 2, 3}};
+        for (int[] t : tri) {
+            List<float[]> poly = clip(clip(List.of(c[t[0]], c[t[1]], c[t[2]]), 0, 1), 1, -1);
+            if (poly.size() >= 3) face(quads, face, poly, lift, paint, color, tint);
+        }
+    }
+
+    /** Se queda con lo que esta a ese lado de la altura: por encima si sign es 1. */
+    private static List<float[]> clip(List<float[]> poly, float level, int sign) {
+        List<float[]> out = new ArrayList<>();
+        for (int k = 0; k < poly.size(); k++) {
+            float[] a = poly.get(k), b = poly.get((k + 1) % poly.size());
+            float da = sign * (a[2] - level), db = sign * (b[2] - level);
+            if (da >= 0) out.add(a);
+            if (da > 0 && db < 0 || da < 0 && db > 0) {
+                float t = da / (da - db);
+                out.add(new float[]{a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), level});
+            }
+        }
+        return out;
+    }
+
+    private static void face(List<BakedQuad> quads, Direction face, List<float[]> poly, float lift, TextureAtlasSprite[] paint, int color, int tint) {
+        int n = poly.size();
+        Vector3f normal = new Vector3f();
+        for (int k = 0; k < n; k++) {
+            Vector3f p = at(face, poly.get(k)[0], poly.get(k)[1], poly.get(k)[2]), r = at(face, poly.get((k + 1) % n)[0], poly.get((k + 1) % n)[1], poly.get((k + 1) % n)[2]);
+            normal.add((p.y - r.y) * (p.z + r.z), (p.z - r.z) * (p.x + r.x), (p.x - r.x) * (p.y + r.y));
+        }
+        if (normal.lengthSquared() < 1e-10f) return;
+        normal.normalize();
+        if (normal.dot(face.getStepX(), face.getStepY(), face.getStepZ()) < 0) normal.negate();
+        boolean lying = face.getAxis() != Direction.Axis.Y && Math.abs(normal.y) > 0.75f;
+        // Y donde se cierra de golpe, como en la punta de una chimenea ovalada, mira hacia delante o hacia atras.
+        Direction front = ahead(face);
+        float facing = normal.dot(front.getStepX(), front.getStepY(), front.getStepZ());
+        boolean across = !lying && face.getAxis() != Direction.Axis.Y && Math.abs(facing) > 0.75f;
+        Direction look = lying ? normal.y < 0 ? Direction.DOWN : Direction.UP : across ? facing < 0 ? front.getOpposite() : front : face;
+        // La luz de Minecraft cambia de golpe de una cara a otra; aqui va con lo que mira la chapa.
+        float light = normal.x * normal.x * 0.6f + normal.z * normal.z * 0.8f + normal.y * normal.y * (normal.y < 0 ? 0.5f : 1);
+        for (int k = 1; k + 1 < n; k += 2) {
+            float[][] c = {poly.get(0), poly.get(k), poly.get(k + 1), poly.get(Math.min(k + 2, n - 1))};
+            Vector3f[] p = new Vector3f[4];
+            float[][] uv = new float[4][];
+            for (int i = 0; i < 4; i++) {
+                p[i] = at(face, c[i][0], c[i][1], c[i][2]).add(normal.x * lift, normal.y * lift, normal.z * lift);
+                uv[i] = lying ? new float[]{clamp(p[i].x), clamp(1 - p[i].z)} : across ? new float[]{clamp(face.getAxis() == Direction.Axis.X ? p[i].x : p[i].z), c[i][1]} : new float[]{c[i][0], c[i][1]};
+            }
+            quads.add(quad(p, uv, look, paint[lying ? 1 : across ? 2 : 0], 0, color, tint, normal, light));
+        }
+    }
+
+    private static Direction ahead(Direction face) {
+        return face.getAxis() == Direction.Axis.X ? Direction.SOUTH : Direction.EAST;
+    }
+
+    private static float clamp(float v) {
+        return Math.max(0, Math.min(1, v));
     }
 
     /** Lo pintado encima de una cara que sale o[] en cada esquina: rectangulos lisos, de abajo arriba, cada uno un pelo por fuera del anterior. */
     static List<BakedQuad> over(com.leorivdia.hundimiento.plate.HullBlock.Mark mark, Direction face, float[] o, TextureAtlasSprite blank) {
         List<BakedQuad> out = new ArrayList<>();
         if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) {
-            out.add(patch(face, o, 0, 11, 16, 13.6f, 0.004f, 0xFFE8B848, blank));
+            out.add(patch(face, o, 0, STRIPE_LOW, 16, STRIPE_HIGH, 0.004f, GOLD, blank));
             return out;
         }
         // El aro de bronce y el cristal: dos cruces de rectangulos hacen un circulo de pixeles.
@@ -139,15 +248,25 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     }
 
     private static BakedQuad quad(Vector3f[] p, float[][] uv, Direction look, TextureAtlasSprite sprite, int first, int color, int tint) {
+        return quad(p, uv, look, sprite, first, color, tint, null, 1);
+    }
+
+    /** normal, hacia donde mira de verdad, o null para sacarla de las esquinas y dejar la luz de siempre. */
+    private static BakedQuad quad(Vector3f[] p, float[][] uv, Direction look, TextureAtlasSprite sprite, int first, int color, int tint, @Nullable Vector3f normal, float light) {
         Vector3f n = new Vector3f(p[2]).sub(p[0]).cross(new Vector3f(p[3]).sub(p[1]));
-        boolean back = n.dot(look.getStepX(), look.getStepY(), look.getStepZ()) < 0;
-        n.normalize(back ? -1 : 1);
+        boolean back = normal != null ? n.dot(normal) < 0 : n.dot(look.getStepX(), look.getStepY(), look.getStepZ()) < 0;
+        if (normal != null) n.set(normal);
+        else n.normalize(back ? -1 : 1);
+        if (normal != null) {
+            int r = Math.round((color >> 16 & 255) * light), g = Math.round((color >> 8 & 255) * light), b = Math.round((color & 255) * light);
+            color = 0xFF000000 | r << 16 | g << 8 | b;
+        }
         QuadBakingVertexConsumer out = new QuadBakingVertexConsumer();
         out.setSprite(sprite);
         out.setDirection(look);
-        out.setShade(true);
+        out.setShade(normal == null);
         out.setTintIndex(tint);
-        out.setHasAmbientOcclusion(true);
+        out.setHasAmbientOcclusion(normal == null);
         for (int k = 0; k < 4; k++) {
             int i = (first + (back ? 4 - k : k)) & 3;
             out.addVertex(p[i].x, p[i].y, p[i].z).setColor(color).setUv(sprite.getU(uv[i][0]), sprite.getV(1 - uv[i][1])).setUv1(0, 10).setUv2(0, 0).setNormal(n.x, n.y, n.z);
