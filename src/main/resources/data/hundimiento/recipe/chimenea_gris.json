@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    " P ",
+    "P P",
+    " P "
+  ],
+  "key": {
+    "P": {
+      "item": "hundimiento:plancha_remachada_gray"
+    }
+  },
+  "result": {
+    "id": "hundimiento:chimenea_gris",
+    "count": 8
+  }
+}

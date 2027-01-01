@@ -26,6 +26,9 @@ public final class BlockPassage {
         CACHE.defaultReturnValue(-1);
     }
 
+    /** Trampillas y tapas con huecos a la vista. */
+    public static final net.minecraft.tags.TagKey<Block> GRATE = net.minecraft.tags.BlockTags.create(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.leorivdia.hundimiento.Hundimiento.MOD_ID, "rejillas"));
+
     private BlockPassage() {
     }
 
@@ -44,6 +47,8 @@ public final class BlockPassage {
         Block block = state.getBlock();
         // Las rejillas de cobre son un bloque entero, pero llenas de agujeros.
         if (block instanceof WaterloggedTransparentBlock) return HullGrid.OPEN;
+        // Una trampilla que se ve llena de agujeros no es estanca: el agua cuela por ellos, este abierta o cerrada.
+        if (state.is(GRATE)) return HullGrid.OPEN | HullGrid.DOOR;
         VoxelShape shape;
         try {
             shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);

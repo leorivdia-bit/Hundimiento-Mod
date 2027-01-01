@@ -25,7 +25,7 @@ import static com.leorivdia.hundimiento.prueba.Prueba.num;
 /** Un servidor aparte y un jugador que se conecta por la red, como al jugar con amigos: lo que ve el cliente tiene que ser lo que pasa en el servidor. */
 final class PruebaRed {
     private static final int TOP = 30, LX = 15, LY = 11, LZ = 60;
-    private static int tick, alone;
+    private static int tick, alone, waited;
     private static Hull hull;
     private static Vector3d eye, look;
 
@@ -67,6 +67,8 @@ final class PruebaRed {
             return ++alone > 12000;
         }
         tick++;
+        // Con el barco a medio hundir se espera a que entre el segundo.
+        if (tick == 1500 && server.getPlayerList().getPlayers().size() < 2 && ++waited < 3000) tick--;
         if (tick == 40) {
             log("--- un servidor y un jugador que llega por la red ---");
             level.setDayTime(5500);

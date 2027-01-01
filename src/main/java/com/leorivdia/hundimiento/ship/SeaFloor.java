@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** El fondo del mar de un mundo mientras un casco se hunde en el: lee el terreno, deja que la arena corra y va cambiando los bloques poco a poco. */
-final class SeaFloor {
+public final class SeaFloor {
     private static final int SOFT = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE, DEEP = 16;
     private static final Map<ServerLevel, SeaFloor> ALL = new HashMap<>();
 
@@ -74,7 +74,7 @@ final class SeaFloor {
     }
 
     private boolean read(int x, int z, double[] out) {
-        if (!level.isLoaded(at.set(x, 0, z))) return false;
+        if (level.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) return false;
         int y = Math.min(level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z), hint) - 1, least = level.getMinBuildHeight();
         while (y > least && (open(level.getBlockState(at.set(x, y, z))) || Rubble.isLoose(level, at))) y--;
         BlockState top = level.getBlockState(at.set(x, y, z));
@@ -109,8 +109,10 @@ final class SeaFloor {
     private void run() {
         long start = System.nanoTime();
         clouds = 6;
-        for (int turn = 0; turn < 3; turn++) if (silt.slide(start + 1_500_000L) == 0) break;
-        silt.show(this::write, 420, start + 4_500_000L);
+        // La arena se aparta y se amontona en el momento: lo que tarda en caer un monton de verdad, y no lo que tarde el juego en irla poniendo.
+        boolean now = Meter.watching();
+        for (int turn = 0; turn < (now ? 8 : 3); turn++) if (silt.slide(start + (now ? 5_000_000L : 1_500_000L)) == 0) break;
+        silt.show(this::write, 4000, System.nanoTime() + (now ? Meter.room(5, 16) : 3_000_000L));
         if (!silt.idle() || !users.isEmpty()) {
             idle = 0;
             return;
@@ -122,9 +124,25 @@ final class SeaFloor {
         ALL.remove(level);
     }
 
-    /** Lleva una columna a su altura nueva, en octavos de bloque. low y high son lo que ocupa un casco enterrado. */
+    private static boolean writing;
+
+    /** Si es el propio mod el que esta moviendo la arena del fondo ahora mismo. */
+    public static boolean isWriting() {
+        return writing;
+    }
+
     private boolean write(int x, int z, double before, double now, double first, double low, double high) {
-        if (!level.isLoaded(at.set(x, 0, z))) return false;
+        writing = true;
+        try {
+            return lay(x, z, before, now, first, low, high);
+        } finally {
+            writing = false;
+        }
+    }
+
+    /** Lleva una columna a su altura nueva, en octavos de bloque. low y high son lo que ocupa un casco enterrado. */
+    private boolean lay(int x, int z, double before, double now, double first, double low, double high) {
+        if (level.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) return false;
         int eighths = (int) Math.round(now * 8), bottom = (int) Math.floor(Math.min(before, Math.min(now, low)) - 0.01), top = (int) Math.ceil(Math.max(before, now) - 0.01);
         BlockState kind = kind(x, z);
         Sediment.Kind fine = Sediment.Kind.of(kind);
@@ -152,11 +170,13 @@ final class SeaFloor {
             level.setBlock(at, want, SOFT);
             changed = true;
         }
-        // Las plantas que se han quedado sin suelo.
-        BlockState plant = level.getBlockState(at.set(x, Math.floorDiv(eighths + 7, 8), z));
-        for (int k = 0; k < 24 && changed && !plant.isAir() && !plant.is(Blocks.WATER) && open(plant); k++) {
-            level.setBlock(at, plant.getFluidState().createLegacyBlock(), SOFT);
-            plant = level.getBlockState(at.move(0, 1, 0));
+        // Las plantas que se han quedado sin suelo: las que crecian donde estaba antes el fondo, y las de donde esta ahora.
+        if (changed) for (int y : new int[]{Math.floorDiv(eighths + 7, 8), (int) Math.ceil(before - 0.01)}) {
+            BlockState plant = level.getBlockState(at.set(x, y, z));
+            for (int k = 0; k < 24 && !plant.isAir() && !plant.is(Blocks.WATER) && open(plant); k++) {
+                level.setBlock(at, plant.getFluidState().createLegacyBlock(), SOFT);
+                plant = level.getBlockState(at.move(0, 1, 0));
+            }
         }
         if (changed && clouds > 0 && level.random.nextInt(24) == 0) {
             clouds--;

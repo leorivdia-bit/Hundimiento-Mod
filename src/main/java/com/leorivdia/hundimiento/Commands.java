@@ -3,6 +3,7 @@ package com.leorivdia.hundimiento;
 import com.leorivdia.hundimiento.core.FloodSim;
 import com.leorivdia.hundimiento.core.Forecast;
 import com.leorivdia.hundimiento.net.PanelPayload;
+import com.leorivdia.hundimiento.ship.Damage;
 import com.leorivdia.hundimiento.ship.Power;
 import com.leorivdia.hundimiento.ship.Ship;
 import com.leorivdia.hundimiento.ship.ShipManager;
@@ -26,10 +27,10 @@ import java.util.UUID;
 
 import static net.minecraft.commands.Commands.literal;
 
-/** /hundimiento: estado del barco mas cercano, cuadro de averias, pronostico, salas y partirlo en dos. */
+/** /hundimiento: estado del barco mas cercano, cuadro de averias, pronostico, abrirle el costado y partirlo en dos. */
 final class Commands {
     private static final String KEY = "hundimiento.orden.";
-    private static final String[] ALL = {"panel", "pronostico", "salas", "partir"};
+    private static final String[] ALL = {"panel", "pronostico", "rajar", "partir"};
 
     private Commands() {
     }
@@ -39,7 +40,7 @@ final class Commands {
                 .then(literal("ayuda").executes(Commands::help))
                 .then(literal("panel").executes(Commands::panel))
                 .then(literal("pronostico").executes(Commands::forecast))
-                .then(literal("salas").executes(Commands::rooms))
+                .then(literal("rajar").requires(s -> s.hasPermission(2)).executes(Commands::gash))
                 .then(literal("partir").requires(s -> s.hasPermission(2)).executes(Commands::split)));
     }
 
@@ -104,30 +105,6 @@ final class Commands {
         if (ship.powerState() != Power.LIT) say(c, text("estado.energia").withStyle(ChatFormatting.YELLOW));
         if (ship.isLocked()) say(c, text("estado.parado").withStyle(ChatFormatting.YELLOW));
         return 1;
-    }
-
-    private static int rooms(CommandContext<CommandSourceStack> c) {
-        Ship ship = nearest(c);
-        if (ship == null) return 0;
-        FloodSim sim = ship.sim();
-        int shown = Math.min(16, sim.layout.roomCount);
-        Integer[] order = new Integer[sim.layout.roomCount];
-        for (int i = 0; i < order.length; i++) order[i] = i + 1;
-        // Primero las que tienen agua, y de mayor a menor.
-        java.util.Arrays.sort(order, (a, b) -> {
-            boolean wa = sim.water[a] > 0.01, wb = sim.water[b] > 0.01;
-            return wa != wb ? wa ? -1 : 1 : Double.compare(sim.capacity(b), sim.capacity(a));
-        });
-        title(c, "salas");
-        for (int i = 0; i < shown; i++) {
-            int r = order[i], full = (int) Math.round(10 * sim.fill(r));
-            MutableComponent line = Component.literal("█".repeat(full)).withStyle(ChatFormatting.BLUE).append(Component.literal("█".repeat(10 - full)).withStyle(ChatFormatting.DARK_GRAY))
-                    .append(Component.literal(" ").append(text("sala", value(r), num("%.0f", sim.capacity(r)), num("%.0f%%", 100 * sim.fill(r)))).withStyle(ChatFormatting.WHITE));
-            if (!sim.vented[r] && sim.gauge[r] > 0.3) line.append(Component.literal(" ").append(text("sala.aire", num("%.1f", sim.airIn(r)), num("%.0f", sim.gauge[r]))).withStyle(ChatFormatting.GRAY));
-            say(c, line);
-        }
-        if (shown < sim.layout.roomCount) say(c, text("salas.mas", value(sim.layout.roomCount - shown)).withStyle(ChatFormatting.GRAY));
-        return shown;
     }
 
     // ---------------------------------------------------------------- cuadro de averias
@@ -196,6 +173,19 @@ final class Commands {
     private static String time(double seconds) {
         long s = Math.round(seconds);
         return s < 60 ? s + " s" : s < 3600 ? s / 60 + " min " + s % 60 + " s" : s / 3600 + " h " + s % 3600 / 60 + " min";
+    }
+
+    /** Lo que le hizo el iceberg al Titanic: le abre las costuras del costado, por la proa. Por la banda y la punta que queden mas cerca de quien lo pide. */
+    private static int gash(CommandContext<CommandSourceStack> c) {
+        Ship ship = nearest(c);
+        if (ship == null) return 0;
+        boolean locked = ship.isLocked();
+        if (locked || !Damage.strike(ship, Damage.Kind.ICEBERG, c.getSource().getPosition())) {
+            c.getSource().sendFailure(text(locked ? "bloqueado" : "rajar.seco"));
+            return 0;
+        }
+        say(c, text("rajar.hecho").withStyle(ChatFormatting.RED));
+        return 1;
     }
 
     private static int split(CommandContext<CommandSourceStack> c) {

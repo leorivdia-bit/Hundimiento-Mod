@@ -36,6 +36,22 @@ public final class Vigil {
         return false;
     }
 
+    /**
+     * Uno largo tampoco puede desaparecer mientras se mira: desde la proa, la popa queda muchas veces mas lejos de lo que se carga alrededor del jugador, y
+     * Sable quitaria el barco entero. Ya cargado, se aguanta un poco mas lejos para que no vaya y venga.
+     */
+    static boolean beside(Ship ship, boolean kept) {
+        var box = ship.body.boundingBox();
+        if (Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()) < 48) return false;
+        if (always) return true;
+        double far = kept ? 150 : 100;
+        for (var player : ship.level().players()) {
+            double dx = Math.max(0, Math.max(box.minX() - player.getX(), player.getX() - box.maxX())), dz = Math.max(0, Math.max(box.minZ() - player.getZ(), player.getZ() - box.maxZ()));
+            if (dx * dx + dz * dz < far * far) return true;
+        }
+        return false;
+    }
+
     static void set(Ship ship, boolean keep) {
         if (!(SubLevelContainer.getContainer(ship.level()) instanceof ServerSubLevelContainer container) || !(ship.body instanceof ServerSubLevel body)) return;
         if (keep) container.addForceLoadTicket(body, SINKING, Unit.INSTANCE);

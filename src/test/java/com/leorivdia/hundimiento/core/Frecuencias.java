@@ -10,10 +10,10 @@ import java.util.stream.IntStream;
  */
 public final class Frecuencias {
     /** Material del casco: masa de Sable, energia de rotura (kJ) y tension que aguanta (kPa), como en Toughness. */
-    record Material(String name, double mass, double energy, double stress) {
+    record Material(String name, double mass, double energy, int what) {
     }
 
-    static final Material[] MATERIALS = {new Material("lana", 0.25, 57, 2390), new Material("madera", 0.5, 316, 5620), new Material("hormigon", 1, 193, 4395), new Material("madera y hierro", 1.0, 420, 6400)};
+    static final Material[] MATERIALS = {new Material("lana", 0.25, 57, Mould.STEEL), new Material("madera", 0.5, 316, Mould.WOOD), new Material("hormigon", 1, 193, Mould.STEEL), new Material("madera y hierro", 1.0, 420, Mould.STEEL)};
 
     enum Kind {
         AGUJEROS("agujeros en el casco"), ICEBERG("raja larga, tipo iceberg"), TNT("1 TNT bajo el agua"), TNT4("4 TNT bajo el agua"), QUILLA("16 TNT juntos bajo la quilla"), DENTRO("1 TNT dentro del casco"), PANOL("panol de polvora lleno");
@@ -51,7 +51,7 @@ public final class Frecuencias {
         }
 
         double lost(int i) {
-            return m.stress * (1 - 0.85 * wound[i]);
+            return Scantling.hold(m.what, length) * (1 - 0.85 * wound[i]);
         }
 
         /** Una explosion como las de Blasts: arranca lo cercano y agrieta lo de alrededor. Devuelve las rebanadas y la fuerza del latigazo. */
@@ -88,10 +88,10 @@ public final class Frecuencias {
         }
 
         void build(double each) {
-            girder = new Girder(0, 0, h.g.nx, h.g.nz);
+            girder = new Girder(0, 0, h.g.nx, h.g.nz).of(m.what, length);
             for (int y = 0; y < h.g.ny; y++) for (int z = 0; z < h.g.nz; z++) for (int x = 0; x < h.g.nx; x++) {
                 int i = h.g.index(x, y, z);
-                if (h.g.solid[i] != 0) girder.add(x, y, z, each * weight(x), lost(i), 1);
+                if (h.g.solid[i] != 0) girder.add(x, y, z, each * weight(x), lost(i), Naufragios.flat(h.g, x, y, z), 1);
             }
         }
 

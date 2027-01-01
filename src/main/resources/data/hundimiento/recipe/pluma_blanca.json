@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    "  P",
+    " P ",
+    "P  "
+  ],
+  "key": {
+    "P": {
+      "item": "hundimiento:palo_blanco"
+    }
+  },
+  "result": {
+    "id": "hundimiento:pluma_blanca",
+    "count": 4
+  }
+}

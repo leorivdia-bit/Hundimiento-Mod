@@ -21,7 +21,9 @@ public record BendPayload(UUID ship, Curve curve) implements CustomPacketPayload
         buf.writeFloat(c.arc);
         buf.writeFloat(c.slope);
         buf.writeByteArray(c.moved);
-    }, buf -> new BendPayload(buf.readUUID(), new Curve(buf.readBoolean(), buf.readInt(), buf.readByte(), buf.readByte(), buf.readFloat(), buf.readFloat(), buf.readByteArray(2048))));
+        buf.writeFloat(c.turn);
+        buf.writeByteArray(c.aside);
+    }, buf -> new BendPayload(buf.readUUID(), new Curve(buf.readBoolean(), buf.readInt(), buf.readByte(), buf.readByte(), buf.readFloat(), buf.readFloat(), buf.readByteArray(2048), buf.readFloat(), buf.readByteArray(2048))));
 
     @Override
     public Type<BendPayload> type() {

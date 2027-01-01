@@ -14,7 +14,7 @@ public final class Spires {
     public record Spire(int[] cells, int foot, int height, int girth, boolean hollow) {
     }
 
-    private static final int MAX_CELLS = 6000, MOST = 12;
+    private static final int MAX_CELLS = 6000, MOST = 40;
 
     /** Lo que ocupa una torre en cada capa, desde arriba: ancho y largo, bloques y uno de ellos. */
     private static final class Column {

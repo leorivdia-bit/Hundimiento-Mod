@@ -25,11 +25,12 @@ import java.util.EnumSet;
  * segundos la chapa se desgarra. Asi levanto la proa del Titanic su popa antes de soltarse.
  */
 final class Hinge {
-    /** Por donde se parte, en la parcela del barco: rebanada, altura de la quilla y de la cubierta, centro, y si la mitad nueva es la del lado positivo. */
-    record Plan(boolean alongX, boolean fromTop, double along, double keel, double deck, double across, double length, boolean moveFar) {
+    /** Por donde se parte, en la parcela del barco: rebanada, altura de la quilla y de la cubierta, centro, y si la mitad nueva es la del lado positivo. widest, lo que se puede doblar antes de que se rasgue lo ultimo. */
+    record Plan(boolean alongX, boolean fromTop, double along, double keel, double deck, double across, double length, boolean moveFar, double widest) {
     }
 
-    private static final double WIDEST = Math.toRadians(32), YIELDS = Math.toRadians(10);
+    static final double WIDEST = Math.toRadians(32);
+    private static final double YIELDS = Math.toRadians(10);
 
     private final Ship one, two;
     private final Plan plan;
@@ -42,7 +43,7 @@ final class Hinge {
     /** Si lo que aguanta es la cubierta y no el fondo. */
     private boolean top;
     private double torn;
-    private int nextGroan, settled;
+    private int nextGroan, settled, nextNote;
 
     private Hinge(Ship one, Ship two, Plan plan, Vector3d at, GenericConstraintHandle joint) {
         this.one = one;
@@ -88,7 +89,7 @@ final class Hinge {
                             ConstraintJointAxis.ANGULAR_Y, ConstraintJointAxis.ANGULAR_Z)));
             if (joint == null) return null;
             joint.setContactsEnabled(false);
-            double open = WIDEST + Math.toRadians(4);
+            double open = plan.widest + Math.toRadians(4);
             joint.setLimit(ConstraintJointAxis.ANGULAR_X, -open, open);
             return joint;
         } catch (RuntimeException e) {
@@ -119,10 +120,13 @@ final class Hinge {
 
     /** Une dos cuerpos sin sujetarlos en nada: solo sirve para que no choquen entre ellos. Puede devolver null. */
     static @Nullable PhysicsConstraintHandle passage(Ship one, Ship two) {
-        if (!one.alive() || !two.alive()) return null;
-        BlockPos a = one.body.getPlot().getCenterBlock(), b = two.body.getPlot().getCenterBlock();
+        return one.alive() && two.alive() ? passage(one.level(), one.body, two.body) : null;
+    }
+
+    static @Nullable PhysicsConstraintHandle passage(net.minecraft.server.level.ServerLevel level, dev.ryanhcode.sable.sublevel.ServerSubLevel one, dev.ryanhcode.sable.sublevel.ServerSubLevel two) {
+        BlockPos a = one.getPlot().getCenterBlock(), b = two.getPlot().getCenterBlock();
         try {
-            GenericConstraintHandle free = SubLevelPhysicsSystem.require(one.level()).getPipeline().addConstraint(one.body, two.body,
+            GenericConstraintHandle free = SubLevelPhysicsSystem.require(level).getPipeline().addConstraint(one, two,
                     new GenericConstraintConfiguration(new Vector3d(a.getX(), a.getY(), a.getZ()), new Vector3d(b.getX(), b.getY(), b.getZ()), new Quaterniond(), new Quaterniond()));
             if (free != null) free.setContactsEnabled(false);
             return free;
@@ -164,12 +168,16 @@ final class Hinge {
             return;
         }
         turnOver(bend);
+        if (--nextNote <= 0) {
+            nextNote = 40;
+            Hundimiento.LOG.info("Las mitades de {} giran: {} grados, abiertas por {}; la chapa que queda, rasgada al {}%", one.body.getUniqueId(), Math.round(10 * Math.toDegrees(angle)) / 10.0, bend < 0 ? "la quilla" : "la cubierta", Math.round(100 * torn));
+        }
         // La mitad que se hunde cuelga de la que flota.
         double pull = 0.5 * Math.abs(hanging(one, gravity) - hanging(two, gravity)) / strength;
         // Recta apenas sufre; lo que la va rompiendo es doblarse y que una mitad cuelgue de la otra.
         double worked = 0.35 + 0.65 * Math.min(1, angle / YIELDS);
-        torn += 0.05 * (worked / life + 0.25 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / (WIDEST - YIELDS));
-        if (torn >= 1 || angle >= WIDEST || one.landings() + two.landings() > 0 || one.isLocked()) {
+        torn += 0.05 * (worked / life + 0.25 * Math.min(4, pull * pull) + 0.12 * Math.max(0, angle - YIELDS) / Math.max(0.05, plan.widest - YIELDS));
+        if (torn >= 1 || angle >= plan.widest || one.landings() + two.landings() > 0 || one.isLocked()) {
             Hundimiento.LOG.info("Las mitades de {} se desgarran dobladas {} grados, con {}", one.body.getUniqueId(), Math.round(Math.toDegrees(angle)), bend < 0 ? "los extremos arriba" : "el centro arriba");
             rip(2.2f);
             release();

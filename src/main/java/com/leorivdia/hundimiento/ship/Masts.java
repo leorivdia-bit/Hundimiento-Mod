@@ -34,12 +34,26 @@ import java.util.concurrent.CompletableFuture;
  */
 final class Masts {
     private static final class Tower {
-        final List<BlockPos> foot = new ArrayList<>();
+        /** Bloques que tenia al estudiarla. */
+        int size;
+        final List<BlockPos> foot = new ArrayList<>(), cells = new ArrayList<>();
         final Vector3d base = new Vector3d();
         int height, girth, delay = -1;
         boolean hollow;
         /** Grados que puede inclinarse el barco antes de que ceda. */
         double lean;
+        /** Lo que se sale de la media lo que aguanta este: ninguno esta igual de comido por el oxido. */
+        double stout = 1;
+
+        /** Si es un palo de acero, que se dobla por el pie en vez de troncharse. */
+        boolean rod(Ship ship) {
+            return !hollow && height >= 8 && size <= 5 * height && ship.isMetal();
+        }
+
+        /** Lo que mide de grueso el palo, sin contar las vergas, la cofa ni los cabos. */
+        double stem() {
+            return Math.max(1, Math.min(2, Math.round(Math.sqrt((double) size / height))));
+        }
     }
 
     /** Como cae: hacia donde, en el mundo, y el punto de la cubierta sobre el que gira, en la parcela del barco. */
@@ -62,6 +76,43 @@ final class Masts {
     private @Nullable List<Tower> standing;
     private long next;
     private int felled;
+    /** Palos que se estan tumbando ahora mismo sin soltarse. */
+    private final List<Stoop> stoops = new ArrayList<>();
+
+    /** Un tick de los palos que caen. Devuelve true si alguno acaba de quedarse quieto. */
+    boolean stoop() {
+        return !stoops.isEmpty() && stoops.removeIf(s -> {
+            if (!s.tick()) return false;
+            lain.add(s.lain());
+            return true;
+        });
+    }
+
+    /** Los que ya estan tumbados. */
+    final List<Stoop.Lain> lain = new ArrayList<>();
+
+    /** Con el barco ya parado en el fondo, los que se quedaron a medio caer terminan de caer. */
+    void settle() {
+        if (!stoops.isEmpty()) return;
+        for (int i = lain.size() - 1; i >= 0; i--) {
+            Stoop.Lain l = lain.get(i);
+            if (l.rests()) continue;
+            lain.remove(i);
+            Stoop s = Stoop.settle(ship, l);
+            if (s != null) stoops.add(s);
+        }
+    }
+
+    boolean stooping() {
+        return !stoops.isEmpty();
+    }
+
+    /** Si algun palo esta a punto de vencer. */
+    boolean pending() {
+        if (!stoops.isEmpty()) return true;
+        if (standing != null) for (Tower t : standing) if (t.delay >= 0 && t.rod(ship)) return true;
+        return false;
+    }
 
     Masts(Ship ship) {
         this.ship = ship;
@@ -87,7 +138,7 @@ final class Masts {
 
     void tick(long now) {
         // Lo que ha llegado en pie al fondo, en pie se queda: tambien al volver a entrar en el mundo.
-        if (Config.DEFORMACION.get() <= 0 || ship.isBuried()) return;
+        if (Config.DEFORMACION.get() <= 0 || ship.isBuried() && ship.upright() > LYING) return;
         if (standing == null) {
             look();
             return;
@@ -99,28 +150,47 @@ final class Masts {
         Tower falling = null;
         for (Tower t : standing) {
             if (t.delay < 0) {
-                if (gives(t, tilt)) t.delay = 5 + random.nextInt(t.hollow ? 70 : 45);
+                if (gives(t, tilt)) t.delay = t.rod(ship) ? 5 + random.nextInt(12) : 5 + random.nextInt(t.hollow ? 70 : 45);
             } else if ((t.delay -= 5) <= 0 && falling == null) falling = t;
         }
         if (falling == null) return;
+        // Un golpe que ya se esta calculando cuenta con ese palo en pie: lo tumbara el propio golpe.
+        if (falling.rod(ship) && !ship.free()) {
+            falling.delay = -1;
+            return;
+        }
+        // Mientras el barco se esta partiendo no se puede separar nada mas: espera, no se olvida.
+        if (!ship.canFell()) {
+            falling.delay = 5;
+            return;
+        }
         standing.remove(falling);
         next = now + 12;
         fell(falling, mast);
     }
 
+    /** Con el casco mas tumbado que esto en el fondo no queda ningun palo tieso en el aire: vence por la base y acaba apoyado en la arena. */
+    private static final double LYING = Math.cos(Math.toRadians(36));
+
     private boolean gives(Tower t, double tilt) {
-        if (tilt > t.lean) return true;
+        if (tilt > t.lean || ship.landings() > 0 && ship.upright() < LYING) return true;
+        // Lo que empuja el agua al bajar deprisa. A un barco que se hunde de proa le tumba los palos hacia atras, como al Titanic.
+        // Fuera del agua lo sujetan los estayes.
+        if (t.rod(ship) && ship.free() && ship.motion().length() > 2 && Stoop.wet(ship, new Vector3d(t.base).add(0, 0.6 * t.height, 0)) && Stoop.load(ship, t.base, t.height, t.stem()).length() * t.height * t.height / 2 > t.stout * Stoop.strength(t.stem())) return true;
         if (!t.hollow) return false;
         // El mar entra por la base y la aplasta mientras la punta sigue fuera.
         Vector3d p = ship.body.logicalPose().transformPosition(new Vector3d(t.base));
-        return ship.seaAt(p) - p.y > 0.5 + 0.3 * t.height;
+        double under = ship.seaAt(p) - p.y;
+        if (under > 0.5 + 0.3 * t.height) return true;
+        // Ya hundido, el agua por la que baja la empuja de lado: es chapa fina sujeta con cables, y ninguna llega en pie al fondo.
+        return under > 0 && ship.motion().length() > 3;
     }
 
     /** El casco ha golpeado el fondo: la sacudida puede con lo que quede en pie. */
     void jolt(double speed) {
         if (standing == null) return;
         RandomSource random = ship.level().random;
-        for (Tower t : standing) if (t.delay < 0 && random.nextDouble() < Math.max(0.2, Math.min(0.85, 0.17 * speed)) * (t.hollow ? 1.3 : 1)) t.delay = random.nextInt(25);
+        for (Tower t : standing) if (t.delay < 0 && random.nextDouble() < Math.max(0.35, Math.min(0.92, 0.2 * speed)) * (t.hollow ? 1.3 : 1)) t.delay = random.nextInt(25);
     }
 
     private void look() {
@@ -147,7 +217,8 @@ final class Masts {
         seen = null;
         search = null;
         standing = found;
-        if (!found.isEmpty()) Hundimiento.LOG.info("El barco {} tiene {} chimeneas o mastiles", ship.body.getUniqueId(), found.size());
+        for (Tower t : found) Hundimiento.LOG.info("  {} de {} de alto, {} de ancho y {} bloques, pie en {}", t.hollow ? "chimenea" : t.rod(ship) ? "palo de acero" : "torre", t.height, t.girth, t.size, t.foot.getFirst().subtract(ship.body.getPlot().getCenterBlock()).toShortString());
+        if (!found.isEmpty()) Hundimiento.LOG.info("El barco {} tiene {} chimeneas o mastiles, {} de ellos palos de acero", ship.body.getUniqueId(), found.size(), found.stream().filter(t -> t.rod(ship)).count());
     }
 
     /** Una torre con puertas o ventanas es un puente o una caseta: forma parte del barco y no se cae. */
@@ -162,6 +233,7 @@ final class Masts {
             if (state.getBlock() instanceof DoorBlock) return null;
             if (state.is(Tags.Blocks.GLASS_BLOCKS) || state.is(Tags.Blocks.GLASS_PANES) && state.getBlock() instanceof IronBarsBlock) glass++;
             if (Toughness.energy(state) >= Toughness.UNBREAKABLE) return null;
+            t.cells.add(at);
             if (at.getY() == lowest) {
                 t.foot.add(at);
                 t.base.add(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
@@ -173,6 +245,12 @@ final class Masts {
         t.girth = s.girth();
         t.hollow = s.hollow();
         double slim = (double) t.height / Math.max(1, t.girth);
+        // Un mastil es alto y fino. Lo que es ancho y bajo es una caseta, un ventilador o un techo, y forma parte del barco.
+        if (slim < (t.hollow ? 1.5 : 3)) return null;
+        t.size = s.cells().length;
+        // Un bote colgado de sus pescantes tambien se levanta sobre un pie estrecho, pero no es un palo.
+        if (!t.hollow && t.size > 5 * t.height) return null;
+        t.stout = 0.8 + 0.5 * random.nextDouble();
         t.lean = t.hollow ? Math.max(24, 46 - 5 * slim) + 10 * random.nextDouble() : t.girth <= 2 ? 58 + 25 * random.nextDouble() : 52 + 18 * random.nextDouble();
         return t;
     }
@@ -189,7 +267,8 @@ final class Masts {
         for (BlockPos p : cells) for (int d = 0; d < 5 && !stands; d++) stands = !level.getBlockState(p.offset(d == 1 ? 1 : d == 2 ? -1 : 0, -1, d == 3 ? 1 : d == 4 ? -1 : 0)).isAir();
         if (!stands) return List.of();
         for (int k = 0; k < cells.size(); k++) {
-            if (cells.size() > 6000) return List.of();
+            // Si arrastra mucho mas de lo que media, es que se ha juntado con el barco: ya no es una torre.
+            if (cells.size() > Math.max(40, 1.6 * t.size)) return own(t);
             BlockPos at = cells.get(k);
             for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
                 int s = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
@@ -202,11 +281,28 @@ final class Masts {
         return cells;
     }
 
+    /** Solo los bloques que eran suyos cuando se estudio, y que siguen unidos al pie. */
+    private List<BlockPos> own(Tower t) {
+        LongOpenHashSet mine = new LongOpenHashSet();
+        for (BlockPos p : t.cells) if (!ship.level().getBlockState(p).isAir()) mine.add(p.asLong());
+        List<BlockPos> cells = new ArrayList<>();
+        for (BlockPos p : t.foot) if (mine.remove(p.asLong())) cells.add(p);
+        for (int k = 0; k < cells.size(); k++) for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+            BlockPos next = cells.get(k).offset(dx, dy, dz);
+            if (dx * dy * dz == 0 && mine.remove(next.asLong())) cells.add(next);
+        }
+        cells.sort(Comparator.comparingInt((BlockPos p) -> p.getY()).reversed());
+        return cells;
+    }
+
     private void fell(Tower t, Vector3d mast) {
         ServerLevel level = ship.level();
         RandomSource random = level.random;
         List<BlockPos> cells = above(t);
-        if (cells.size() < 3) return;
+        if (cells.size() < 3) {
+            Hundimiento.LOG.info("{} de {} iba a caerse, pero de su pie ya no sale nada: quedan {} de sus {} bloques", t.hollow ? "Una chimenea" : "Un mastil", ship.body.getUniqueId(), t.cells.stream().filter(p -> !ship.level().getBlockState(p).isAir()).count(), t.size);
+            return;
+        }
         felled++;
         // Cae hacia donde se inclina el barco; si apenas se inclina, hacia un lado cualquiera.
         Vector3d way = new Vector3d(mast.x, 0, mast.z);
@@ -215,12 +311,24 @@ final class Masts {
         if (way.lengthSquared() < 1e-4) way.set(1, 0, 0);
         way.normalize();
         Pose3dc pose = ship.body.logicalPose();
+        // Hacia donde empuja lo que empuja de verdad: fuera del agua, su peso; dentro y bajando deprisa, sobre todo el agua, y entonces cae hacia atras.
+        Vector3d push = t.rod(ship) || !t.hollow ? Stoop.load(ship, t.base, t.height, t.stem()) : Stoop.load(ship, new Vector3d(t.base).add(0, 0.6 * t.height, 0), new Vector3d(0, 1, 0), t.girth, 300 * t.girth, new Vector3d());
+        if (push.length() > 1) {
+            Vector3d world = pose.orientation().transform(new Vector3d(push));
+            world.y = 0;
+            if (world.lengthSquared() > 1e-4) way.mul(0.12).add(world.normalize()).normalize();
+        }
         Vector3d p = pose.transformPosition(new Vector3d(t.base)), speed = ship.motion();
         boolean metal = Toughness.isPlating(level.getBlockState(cells.getLast()));
         float loud = Math.min(3, 1 + cells.size() / 60f);
         level.playSound(null, p.x, p.y, p.z, metal ? SoundEvents.IRON_GOLEM_DEATH : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, loud, 0.5f + 0.1f * random.nextFloat());
         level.sendParticles(ship.seaAt(p) > p.y ? ParticleTypes.BUBBLE_COLUMN_UP : ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y + 1, p.z, 10 + 6 * t.girth, t.girth / 2.0, 0.5, t.girth / 2.0, 0.03);
         Hundimiento.LOG.info("Se cae {} de {}: {} bloques, {} de alto, con el barco inclinado {} grados", t.hollow ? "una chimenea" : "un mastil", ship.body.getUniqueId(), cells.size(), t.height, Math.round(Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, mast.y))))));
+        if (t.rod(ship) && ship.free() && push.x * push.x + push.z * push.z > 1) {
+            stoops.add(new Stoop(ship, cells, t.base, t.height, t.stem(), push));
+            ship.hurt();
+            return;
+        }
         // Lo justo para pasar del punto en el que ya no puede volver a enderezarse, y un poco mas.
         double r = t.girth / 2.0, h = t.height / 2.0, rise = Math.hypot(r, h) * (1 - Math.cos(Math.max(0, Math.atan2(r, h) - Math.asin(Math.min(1, lean)))));
         double turn = Math.min(1.5, 0.3 + 0.2 * random.nextDouble() + 1.1 * Math.sqrt(22 * rise / (1.33 * h * h + 1.5 * r * r)));

@@ -6,7 +6,9 @@ package com.leorivdia.hundimiento.core;
  * apenas entra, y es la corriente la que lo va enterrando despues.
  */
 public enum Soil {
-    BARRO(8, 14, 1.2, 0.55), ARCILLA(17.5, 20, 1.5, 0.45), TIERRA(40, 40, 8, 0.22), ARENA(25, 30, 22, 0.2), GRAVA(60, 80, 40, 0.13);
+    // Barro: 25 kPa de resistencia sin drenar entre 10 y 16 m de hondo, lo medido y calculado donde esta el Titanic (Best, Powrie y Hayward, 2000). Una zapata aguanta de cinco a nueve
+    // veces eso, mas lo que pesa el barro que aparta: unos 235 kPa a doce metros. Con eso una proa como la suya, a siete metros y medio por segundo, entra unos once metros; entro doce.
+    BARRO(8, 11, 0.65, 0.55), ARCILLA(17.5, 20, 1.5, 0.45), TIERRA(40, 40, 8, 0.22), ARENA(25, 30, 22, 0.2), GRAVA(60, 80, 40, 0.13);
 
     /** Peso bajo el agua de un barco de acero inundado, en kPa por cada metro de alto que tiene el casco: unos 68 el Titanic y el Bismarck. */
     public static final double SHIP = 3.4;

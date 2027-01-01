@@ -47,7 +47,7 @@ public final class SoftGround implements BlockSubLevelCollisionCallback {
             long key = key(center.getX(), center.getZ());
             all.add(key);
             Ship ship = ships.get(body);
-            if (ship != null && ship.inMud()) some.add(key);
+            if (ship != null && ship.throughSand()) some.add(key);
         }
         LEVELS.put(level, new long[][]{all.toLongArray(), some.toLongArray()});
         all.clear();

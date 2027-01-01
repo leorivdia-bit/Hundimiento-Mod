@@ -18,7 +18,7 @@ import static com.leorivdia.hundimiento.client.PruebaCliente.shot;
 
 /** Un barco que se hunde donde no hay agua para taparlo: se queda sentado en el fondo con media obra muerta fuera, como tantos pecios de playa. */
 final class PruebaVarado {
-    private static final int TOP = Prueba.FLOOR + 14;
+    private static final int TOP = Prueba.FLOOR + 12;
     private static volatile Hull hull;
     private static volatile Vector3d eye, look;
 

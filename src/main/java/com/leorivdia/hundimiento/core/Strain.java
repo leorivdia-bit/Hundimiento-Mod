@@ -20,6 +20,8 @@ public final class Strain {
         public int bx, by, bz;
         public double x, y, z;
         public double dx, dy, dz;
+        /** El ultimo golpe que ya se ha contado aqui: un golpe grande va en varios moldes, y a cada bloque solo le toca uno. */
+        int blow;
 
         public Probe at(int bx, int by, int bz, double x, double y, double z) {
             this.bx = bx;
@@ -29,11 +31,12 @@ public final class Strain {
             this.y = y;
             this.z = z;
             dx = dy = dz = 0;
+            blow = 0;
             return this;
         }
     }
 
-    public sealed interface Entry permits Fold, Dent {
+    public sealed interface Entry permits Fold, Dent, Shove, Cast {
         /** Suma lo que mueve ese punto y deja la sonda donde estaba el bloque antes de esta deformacion. */
         void apply(Probe p);
 
@@ -59,6 +62,13 @@ public final class Strain {
             in.readFully(amount);
             return new Fold(axis, sense, nu, nv, u0, v0, t0, top, amount, shorts(in, nu * nv), shorts(in, nu * nv), shorts(in, nu * nv));
         }
+        if (kind == Shove.MARK) {
+            int side = in.readByte(), x = in.readInt(), y = in.readInt(), z = in.readInt(), nx = in.readUnsignedByte() + 1, ny = in.readUnsignedByte() + 1, nz = in.readUnsignedByte() + 1;
+            long[] bits = new long[(nx * ny * nz + 63) / 64];
+            for (int i = 0; i < bits.length; i++) bits[i] = in.readLong();
+            return new Shove(side, x, y, z, nx, ny, nz, java.util.BitSet.valueOf(bits));
+        }
+        if (kind == Cast.MARK || kind == Cast.DRAWN) return Cast.load(in, kind == Cast.DRAWN);
         int seed = in.readInt();
         double[] v = new double[13];
         for (int i = 0; i < 13; i++) v[i] = in.readFloat();
@@ -101,6 +111,23 @@ public final class Strain {
     private static final double[][][] CORNERS = {
             {{0, 0, 0}, {1, 0, 1}}, {{0, 1, 0}, {1, 1, 1}}, {{0, 0, 0}, {1, 1, 0}}, {{0, 0, 1}, {1, 1, 1}}, {{0, 0, 0}, {0, 1, 1}}, {{1, 0, 0}, {1, 1, 1}}};
 
+    /** Si entre ellas hay alguna rotura o algun agujero. */
+    public static boolean tears(Entry[] entries) {
+        for (Entry e : entries) if (e instanceof Dent d && (d.kind == TEAR || d.kind == CURL)) return true;
+        return false;
+    }
+
+    /** La rotura o el agujero en cuyo borde cae ese bloque, o null. */
+    public static Dent tear(Entry[] entries, double x, double y, double z) {
+        for (int i = entries.length - 1; i >= 0; i--) {
+            if (!(entries[i] instanceof Dent d) || d.kind != TEAR && d.kind != CURL) continue;
+            double dx = x - d.cx, dy = y - d.cy, dz = z - d.cz, w = dx * d.nx + dy * d.ny + dz * d.nz, u = dx * d.tx + dy * d.ty + dz * d.tz, v = dx * d.sx + dy * d.sy + dz * d.sz;
+            if (Math.abs(w) > (d.kind == TEAR ? d.h : 1.3) || Math.abs(u) > d.a + 2 || Math.abs(v) > d.b + 2) continue;
+            return d;
+        }
+        return null;
+    }
+
     /** Si la cara de un bloque y la de su vecino siguen pegadas. Si no, por la rendija se ve el canto y hay que dibujarlo. Lados: -y, +y, -z, +z, -x, +x, como en el juego. */
     public static boolean joined(Entry[] entries, Probe p, int bx, int by, int bz, int side) {
         int nx = bx + (side == 4 ? -1 : side == 5 ? 1 : 0), ny = by + (side == 0 ? -1 : side == 1 ? 1 : 0), nz = bz + (side == 2 ? -1 : side == 3 ? 1 : 0);
@@ -109,6 +136,17 @@ public final class Strain {
             double dx = p.dx, dy = p.dy, dz = p.dz;
             apply(entries, p.at(nx, ny, nz, bx + c[0], by + c[1], bz + c[2]));
             if (Math.abs(p.dx - dx) + Math.abs(p.dy - dy) + Math.abs(p.dz - dz) > 0.006) return false;
+        }
+        // Con las esquinas en su sitio, un borde curvado puede separarse por el medio de otro que sigue recto: se miran el centro de la cara y el de sus cuatro bordes.
+        double[] lo = CORNERS[side][0];
+        int axis = side < 2 ? 1 : side < 4 ? 2 : 0, u = (axis + 1) % 3;
+        for (int k = 0; k < 5; k++) {
+            double mu = k == 1 ? 0 : k == 2 ? 1 : 0.5, mv = k == 3 ? 0 : k == 4 ? 1 : 0.5;
+            double x = bx + (axis == 0 ? lo[0] : u == 0 ? mu : mv), y = by + (axis == 1 ? lo[1] : u == 1 ? mu : mv), z = bz + (axis == 2 ? lo[2] : u == 2 ? mu : mv);
+            apply(entries, p.at(bx, by, bz, x, y, z));
+            double dx = p.dx, dy = p.dy, dz = p.dz;
+            apply(entries, p.at(nx, ny, nz, x, y, z));
+            if (Math.abs(p.dx - dx) + Math.abs(p.dy - dy) + Math.abs(p.dz - dz) > 0.03) return false;
         }
         return true;
     }
@@ -248,10 +286,319 @@ public final class Strain {
         }
     }
 
+    // ---------------------------------------------------------------- chapas metidas hacia dentro
+
+    /**
+     * Bloques que un golpe ha metido una celda hacia dentro. Se dibujan contando desde donde estaban: asi la chapa hundida sigue unida a la de alrededor y lo que se ve es
+     * la abolladura, y no un escalon.
+     */
+    public static final class Shove implements Entry {
+        private static final int MARK = -2;
+        /** Hacia donde, con los lados del juego: abajo, arriba, norte, sur, oeste, este. */
+        public final int side;
+        private final int x0, y0, z0, nx, ny, nz;
+        private final java.util.BitSet cells;
+
+        Shove(int side, int x0, int y0, int z0, int nx, int ny, int nz, java.util.BitSet cells) {
+            this.side = side;
+            this.x0 = x0;
+            this.y0 = y0;
+            this.z0 = z0;
+            this.nx = nx;
+            this.ny = ny;
+            this.nz = nz;
+            this.cells = cells;
+        }
+
+        /** cells, las celdas en las que han quedado: x, y, z seguidas. Devuelve null si estan demasiado repartidas. */
+        public static Shove of(int side, int[] cells) {
+            int[] low = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE}, high = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+            for (int i = 0; i < cells.length; i++) {
+                low[i % 3] = Math.min(low[i % 3], cells[i]);
+                high[i % 3] = Math.max(high[i % 3], cells[i]);
+            }
+            int nx = high[0] - low[0] + 1, ny = high[1] - low[1] + 1, nz = high[2] - low[2] + 1;
+            if (cells.length < 3 || nx > 256 || ny > 256 || nz > 256 || (long) nx * ny * nz > 400_000) return null;
+            java.util.BitSet bits = new java.util.BitSet();
+            for (int i = 0; i < cells.length; i += 3) bits.set(cells[i] - low[0] + nx * (cells[i + 2] - low[2] + nz * (cells[i + 1] - low[1])));
+            return new Shove(side, low[0], low[1], low[2], nx, ny, nz, bits);
+        }
+
+        @Override
+        public void apply(Probe p) {
+            int x = p.bx - x0, y = p.by - y0, z = p.bz - z0;
+            if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz || !cells.get(x + nx * (z + nz * y))) return;
+            int back = (side & 1) == 1 ? -1 : 1;
+            if (side < 2) {
+                p.dy += back;
+                p.y += back;
+                p.by += back;
+            } else if (side < 4) {
+                p.dz += back;
+                p.z += back;
+                p.bz += back;
+            } else {
+                p.dx += back;
+                p.x += back;
+                p.bx += back;
+            }
+        }
+
+        @Override
+        public double[] box() {
+            return new double[]{x0 - 1, y0 - 1, z0 - 1, x0 + nx + 1, y0 + ny + 1, z0 + nz + 1};
+        }
+
+        @Override
+        public int shift() {
+            return 1;
+        }
+
+        @Override
+        public Entry moved(int dx, int dy, int dz) {
+            return new Shove(side, x0 + dx, y0 + dy, z0 + dz, nx, ny, nz, cells);
+        }
+
+        @Override
+        public void write(DataOutput out) throws IOException {
+            out.writeByte(MARK);
+            out.writeByte(side);
+            out.writeInt(x0);
+            out.writeInt(y0);
+            out.writeInt(z0);
+            out.writeByte(nx - 1);
+            out.writeByte(ny - 1);
+            out.writeByte(nz - 1);
+            long[] bits = java.util.Arrays.copyOf(cells.toLongArray(), (nx * ny * nz + 63) / 64);
+            for (long b : bits) out.writeLong(b);
+        }
+    }
+
+    // ---------------------------------------------------------------- lo que ha salido del armazon
+
+    /**
+     * La forma que han dejado las cuentas del armazon: donde ha quedado cada una de las ocho esquinas de cada bloque, y los bloques enteros que se ha movido. Aqui no hay ninguna
+     * formula. Dos bloques que siguen unidos tienen la misma esquina; si su union se ha partido, cada uno la suya, y entre los dos se ve el hueco.
+     */
+    public static final class Cast implements Entry {
+        static final int MARK = -3, DRAWN = -4;
+        /** Lo mas lejos de su celda que se puede dibujar un bloque: mas alla no le cabe al juego en su trozo de mundo. */
+        static final int LEASH = 7;
+        /** Si los bloques siguen en su celda y solo se dibujan en otro sitio: asi se ve arrugarse un barco enorme sin mover cien mil bloques en cada paso. */
+        private final boolean drawn;
+        /** Partes en que se divide un bloque para apuntar cuanto se ha movido una esquina. */
+        public static final int PARTS = 60;
+        private final int x0, y0, z0, nx, ny, nz;
+        /** Celda en la que ha quedado cada bloque, por orden; lo que se ha movido, tres por bloque; y sus ocho esquinas por tres ejes, contando desde esa celda. */
+        private final int[] cell;
+        private final byte[] step, by;
+        private final int[] table;
+        private final int far, blow;
+
+        private Cast(int blow, int x0, int y0, int z0, int nx, int ny, int nz, int[] cell, byte[] step, byte[] by, int[] table, int far, boolean drawn) {
+            this.drawn = drawn;
+            this.blow = blow;
+            this.x0 = x0;
+            this.y0 = y0;
+            this.z0 = z0;
+            this.nx = nx;
+            this.ny = ny;
+            this.nz = nz;
+            this.cell = cell;
+            this.step = step;
+            this.by = by;
+            if (table == null) {
+                table = new int[Integer.highestOneBit(Math.max(4, cell.length)) * 4];
+                for (int i = 0; i < cell.length; i++) {
+                    int h = slot(cell[i], table.length);
+                    while (table[h] != 0) h = h + 1 & table.length - 1;
+                    table[h] = i + 1;
+                }
+                if (!drawn) for (byte b : step) far = Math.max(far, Math.abs(b));
+            }
+            this.table = table;
+            this.far = far;
+        }
+
+        private static int slot(int cell, int size) {
+            int h = cell * 0x9E3779B9;
+            return (h ^ h >>> 15) & size - 1;
+        }
+
+        /**
+         * cells, donde ha quedado cada bloque: x, y, z seguidas; step, lo que se ha movido cada uno, en bloques enteros; by, sus esquinas en partes de bloque contando desde donde
+         * ha quedado. count, cuantos hay; blow, de que golpe es: los moldes del mismo golpe llevan el mismo numero, y no se suman.
+         */
+        public static Cast of(int blow, int[] cells, byte[] step, byte[] by, int count) {
+            return of(blow, cells, step, by, count, false);
+        }
+
+        public static Cast of(int blow, int[] cells, byte[] step, byte[] by, int count, boolean drawn) {
+            if (count == 0) return null;
+            int[] low = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE}, high = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+            for (int i = 0; i < 3 * count; i++) {
+                low[i % 3] = Math.min(low[i % 3], cells[i]);
+                high[i % 3] = Math.max(high[i % 3], cells[i]);
+            }
+            int nx = high[0] - low[0] + 1, nz = high[2] - low[2] + 1;
+            int[] cell = new int[count];
+            for (int i = 0; i < count; i++) cell[i] = cells[3 * i] - low[0] + nx * (cells[3 * i + 2] - low[2] + nz * (cells[3 * i + 1] - low[1]));
+            return new Cast(blow, low[0], low[1], low[2], nx, high[1] - low[1] + 1, nz, cell, java.util.Arrays.copyOf(step, 3 * count), java.util.Arrays.copyOf(by, 24 * count), null, 0, drawn);
+        }
+
+        public int count() {
+            return cell.length;
+        }
+
+        /** Si los dos son de la misma pieza y del mismo golpe. */
+        public boolean sameBlow(Cast other) {
+            return blow == other.blow;
+        }
+
+        private int find(int bx, int by, int bz) {
+            int x = bx - x0, y = by - y0, z = bz - z0;
+            if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return -1;
+            int c = x + nx * (z + nz * y), h = slot(c, table.length);
+            while (table[h] != 0) {
+                if (cell[table[h] - 1] == c) return table[h] - 1;
+                h = h + 1 & table.length - 1;
+            }
+            return -1;
+        }
+
+        @Override
+        public void apply(Probe p) {
+            if (p.blow == blow) return;
+            int i = find(p.bx, p.by, p.bz);
+            if (i < 0) return;
+            p.blow = blow;
+            double fx = p.x - p.bx, fy = p.y - p.by, fz = p.z - p.bz, dx = 0, dy = 0, dz = 0;
+            for (int c = 0; c < 8; c++) {
+                double w = ((c & 1) == 0 ? 1 - fx : fx) * ((c & 2) == 0 ? 1 - fy : fy) * ((c & 4) == 0 ? 1 - fz : fz);
+                if (w == 0) continue;
+                int o = 24 * i + 3 * c;
+                dx += w * by[o];
+                dy += w * by[o + 1];
+                dz += w * by[o + 2];
+            }
+            p.dx += dx / PARTS;
+            p.dy += dy / PARTS;
+            p.dz += dz / PARTS;
+            // Lo de antes de este golpe esta medido donde estaba el bloque entonces.
+            int sx = step[3 * i], sy = step[3 * i + 1], sz = step[3 * i + 2];
+            if (drawn) {
+                p.dx += sx;
+                p.dy += sy;
+                p.dz += sz;
+                return;
+            }
+            p.bx -= sx;
+            p.by -= sy;
+            p.bz -= sz;
+            p.x -= sx;
+            p.y -= sy;
+            p.z -= sz;
+        }
+
+        @Override
+        public double[] box() {
+            return new double[]{x0, y0, z0, x0 + nx, y0 + ny, z0 + nz};
+        }
+
+        @Override
+        public int shift() {
+            return far;
+        }
+
+        @Override
+        public Entry moved(int dx, int dy, int dz) {
+            Cast copy = new Cast(blow, x0 + dx, y0 + dy, z0 + dz, nx, ny, nz, cell, step, by, table, far, drawn);
+            copy.packed = packed;
+            return copy;
+        }
+
+        /** Ya comprimido: nunca cambia, y apretarlo otra vez cada vez que se guarda o se manda a alguien se notaba en el juego. */
+        private byte[] packed;
+
+        /** Si todavia esta sin comprimir, lo hace aparte, para que al guardar o al mandarlo ya este hecho. */
+        public void ready() {
+            if (packed == null) java.util.concurrent.CompletableFuture.runAsync(this::press);
+        }
+
+        /** Lo comprime ya, en el hilo que lo ha calculado, para que no tenga que hacerlo el del juego. */
+        public Cast press() {
+            try {
+                pack();
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return this;
+        }
+
+        private synchronized byte[] pack() throws IOException {
+            if (packed != null) return packed;
+            // Por filas y restando lo del bloque de antes: casi todo son ceros, y ocupa la decima parte. Primero todo junto y luego se comprime de una vez: byte a byte tardaba veinte veces mas.
+            int n = cell.length, o = 0;
+            byte[] raw = new byte[31 * n];
+            for (int i = 0; i < n; i++) {
+                int d = cell[i] - (i == 0 ? 0 : cell[i - 1]);
+                raw[o++] = (byte) (d >> 24);
+                raw[o++] = (byte) (d >> 16);
+                raw[o++] = (byte) (d >> 8);
+                raw[o++] = (byte) d;
+            }
+            for (int k = 0; k < 3; k++) for (int i = 0; i < n; i++) raw[o++] = (byte) (step[3 * i + k] - (i == 0 ? 0 : step[3 * i + k - 3]));
+            for (int k = 0; k < 24; k++) for (int i = 0; i < n; i++) raw[o++] = (byte) (by[24 * i + k] - (i == 0 ? 0 : by[24 * i + k - 24]));
+            java.util.zip.Deflater press = new java.util.zip.Deflater(3);
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(raw.length / 6 + 64);
+            try {
+                press.setInput(raw);
+                press.finish();
+                byte[] part = new byte[1 << 16];
+                while (!press.finished()) bytes.write(part, 0, press.deflate(part));
+            } finally {
+                press.end();
+            }
+            return packed = bytes.toByteArray();
+        }
+
+        @Override
+        public void write(DataOutput out) throws IOException {
+            byte[] bytes = pack();
+            out.writeByte(drawn ? DRAWN : MARK);
+            for (int i : new int[]{blow, x0, y0, z0, nx, ny, nz, cell.length, bytes.length}) out.writeInt(i);
+            out.write(bytes);
+        }
+
+        static Cast load(DataInput in, boolean drawn) throws IOException {
+            int blow = in.readInt(), x0 = in.readInt(), y0 = in.readInt(), z0 = in.readInt(), nx = in.readInt(), ny = in.readInt(), nz = in.readInt(), n = in.readInt(), size = in.readInt();
+            if (n < 1 || n > 500_000 || nx < 1 || ny < 1 || nz < 1 || size < 1 || size > 40_000_000) throw new IOException("molde de " + n);
+            byte[] bytes = new byte[size];
+            in.readFully(bytes);
+            int[] cell = new int[n];
+            byte[] step = new byte[3 * n], by = new byte[24 * n];
+            try (java.io.DataInputStream z = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(bytes))))) {
+                for (int i = 0; i < n; i++) cell[i] = z.readInt() + (i == 0 ? 0 : cell[i - 1]);
+                for (int k = 0; k < 3; k++) for (int i = 0; i < n; i++) step[3 * i + k] = (byte) (z.readByte() + (i == 0 ? 0 : step[3 * i + k - 3]));
+                for (int k = 0; k < 24; k++) for (int i = 0; i < n; i++) by[24 * i + k] = (byte) (z.readByte() + (i == 0 ? 0 : by[24 * i + k - 24]));
+            }
+            Cast made = new Cast(blow, x0, y0, z0, nx, ny, nz, cell, step, by, null, 0, drawn);
+            made.packed = bytes;
+            return made;
+        }
+    }
+
     // ---------------------------------------------------------------- abolladuras, arrugas, bordes y grietas
 
     /** Las formas que puede tomar una chapa. */
-    public static final int DISH = 0, WRINKLE = 1, CURL = 2, CRACK = 3, SAG = 4;
+    public static final int DISH = 0, WRINKLE = 1, CURL = 2, CRACK = 3, SAG = 4,
+            // Vistas en pecios de verdad: pliegue seco de quilla a cubierta (Lusitania), rollos de chapa donde apoya la proa (Britannic), costado abombado junto a la
+            // rotura, cubiertas partidas en panos planos y techos hundidos como una sabana (Titanic), rotura con dientes (Britannic) y costura abierta.
+            CREASE = 5, ROLL = 6, BELLY = 7, SLAB = 8, SHEET = 9, TEAR = 10, SEAM = 11,
+            // La raja que deja un golpe en mitad de una chapa: abierta en el centro y cerrada en las dos puntas.
+            GASH = 12,
+            // Un pano de cubierta que cede entre sus cuatro apoyos: cuatro faldones planos hasta una arista recta, como rompe una losa.
+            HIP = 13;
 
     /**
      * Una deformacion de una zona. c es su centro, n hacia donde empuja y t su lado largo; a y b son medio largo y medio ancho, h hasta
@@ -296,14 +643,14 @@ public final class Strain {
 
         /** Hasta donde se nota, en veces a y b. */
         private double reach() {
-            return kind == CURL ? 2.6 : kind == CRACK ? 1 : 1.5;
+            return kind == CURL ? 2.6 : kind == CRACK || kind >= CREASE ? 1.05 : 1.5;
         }
 
         @Override
         public void apply(Probe p) {
             double x = p.x - cx, y = p.y - cy, z = p.z - cz;
             double w = x * nx + y * ny + z * nz;
-            if (Math.abs(w) > 2.5 * h) return;
+            if (kind == TEAR || Math.abs(w) > 2.5 * h) return;
             double u = x * tx + y * ty + z * tz, v = x * sx + y * sy + z * sz, k = reach();
             if (Math.abs(u) > k * a + 3 || Math.abs(v) > k * b + 3) return;
             double thick = Math.exp(-(w / h) * (w / h));
@@ -330,6 +677,13 @@ public final class Strain {
                     if (k0 >= 1 || k1 >= 1) return;
                     push(p, depth * (1 - k0) * Math.min(1, 2.2 * (1 - k1)) * thick, 0, 0);
                 }
+                case HIP -> {
+                    // Lo que baja depende solo de lo lejos que este el apoyo mas cercano: por eso las caras son planas y las aristas, rectas. Entre bao y bao la tabla cuelga un poco mas.
+                    double e = Math.min(a - Math.abs(u), b - Math.abs(v));
+                    if (e <= 0) return;
+                    double f = Math.min(1, e / Math.min(a, b));
+                    push(p, depth * f * (0.93 + 0.07 * cell(a > b ? u + off(true) : v + off(false), 4)) * thick, 0, 0);
+                }
                 case CURL -> {
                     double r = Math.sqrt(u * u / (a * a) + v * v / (b * b));
                     if (r > 2.2 || r < 1e-3) return;
@@ -347,7 +701,60 @@ public final class Strain {
                     double f = depth * edge * bent * (1 + twist), out = 0.55 * Math.abs(f);
                     push(p, f, out * Math.cos(angle), out * Math.sin(angle));
                 }
-                case CRACK -> crack(p, u, v, thick);
+                case CRACK, GASH -> crack(p, u, v, thick);
+                case CREASE -> {
+                    // Un doblez seco de un lado a otro del costado: dos caras planas que se encuentran en una arista, y cada canto levanta un poco la chapa de al lado. Mas
+                    // hondo por un extremo, donde ademas se abre en dos.
+                    double q = (u + a) / (2 * a);
+                    if (q < 0 || q > 1) return;
+                    double deep = 0.35 + 0.65 * q, wide = b * (0.35 + 0.65 * q), line = 0.10 * a * (unit(1) - 0.5) * Math.sin(3 * q + 6 * unit(2)), fork = Math.max(0, q - 0.55) * 1.7 * b;
+                    double end = Math.min(1, Math.min(6 * q, 5 * (1 - q) + 0.25)), one = Math.abs(v - line - fork) / wide, two = Math.abs(v - line + fork) / wide, near = Math.min(one, two);
+                    double f = near < 1 ? -(1 - near) : near < 1.6 ? 0.22 * (1 - Math.abs(near - 1.3) / 0.3) : 0;
+                    push(p, depth * deep * end * f * thick, 0, 0);
+                }
+                case ROLL -> {
+                    // La chapa apretada contra el fondo se enrolla en uno o dos rulos gordos, con un valle estrecho entre ellos y pellizcos cada pocos metros.
+                    double q = (v / b + 1) / 2;
+                    if (Math.abs(u) > a || q <= 0 || q >= 1) return;
+                    int rolls = b > 2.6 ? 2 : 1;
+                    double at = q * rolls, x1 = 2 * (at - Math.floor(at)) - 1, bulge = Math.sqrt(Math.max(0, 1 - x1 * x1)), row = Math.floor(at);
+                    double cell = (u + 90) / (4.2 + 2 * unit(3)) + 0.4 * row, pinch = Math.abs(cell - Math.rint(cell)), ends = Math.min(1, 3 * (1 - Math.abs(u) / a));
+                    double much = (0.6 + 0.6 * hash(Math.round(Math.floor(cell + 0.5)), seed, 41 + (int) row)) * (0.35 + 0.65 * Math.min(1, 5.5 * pinch));
+                    push(p, depth * ends * (bulge * much - 0.18) * thick, 0, 0.18 * depth * ends * x1 * bulge * thick);
+                }
+                case BELLY -> {
+                    // El costado se hincha entero, como un barril. Lo mas gordo, junto a la rotura; de ahi se va quedando recto.
+                    double q = (u + a) / (2 * a), side = Math.abs(v) / b;
+                    if (q < 0 || q > 1 || side >= 1) return;
+                    double round = Math.cos(Math.PI / 2 * side);
+                    push(p, depth * round * round * (1 - q) * (1 - q) * (1 + 0.8 * q) * thick, 0, 0);
+                }
+                case SLAB -> {
+                    // Una cubierta que pierde sus apoyos se parte en panos planos, y cada uno queda a su aire. El bloque es del pano en el que cae su centro.
+                    double mx = p.bx + 0.5 - cx, my = p.by + 0.5 - cy, mz = p.bz + 0.5 - cz, mu = mx * tx + my * ty + mz * tz, mv = mx * sx + my * sy + mz * sz;
+                    double lu = 5.2 + 2 * unit(1), lv = 4.4 + 2 * unit(2);
+                    int j = (int) Math.floor(mv / lv + unit(3)), i = (int) Math.floor(mu / lu + 0.5 * hash(j, seed, 51));
+                    double cu = (i + 0.5 - 0.5 * hash(j, seed, 51)) * lu, cv = (j + 0.5 - unit(3)) * lv, far = Math.max(Math.abs(cu) / a, Math.abs(cv) / b);
+                    if (far >= 1) return;
+                    double k0 = Math.min(1, 1.8 * (1 - far)), drop = 0.35 + 0.65 * hash(i, j, seed + 52), su = 0.34 * (hash(i, j, seed + 53) - 0.5) + 0.10 * Math.signum(cu), sv = 0.34 * (hash(i, j, seed + 54) - 0.5);
+                    push(p, depth * k0 * (drop + su * (u - cu) + sv * (v - cv)) * thick, 0, 0);
+                }
+                case SHEET -> {
+                    // Chapa fina sin nada debajo: cae como una sabana, con arrugas largas y los bordes vueltos.
+                    double far = Math.max(Math.abs(u) / a, Math.abs(v) / b);
+                    if (far >= 1) return;
+                    double hang = Math.min(1, 2.4 * (1 - far)), fold = 1 - Math.abs(2 * noise(u + 0.5 * v, 0.6 * v - 0.2 * u, 3, 3.4) - 1), low = noise(u, v, 9, 6.5);
+                    push(p, depth * hang * (0.35 + 0.75 * low - 0.55 * fold * fold) * thick, 0, 0);
+                }
+                case SEAM -> {
+                    // La costura de remaches cede y las dos planchas se separan: un corte recto, con un labio levantado, que se cierra hacia dentro del barco.
+                    double q = (u + a) / (2 * a);
+                    if (q > 1) return;
+                    double open = 0.5 * depth * (1 - Math.max(0, q)), side = (p.bx + 0.5 - cx) * sx + (p.by + 0.5 - cy) * sy + (p.bz + 0.5 - cz) * sz > 0 ? 1 : -1, f = Math.exp(-Math.abs(v) / Math.max(1, b));
+                    push(p, (side > 0 ? 1.1 : -0.3) * open * f * f * thick, 0, side * open * f * thick);
+                }
+                default -> {
+                }
             }
         }
 
@@ -357,12 +764,12 @@ public final class Strain {
             double bu = x * tx + y * ty + z * tz, bv = x * sx + y * sy + z * sz;
             double s = Math.max(-1, Math.min(1, u / a));
             // Ancha en la boca y cada vez mas fina hacia la punta.
-            double open = u < -a - 1 ? 0 : 0.5 * depth * Math.pow(Math.max(0, 1 - Math.max(0, (u + a) / (2 * a))), 0.8);
+            double open = kind == GASH ? 0.5 * depth * Math.sqrt(Math.max(0, 1 - s * s)) : u < -a - 1 ? 0 : 0.5 * depth * Math.pow(Math.max(0, 1 - Math.max(0, (u + a) / (2 * a))), 0.8);
             if (open < 0.01) return;
             double line = path(bu), side = bv >= line ? 1 : -1, far = Math.abs(v - path(u));
             double f = open * Math.exp(-far / Math.max(1.2, 0.5 * b)) * thick;
             // Un labio de la grieta se levanta y el otro se hunde.
-            double strong = Math.min(1, 2.5 * open), lip = (side > 0 ? 0.75 : -0.45) * (0.3 + 1.2 * noise(u + 40 * side, 0, 0, 2.5)) * Math.exp(-far / 1.1) * strong * thick;
+            double strong = Math.min(1, 2.5 * open), lip = (kind == GASH ? 0.6 : side > 0 ? 0.75 : -0.45) * (0.3 + 1.2 * noise(u + 40 * side, 0, 0, 2.5)) * Math.exp(-far / 1.1) * strong * thick;
             double jag = far < 1.8 ? 0.45 * (hash(Math.round(p.x * 2), Math.round(p.y * 2), Math.round(p.z * 2)) - 0.5) * strong * thick : 0;
             push(p, lip, 0.7 * jag, side * f + jag);
         }
@@ -382,9 +789,14 @@ public final class Strain {
         }
 
         private void push(Probe p, double n, double t, double s) {
-            p.dx += n * nx + t * tx + s * sx;
-            p.dy += n * ny + t * ty + s * sy;
-            p.dz += n * nz + t * tz + s * sz;
+            double x = n * nx + t * tx + s * sx, y = n * ny + t * ty + s * sy, z = n * nz + t * tz + s * sz;
+            p.dx += x;
+            p.dy += y;
+            p.dz += z;
+            // La siguiente parte de donde ha quedado la chapa, no de donde estaba: sumadas sin mas, varias abolladuras juntas meterian la chapa de fuera por detras de la de dentro.
+            p.x += x;
+            p.y += y;
+            p.z += z;
         }
 
         private double unit(int k) {
