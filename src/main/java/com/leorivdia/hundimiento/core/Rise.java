@@ -8,7 +8,7 @@ public final class Rise {
     private static final double WIDE = 9;
     private static final int LONG = 26;
     /** Por debajo del filete, desde donde se empieza a notar y donde ya se nota del todo: la obra viva no sube. */
-    private static final int LOW = 10, FADE = 4;
+    private static final int LOW = 9, FADE = 4;
 
     public final boolean alongX;
     private final int first, base;

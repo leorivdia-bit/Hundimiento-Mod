@@ -118,7 +118,7 @@ final class Fittings {
 
     private static final Grip WOOD_DOOR = new Grip(1.6, 14), METAL_DOOR = new Grip(5, 35), WOOD_HATCH = new Grip(2.5, 18), METAL_HATCH = new Grip(6, 40),
             WOOD_LID = new Grip(0.5, 2.5), METAL_LID = new Grip(1.2, 3), PANE = new Grip(2.5, 10), GLASS = new Grip(6, 16), HARD_GLASS = new Grip(45, 40),
-            PORT = new Grip(22, 50);
+            PORT = new Grip(8, 22);
     private static final int PASS = 500;
 
     /** Lo que lleva aguantado cada una, de 0 a 1. */
@@ -198,7 +198,10 @@ final class Fittings {
                 Vector3d up = pose.orientation().transform(new Vector3d(flow.getStepX(), flow.getStepY(), flow.getStepZ()));
                 if (up.y > 0.5 && !ShipWater.isUnder(level, x - up.x * 0.6, y - up.y * 0.6, z - up.z * 0.6)) grip = Toughness.isMetal(state) ? METAL_LID : WOOD_LID;
             }
-            double load = Math.min(5, Math.abs(push) / (grip.head * resist * (1 + 1.2 * held)));
+            // No hay dos cristales iguales: unos saltan en cuanto los tapa el mar y otros aguantan hasta muy hondo.
+            boolean port = PortBlock.is(state);
+            double own = port ? 0.55 + 1.1 * ((pos.asLong() * 0x9E3779B97F4A7C15L >>> 40) / (double) 0x1000000) : 1;
+            double load = Math.min(5, Math.abs(push) / (own * grip.head * resist * (1 + 1.2 * held)));
             if (flow == null || load < 0.3) continue;
             float before = strained.get(key), after = (float) (before + dt / grip.seconds * Math.pow(load, 2.2) * (0.7 + 0.6 * level.random.nextDouble()));
             if (after >= 1) {
@@ -212,6 +215,11 @@ final class Fittings {
             int stage = stage(after);
             if (stage == stage(before)) continue;
             // Cada etapa filtra mas y se oye mas.
+            // El cristal de un ojo de buey no gotea: se agrieta, cruje y al final revienta de golpe.
+            if (port) {
+                PortBlock.crack(level, pos, state, x, y, z);
+                continue;
+            }
             boolean glass = state.getSoundType() == SoundType.GLASS;
             if (glass) {
                 ship.trace(pos, flow.get3DDataValue(), 0, 0, 0);
@@ -281,7 +289,13 @@ final class Fittings {
             if (d >= 1 || budget <= 0) continue;
             BlockState state = level.getBlockState(pos);
             if (com.leorivdia.hundimiento.plate.PortBlock.is(state) && !PortBlock.isOpen(state)) {
-                if ((1 - d) * (0.6 + 0.8 * level.random.nextDouble()) < 0.3) continue;
+                if ((1 - d) * (0.6 + 0.8 * level.random.nextDouble()) < 0.3) {
+                    if (level.random.nextInt(3) == 0) {
+                        level.setBlock(pos, state.setValue(PortBlock.PANE, PortBlock.Pane.RAJADO), Block.UPDATE_CLIENTS);
+                        strained.put(key, Math.max(0.5f, strained.get(key)));
+                    }
+                    continue;
+                }
                 budget--;
                 weak.remove(key);
                 strained.remove(key);
@@ -322,8 +336,12 @@ final class Fittings {
         Vector3d out = ship.body.logicalPose().orientation().transform(new Vector3d(flow.getStepX(), flow.getStepY(), flow.getStepZ()));
         boolean port = com.leorivdia.hundimiento.plate.PortBlock.is(state), metal = Toughness.isMetal(state), glass = port || state.getSoundType() == SoundType.GLASS;
         double speed = Math.min(9, Math.sqrt(2 * 9.81 * push));
-        if (port) PortBlock.shatter(level, pos, state, x, y, z);
-        else if (glass) {
+        if (port) {
+            PortBlock.shatter(level, pos, state, x, y, z);
+            // Los cristales entran por delante del agua.
+            for (int k = 0; k < 16; k++) level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, Blocks.GLASS.defaultBlockState()), x + out.x * 0.4, y, z + out.z * 0.4, 0,
+                    out.x + (level.random.nextDouble() - 0.5) * 0.8, out.y + 0.25 * level.random.nextDouble(), out.z + (level.random.nextDouble() - 0.5) * 0.8, 0.1 * speed * (0.5 + level.random.nextDouble()));
+        } else if (glass) {
             level.destroyBlock(pos, false);
             // El resto del ventanal queda tocado y va detras.
             for (Direction d : Direction.values()) {

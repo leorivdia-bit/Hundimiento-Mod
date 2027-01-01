@@ -19,6 +19,8 @@ final class PortLook {
             RING = {{4, 6, 5, 10}, {11, 6, 12, 10}, {6, 4, 10, 5}, {6, 11, 10, 12}, {5, 5, 6, 6}, {10, 5, 11, 6}, {5, 10, 6, 11}, {10, 10, 11, 11}}, HOLE = {{5, 6, 11, 10}, {6, 5, 10, 6}, {6, 10, 10, 11}},
             /** Lo que queda de cristal al romperse, pegado al aro. */
             TEETH = {{5, 9, 6, 10}, {6, 10, 8, 11}, {6, 9, 7, 10}, {10, 6, 11, 8}, {9, 5, 10, 6}, {5, 6, 6, 7}, {9, 10, 10, 11}};
+    /** Las grietas: salen de un golpe y llegan hasta el aro. */
+    private static final int[][] CRACKS = {{7, 8, 9, 9}, {6, 9, 7, 10}, {9, 7, 10, 8}, {10, 6, 11, 7}, {7, 6, 8, 8}, {6, 5, 7, 6}, {8, 9, 9, 10}, {9, 10, 10, 11}, {5, 7, 6, 8}};
     /** Los cantos del aro: x0 y0 x1 y1, y hacia donde mira cada uno, en x y en y. */
     private static final int[][] OUTER = edges(RING, HOLE), TUNNEL = edges(HOLE, new int[0][]);
 
@@ -109,6 +111,15 @@ final class PortLook {
         switch (pane) {
             case CERRADO -> {
                 for (int[] r : HOLE) both(out, patch(sea, r, -DEEP), grain(r), face, sea.out, GLASS, blank);
+            }
+            case RAJADO -> {
+                for (int[] r : HOLE) both(out, patch(sea, r, -DEEP), grain(r), face, sea.out, GLASS, blank);
+                // Las grietas, pixel a pixel, un pelo por delante de cada cara del cristal.
+                for (int[] r : CRACKS) {
+                    Vector3f[] p = patch(sea, r, 0.004f - DEEP), b = patch(sea, r, -0.004f - DEEP);
+                    out.add(ShapedModel.quad(p, grain(r), face, blank, 0, 0xE8F4FAFC, -1, sea.out, 1));
+                    out.add(ShapedModel.quad(b, grain(r), face.getOpposite(), blank, 0, 0xE8F4FAFC, -1, new Vector3f(sea.out).negate(), 1));
+                }
             }
             case ROTO -> {
                 for (int[] r : TEETH) both(out, patch(sea, r, -DEEP), grain(r), face, sea.out, SHARD, blank);

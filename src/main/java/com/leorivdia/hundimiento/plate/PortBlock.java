@@ -33,7 +33,9 @@ import org.jetbrains.annotations.Nullable;
 /** Un ojo de buey de verdad: un agujero redondo en la chapa con su aro de bronce y su cristal. Se ve a traves, se abre, se rompe y, abierto o roto, por el entra el agua. */
 public final class PortBlock extends HullBlock {
     public enum Pane implements StringRepresentable {
-        CERRADO, ABIERTO, ROTO;
+        CERRADO, ABIERTO, ROTO,
+        /** Con grietas: todavia aguanta y no deja pasar nada. */
+        RAJADO;
 
         @Override
         public String getSerializedName() {
@@ -84,7 +86,7 @@ public final class PortBlock extends HullBlock {
     }
 
     public static boolean isOpen(BlockState s) {
-        return is(s) && s.getValue(PANE) != Pane.CERRADO;
+        return is(s) && (s.getValue(PANE) == Pane.ABIERTO || s.getValue(PANE) == Pane.ROTO);
     }
 
     @Override
@@ -99,7 +101,7 @@ public final class PortBlock extends HullBlock {
 
     static InteractionResult turn(BlockState s, Level level, BlockPos pos, Player player) {
         Pane now = s.getValue(PANE);
-        if (now == Pane.ROTO) return InteractionResult.PASS;
+        if (now == Pane.ROTO || now == Pane.RAJADO) return InteractionResult.PASS;
         if (!level.isClientSide) {
             level.setBlock(pos, s.setValue(PANE, now == Pane.CERRADO ? Pane.ABIERTO : Pane.CERRADO), Block.UPDATE_ALL);
             level.playSound(null, pos, now == Pane.CERRADO ? SoundEvents.COPPER_TRAPDOOR_OPEN : SoundEvents.COPPER_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.8f, 1.1f);
@@ -109,13 +111,20 @@ public final class PortBlock extends HullBlock {
 
     /** Con un panel de cristal en la mano, se le cambia el roto. */
     static boolean mend(ItemStack stack, BlockState s, Level level, BlockPos pos, Player player) {
-        if (s.getValue(PANE) != Pane.ROTO || !stack.is(Items.GLASS_PANE)) return false;
+        if (s.getValue(PANE) != Pane.ROTO && s.getValue(PANE) != Pane.RAJADO || !stack.is(Items.GLASS_PANE)) return false;
         if (!level.isClientSide) {
             level.setBlock(pos, s.setValue(PANE, Pane.CERRADO), Block.UPDATE_ALL);
             level.playSound(null, pos, SoundEvents.GLASS_PLACE, SoundSource.BLOCKS, 1, 1);
             stack.consume(1, player);
         }
         return true;
+    }
+
+    /** El cristal se agrieta de lado a lado. */
+    public static void crack(ServerLevel level, BlockPos pos, BlockState s, double x, double y, double z) {
+        if (s.getValue(PANE) == Pane.CERRADO) level.setBlock(pos, s.setValue(PANE, Pane.RAJADO), Block.UPDATE_CLIENTS);
+        level.playSound(null, x, y, z, SoundEvents.GLASS_HIT, SoundSource.BLOCKS, 1, 0.55f);
+        level.playSound(null, x, y, z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.25f, 1.8f);
     }
 
     /** Salta el cristal. El marco se queda. */

@@ -229,6 +229,11 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
         Run rim = boom ? null : rim(level, pos, capped);
         if (rim != null) return data.derive().with(RUN, rim).build();
+        // Uno de relleno por dentro del canto: por ahi ya pasan los de al lado.
+        if (!boom) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            BlockPos q = pos.offset(dx, 0, dz);
+            if ((dx | dz) != 0 && follows(level, q) && rim(level, q, capped) != null) return data.derive().with(RUN, new Run(new float[0][][], null, capped, new boolean[0])).build();
+        }
         Spot here = spot(level, pos);
         List<float[][]> arms = new ArrayList<>();
         float[] c = {here.x, here.y, here.z};
@@ -361,7 +366,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
 
     /** El puntal que sujeta la amurada por dentro: una escuadra de la regala a la cubierta. */
     private void brace(List<BakedQuad> out, Run run) {
-        if (run.sea == null || !run.posts[0]) return;
+        if (run.sea == null || run.posts.length == 0 || !run.posts[0]) return;
         float[] c = run.arms[0][1];
         float ix = -run.sea[0][0], iz = -run.sea[0][1];
         bar(out, new Vector3f(c[0] + ix * 0.75f, c[1], c[2] + iz * 0.75f), new Vector3f(c[0] + ix * 0.16f, c[1] + WALL - 0.08f, c[2] + iz * 0.16f), 0.04f, paint);
