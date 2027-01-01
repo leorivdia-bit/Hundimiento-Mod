@@ -508,8 +508,8 @@ public final class FloodSim {
             int a = l.oa[o], b = l.ob[o];
             double upper = openingHeight(o) + 0.75 * openingHalf(o);
             if (Math.abs(l.axis[o] == 0 ? ux : l.axis[o] == 1 ? uy : uz) > 0.6) upper += spill[o];
-            double ha = a == 0 ? openingSea[o] : wet(a) ? levelAt(a, o) : DRY;
-            double hb = wet(b) ? levelAt(b, o) : DRY;
+            double ha = a == 0 ? openingSea[o] : wet(a) ? surfaceAt(a, o) : DRY;
+            double hb = wet(b) ? surfaceAt(b, o) : DRY;
             if (upper > ha && upper > hb && airVolume(b) > 1e-3 && (a == 0 || airVolume(a) > 1e-3)) {
                 if (a == 0 && l.crack[o]) {
                     // Una rendija deja salir el aire, pero no todo el que haga falta: si el agua entra en tromba, abajo se comprime.
@@ -564,14 +564,20 @@ public final class FloodSim {
         }
     }
 
+    /** Hasta donde moja el agua en ese hueco. Una sala llena del todo moja tambien su techo, y con la presion que tenga: por un hueco de arriba sube, aunque encima ya haya agua. */
+    private double surfaceAt(int r, int o) {
+        double h = levelAt(r, o);
+        return water[r] >= 0.9995 * capacity(r) ? Math.max(h, Math.max(head[r], openingHeight(o) + openingHalf(o) + 1e-3)) : h;
+    }
+
     private void exchange(int from, int to, double dt) {
         HullLayout l = layout;
         int a = l.oa[from], b = l.ob[from];
         double net = 0, maxDrive = 0, lowest = Double.MAX_VALUE;
         boolean submerged = false;
         for (int o = from; o < to; o++) {
-            double ha = a == 0 ? openingSea[o] : wet(a) ? levelAt(a, o) : DRY;
-            double hb = wet(b) ? levelAt(b, o) : DRY;
+            double ha = a == 0 ? openingSea[o] : wet(a) ? surfaceAt(a, o) : DRY;
+            double hb = wet(b) ? surfaceAt(b, o) : DRY;
             double ea = a == 0 ? ha + ram(o) : head[a] + gauge[a] + (loose[a] && wet(a) ? ha - level[a] : 0);
             double eb = head[b] + gauge[b] + (loose[b] && wet(b) ? hb - level[b] : 0);
             double ga = a == 0 ? 0 : gauge[a], gb = gauge[b];
