@@ -605,7 +605,7 @@ public final class Ship {
     private void thin() {
         int[] box = null;
         // Mientras se clava lo sujeta el mod, y de una mitad que baja junto a la otra tampoco hay nada que comparar: si el motor de fisicas las viera encajadas, las sacaria a empujones.
-        if (plummets()) box = new int[0];
+        if (hauled || plummets()) box = new int[0];
         else if (inert()) box = perch == null && visited() && !lodged() ? above() : new int[0];
         if (java.util.Arrays.equals(box, touchable)) return;
         // Dos trozos del mismo pecio, metidos uno en otro, no vuelven a chocar entre ellos aunque algo se acerque.
@@ -800,6 +800,42 @@ public final class Ship {
     /** Si se mantiene cargada su zona mientras se hunde; -1 mientras no se sabe. */
     private int vigil = -1;
 
+    /** Si alguien se lo esta llevando con el baston de fisicas. */
+    private boolean hauled;
+
+    /**
+     * Un pecio sigue siendo un cuerpo con su peso: si alguien tira de el con fuerza bastante, se despega del fondo, y donde lo suelten vuelve a caer y a asentarse. Devuelve true
+     * mientras lo llevan.
+     */
+    private boolean haul(long now) {
+        if (now % 2 == 0 || hauled) {
+            boolean was = hauled;
+            hauled = !locked && splitting == null && (moulding == null || !moulding.going()) && PhysicsStaff.hauls(level, body);
+            if (hauled != was) {
+                if (hauled) Hundimiento.LOG.info("El barco {} se despega de donde estaba: se lo llevan", body.getUniqueId());
+                else Hundimiento.LOG.info("El barco {} queda suelto", body.getUniqueId());
+                if (hauled || landings > 0) {
+                    if (mire != null) mire.stop();
+                    if (moulding != null) moulding.drop();
+                    mire = null;
+                    moulding = null;
+                    landing = null;
+                    perch = null;
+                    moored = null;
+                    bedAt = null;
+                    embedded = firstHeld = Double.NaN;
+                    bedded = mired = false;
+                    landings = beds = ashore = 0;
+                }
+                thin();
+            }
+        }
+        if (!hauled) return false;
+        asleep = false;
+        still = 0;
+        return true;
+    }
+
     /** Lo propio de un barco hundido: posarse, soltar burbujas y dejar de gastar calculo cuando ya no se mueve. */
     private boolean tickWreck(long now) {
         if (now % 20 == 0) {
@@ -807,6 +843,7 @@ public final class Ship {
             if (keep != vigil) Vigil.set(this, keep == 1);
             vigil = keep;
         }
+        if (haul(now)) return false;
         if (moulding != null && moulding.going()) Meter.watch();
         if (moulding != null && splitting == null && scan == null && moulding.tick()) {
             // El calculo ya lo ha dejado donde se queda.

@@ -79,6 +79,25 @@ public final class Scrap extends Block implements SimpleWaterloggedBlock, Entity
                 && state.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) >= 0;
     }
 
+    /**
+     * Lo fino que no admite agua en su celda: una puerta, una alfombra, una placa. Suelto en el fondo dejaria un hueco seco con las paredes del mar a la vista, asi que tambien pasa a
+     * ser un resto: la puerta, tumbada.
+     */
+    public static boolean thin(BlockState state) {
+        return !state.hasBlockEntity() && state.getFluidState().isEmpty() && !state.isAir() && !state.hasProperty(WATERLOGGED) && !(state.getBlock() instanceof FallingBlock)
+                && !(state.getBlock() instanceof Sediment) && !(state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock) && state.getRenderShape() == net.minecraft.world.level.block.RenderShape.MODEL
+                && !state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+    }
+
+    /** En que se queda lo que cae al fondo: una cama, en su colchon; de una puerta, las dos hojas en la de abajo. Null si no deja nada. */
+    public static BlockState remains(BlockState state) {
+        if (state.getBlock() instanceof net.minecraft.world.level.block.BedBlock bed)
+            return state.getValue(net.minecraft.world.level.block.BedBlock.PART) == net.minecraft.world.level.block.state.properties.BedPart.HEAD ? null
+                    : net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.withDefaultNamespace(bed.getColor().getName() + "_wool")).defaultBlockState();
+        if (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock && state.getValue(net.minecraft.world.level.block.DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER) return null;
+        return state;
+    }
+
     /** De que bloque salio lo que hay ahi; si no son restos, el propio bloque. */
     public static BlockState origin(BlockGetter level, BlockPos at, BlockState state) {
         return state.getBlock() instanceof Scrap && level.getBlockEntity(at) instanceof Piece piece && !piece.look.state.isAir() ? piece.look.state : state;
@@ -185,6 +204,7 @@ public final class Scrap extends Block implements SimpleWaterloggedBlock, Entity
 
     /** Lo alto que queda cada material al caer, de 0 a 1: una plancha se aplasta, un cascote no. */
     public static float height(BlockState origin) {
+        if (thin(origin)) return 0.16f;
         return switch (Toughness.kind(origin)) {
             case Wear.STONE -> 0.7f;
             case Wear.GLASS -> 0.16f;

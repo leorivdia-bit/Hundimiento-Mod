@@ -55,6 +55,11 @@ public final class Rubble {
 
     /** Deja caer un bloque hasta el fondo; si queda en lo alto de una torre, rueda hacia el lado mas bajo. */
     public static boolean put(ServerLevel level, BlockPos from, Debris.Piece piece, RandomSource random) {
+        if (piece.data() == null || piece.state().getBlock() instanceof net.minecraft.world.level.block.BedBlock) {
+            BlockState rest = com.leorivdia.hundimiento.wreck.Scrap.remains(piece.state());
+            if (rest == null) return true;
+            if (rest != piece.state()) piece = new Debris.Piece(piece.offset(), rest, null);
+        }
         BlockPos.MutableBlockPos at = from.mutable();
         // Si cae sobre un pecio, resbala por el costado: ni dentro ni debajo, que lo dejaria levantado del fondo.
         for (Ship ship : ShipManager.ships(level)) if (settled(ship)) ship.shrug(at);
@@ -82,7 +87,7 @@ public final class Rubble {
             if (!moved) break;
         }
         BlockPos place = at.immutable();
-        boolean torn = piece.data() == null && com.leorivdia.hundimiento.wreck.Scrap.suits(piece.state());
+        boolean torn = piece.data() == null && (com.leorivdia.hundimiento.wreck.Scrap.suits(piece.state()) || com.leorivdia.hundimiento.wreck.Scrap.thin(piece.state()));
         if (!Debris.place(level, place, torn ? new Debris.Piece(BlockPos.ZERO, com.leorivdia.hundimiento.wreck.Scrap.BLOCK.get().defaultBlockState(), null) : piece)) return false;
         if (torn) com.leorivdia.hundimiento.wreck.Scrap.fill(level, place, piece.state());
         scatter(level, place);

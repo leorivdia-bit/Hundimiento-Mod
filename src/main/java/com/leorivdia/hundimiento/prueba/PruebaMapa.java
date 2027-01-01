@@ -132,6 +132,17 @@ public final class PruebaMapa {
                 s.backbone().force();
                 Hundimiento.LOG.info("[prueba] se le obliga a partirse");
             }
+            for (Ship o : ShipManager.ships(level)) {
+                if (o.isTower() || o.sim() == null || o.sim().layout.totalRoomCells() < 4000) continue;
+                String who = o.body.getUniqueId().toString().substring(0, 4);
+                int[] v = volcados.computeIfAbsent(who, k -> new int[]{-1, 0, 0});
+                if (volcados.size() < 2) continue;
+                if (v[0] < 0) v[0] = tick;
+                int since = tick - v[0];
+                if (since == 1 || since == 100 || since == 500) com.leorivdia.hundimiento.ship.Volcado.save(o, who + "-roto-" + since);
+                if (o.landings() > 0 && v[1] == 0) v[1] = tick;
+                if (v[1] > 0 && v[2] < 3 && (tick - v[1] == 1 || tick - v[1] == 120 || tick - v[1] == 600)) com.leorivdia.hundimiento.ship.Volcado.save(o, who + "-golpe-" + v[2]++);
+            }
             if (tick % 100 == 0) for (Ship o : ShipManager.ships(level)) {
                 if (o.isTower() || o.sim() == null || o.sim().layout.totalRoomCells() < 4000 || o.landings() > 0 && tick % 1200 != 0) continue;
                 Hundimiento.LOG.info("[prueba] trozo {} a {} m, en {} {}: {}, tick {} ms", o.body.getUniqueId().toString().substring(0, 6), Math.round(SEA - o.body.logicalPose().position().y()), Math.round(o.body.logicalPose().position().x()), Math.round(o.body.logicalPose().position().z()), o.wreckState(), server.getAverageTickTimeNanos() / 1e6);
@@ -166,6 +177,13 @@ public final class PruebaMapa {
                 buried = Math.min(buried, 450);
                 calm = Math.min(calm, 9000);
             }
+            if (s != null && buried > 600 && carried < 900) {
+                carried++;
+                if (carried < 120) com.leorivdia.hundimiento.ship.Volcado.carry(s, 3);
+                if (carried == 120) com.leorivdia.hundimiento.ship.Volcado.carry(s, 0);
+                if (carried % 60 == 0) Hundimiento.LOG.info("[prueba] llevado {}: a {} de alto, clavado {}, {}", carried, Math.round(10 * s.body.logicalPose().position().y()) / 10.0, s.isBuried(), s.wreckState());
+                return false;
+            }
             return tick > 300000 || buried > 600 || calm > 11000;
         }
         return false;
@@ -173,6 +191,8 @@ public final class PruebaMapa {
 
     /** La caida y el golpe, a la velocidad a la que se juega: a camara rapida el juego espera a los calculos, y ahi no se ven los fallos de ir justo. */
     private static final boolean REAL = System.getenv("MAPA_REAL") != null && !System.getenv("MAPA_REAL").isEmpty();
+    private static int carried;
+    private static final java.util.Map<String, int[]> volcados = new java.util.HashMap<>();
     private static boolean slowed;
     private static double lastWater;
 

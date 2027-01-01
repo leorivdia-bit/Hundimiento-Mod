@@ -151,7 +151,7 @@ final class Mire {
         return (s == Soil.ARENA || s == Soil.TIERRA) && water > DEEP ? Soil.BARRO : s;
     }
 
-    private static final double DEEP = 200;
+    private static final double DEEP = 300;
 
     /** Que clase de fondo es un bloque. */
     static Soil soilOf(BlockState state) {
@@ -450,7 +450,7 @@ final class Mire {
         double water = ship.seaOver((whole.minX() + whole.maxX()) / 2, (whole.minZ() + whole.maxZ()) / 2) - whole.minY();
         Vector3d way = ship.motion();
         double pace = Math.hypot(way.x, way.z), lead = pace < 0.2 ? 0 : Math.min(1.2, 0.4 * pace) / pace;
-        moved += floor.silt.press(print, x0, z0, w, d, low, high, crown, way.x * lead, way.z * lead, KEEP);
+        moved += floor.silt.press(print, x0, z0, w, d, low, high, crown, way.x * lead, way.z * lead, KEEP, sunk > 0.3 && pace < 2 && Math.abs(way.y) < 1);
         stride = Math.max(1, (found + MOST - 1) / MOST);
         each = stride;
         double sum = 0, into = 0, mx = 0, mz = 0, xx = 0, zz = 0, xz = 0, xh = 0, zh = 0;

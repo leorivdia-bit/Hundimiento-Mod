@@ -89,6 +89,7 @@ final class ScrapModel implements IDynamicBakedModel {
 
     private static List<BakedQuad> draw(Scrap.Look look, boolean under, float age) {
         BlockState state = look.state;
+        if (Scrap.thin(state)) return flat(look);
         int kind = Wounds.kind(state), x = look.at.getX(), y = look.at.getY(), z = look.at.getZ();
         double a = Strain.hash(x, y, z), b = Strain.hash(z, x, y), c = Strain.hash(y, z, x), d = Strain.hash(x + 31, y, z + 17);
         int mark = Wear.pack((int) (5.99 * a), 0, 0, 0, (int) (kind == Wear.STONE ? 40 + 30 * b : 34 + 50 * b), 0, kind);
@@ -128,6 +129,60 @@ final class ScrapModel implements IDynamicBakedModel {
                 int own = v[k * stride + 3], dim = own & 0xFF000000;
                 for (int s = 0; s < 24; s += 8) dim |= (int) ((own >> s & 255) * glow) << s;
                 v[k * stride + 3] = dim;
+                if (stride >= 8) v[k * stride + 7] = normal;
+            }
+            out.add(new BakedQuad(v, quad.getTintIndex(), Direction.getNearest(n[0], n[1], n[2]), quad.getSprite(), true, false));
+        }
+        return out;
+    }
+
+    /** Lo fino, con su propia forma: una puerta, entera y tumbada; lo demas, torcido. */
+    private static List<BakedQuad> flat(Scrap.Look look) {
+        BlockState state = look.state;
+        int x = look.at.getX(), y = look.at.getY(), z = look.at.getZ();
+        float a = (float) Strain.hash(x, y, z), b = (float) Strain.hash(z, x, y), c = (float) Strain.hash(y, z, x);
+        boolean door = state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock;
+        Matrix3f turn = new Matrix3f().rotateY((float) (Math.PI * 2 * a)).rotateX(0.16f * (b - 0.5f)).rotateZ(0.16f * (c - 0.5f));
+        List<BlockState> parts = List.of(state);
+        if (door) {
+            state = state.setValue(net.minecraft.world.level.block.DoorBlock.OPEN, false);
+            if (state.getValue(net.minecraft.world.level.block.DoorBlock.FACING).getAxis() == Direction.Axis.Z) turn.rotateX((float) (b < 0.5 ? Math.PI / 2 : -Math.PI / 2));
+            else turn.rotateZ((float) (b < 0.5 ? Math.PI / 2 : -Math.PI / 2));
+            parts = List.of(state, state.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        }
+        List<BakedQuad> from = new ArrayList<>();
+        List<float[]> all = new ArrayList<>();
+        RandomSource random = RandomSource.create(7);
+        Vector3f p = new Vector3f();
+        float low = 9;
+        for (int part = 0; part < parts.size(); part++) {
+            BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(parts.get(part));
+            for (int d = 0; d < 7; d++) for (BakedQuad quad : model.getQuads(parts.get(part), d == 6 ? null : Direction.from3DDataValue(d), random, ModelData.EMPTY, null)) {
+                int[] v = quad.getVertices();
+                int stride = v.length / 4;
+                float[] at = new float[12];
+                for (int k = 0; k < 4; k++) {
+                    turn.transform(p.set(Float.intBitsToFloat(v[k * stride]) - 0.5f, Float.intBitsToFloat(v[k * stride + 1]) + part - (door ? 1 : 0), Float.intBitsToFloat(v[k * stride + 2]) - 0.5f));
+                    at[3 * k] = p.x;
+                    at[3 * k + 1] = p.y;
+                    at[3 * k + 2] = p.z;
+                    low = Math.min(low, p.y);
+                }
+                from.add(quad);
+                all.add(at);
+            }
+        }
+        List<BakedQuad> out = new ArrayList<>();
+        for (int i = 0; i < from.size(); i++) {
+            float[] at = all.get(i), n = Warp.normal(at);
+            if (n == null) continue;
+            BakedQuad quad = from.get(i);
+            int[] v = quad.getVertices().clone();
+            int stride = v.length / 4, normal = (byte) (n[0] * 127) & 255 | ((byte) (n[1] * 127) & 255) << 8 | ((byte) (n[2] * 127) & 255) << 16;
+            for (int k = 0; k < 4; k++) {
+                v[k * stride] = Float.floatToRawIntBits(at[3 * k] + 0.5f);
+                v[k * stride + 1] = Float.floatToRawIntBits(at[3 * k + 1] - low - 0.06f);
+                v[k * stride + 2] = Float.floatToRawIntBits(at[3 * k + 2] + 0.5f);
                 if (stride >= 8) v[k * stride + 7] = normal;
             }
             out.add(new BakedQuad(v, quad.getTintIndex(), Direction.getNearest(n[0], n[1], n[2]), quad.getSprite(), true, false));

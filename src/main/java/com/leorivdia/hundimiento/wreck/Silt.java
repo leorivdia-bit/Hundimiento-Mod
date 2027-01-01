@@ -159,8 +159,18 @@ public final class Silt {
         if (t.now[i] - t.first[i] > 2 && boxed(x, z, t.now[i])) return false;
         t = tile(x, z);
         t.now[i] += (float) volume;
+        tame(t, i);
         touch(t, i, x, z);
         return true;
+    }
+
+    /** Ningun fondo de verdad se levanta mas que esto, ni por encima de como estaba ni por encima de lo que tiene enterrado. */
+    private static final float HEAP = 26, COVER = 9;
+
+    /** Lo que se salga de toda medida, por dos cascos que se disputan la misma columna o por un hueco sin salida, se lo lleva la corriente: antes que una torre de arena de cien metros. */
+    private static void tame(Tile t, int i) {
+        float most = Math.max(t.first[i] + HEAP, t.deck[i] > -OPEN ? t.deck[i] + COVER : -OPEN);
+        if (t.now[i] > most) t.now[i] = most;
     }
 
     private int[] rim = new int[0], line = new int[0];
@@ -170,7 +180,7 @@ public final class Silt {
      * por encima, NaN si asoma; crown, lo mas alto del casco aunque no haya arena encima, NaN si sobresale del fondo. El rectangulo debe tener un borde libre. Lo que ocupa el casco sale por el borde mas cercano, y algo mas hacia donde se
      * mueve. keep es la parte que no se queda apretada debajo. Devuelve el volumen apartado.
      */
-    public double press(Print print, int x0, int z0, int w, int d, float[] low, float[] high, float[] crown, double moveX, double moveZ, double keep) {
+    public double press(Print print, int x0, int z0, int w, int d, float[] low, float[] high, float[] crown, double moveX, double moveZ, double keep, boolean resting) {
         LongOpenHashSet fresh = print.fresh;
         fresh.clear();
         int n = w * d, tail = 0;
@@ -244,7 +254,14 @@ public final class Silt {
                 t.inner[i] = 0;
                 t.deck[i] = -OPEN;
                 t.under[i] = OPEN;
+                float cap = t.cap[i];
                 t.cap[i] = Math.max(low[k], t.firm[i]);
+                // El fondo del casco se ha levantado, porque se ha hundido la chapa o porque se ha asentado de otra forma: el fango no deja ese hueco, sube detras y entra por los lados.
+                if (cap < OPEN && t.cap[i] > cap + 0.05f) around(x, z);
+                if (resting) {
+                    float fill = Math.min(t.cap[i], t.first[i] + 1.5f);
+                    if (t.now[i] < fill) t.now[i] = Math.min(fill, t.now[i] + 0.35f);
+                }
                 double out = t.now[i] - t.cap[i];
                 if (out > 0) {
                     t.now[i] = t.cap[i];
@@ -253,6 +270,7 @@ public final class Silt {
                     t = tile(x, z);
                 }
             }
+            tame(t, i);
             if (Math.abs(t.now[i] - before) > 1e-4f) {
                 touch(t, i, x, z);
                 if (t.now[i] < before) around(x, z);
@@ -350,13 +368,21 @@ public final class Silt {
                 int j = slot(nx, nz);
                 if (!known(o, j, nx, nz)) continue;
                 // Junto a un casco mas bajo que ella, la arena no se queda de pie como una pared: se derrumba sobre la cubierta.
-                if (o.crown[j] < OPEN && o.cap[j] < OPEN && here > o.crown[j] + limit + 0.1f) bury(o, j);
+                if (o.crown[j] < OPEN && o.cap[j] < OPEN && here > o.crown[j] + limit + 0.1f) {
+                    // La que le falta para llegar arriba sale de este monton: la arena no aparece de la nada.
+                    float short_ = (o.crown[j] - o.cap[j]) * (1 - part);
+                    if (here - short_ > least) {
+                        here -= Math.max(0, short_);
+                        bury(o, j);
+                    }
+                }
                 float over = here - o.now[j] - Math.max(limit, t.first[i] - o.first[j]);
                 if (over < 0.03f) continue;
                 float flow = Math.min(Math.min(over * 0.3f, here - least), o.cap[j] - o.now[j]);
                 if (flow <= 0.002f) continue;
                 here -= flow;
                 o.now[j] += flow;
+                tame(o, j);
                 touch(o, j, nx, nz);
             }
             if (here == start) continue;
