@@ -520,6 +520,11 @@ public final class Strain {
         /** Ya comprimido: nunca cambia, y apretarlo otra vez cada vez que se guarda o se manda a alguien se notaba en el juego. */
         private byte[] packed;
 
+        /** Si todavia esta sin comprimir, lo hace aparte, para que al guardar o al mandarlo ya este hecho. */
+        public void ready() {
+            if (packed == null) java.util.concurrent.CompletableFuture.runAsync(this::press);
+        }
+
         /** Lo comprime ya, en el hilo que lo ha calculado, para que no tenga que hacerlo el del juego. */
         public Cast press() {
             try {
@@ -577,7 +582,9 @@ public final class Strain {
                 for (int k = 0; k < 3; k++) for (int i = 0; i < n; i++) step[3 * i + k] = (byte) (z.readByte() + (i == 0 ? 0 : step[3 * i + k - 3]));
                 for (int k = 0; k < 24; k++) for (int i = 0; i < n; i++) by[24 * i + k] = (byte) (z.readByte() + (i == 0 ? 0 : by[24 * i + k - 24]));
             }
-            return new Cast(blow, x0, y0, z0, nx, ny, nz, cell, step, by, null, 0, drawn);
+            Cast made = new Cast(blow, x0, y0, z0, nx, ny, nz, cell, step, by, null, 0, drawn);
+            made.packed = bytes;
+            return made;
         }
     }
 

@@ -18,7 +18,7 @@ import java.util.List;
  */
 final class Severed {
     /** Un trozo con mas bloques que estos se da por agarrado: del resto ya se encarga Sable. */
-    private static final int MOST = 4000, BUDGET = 5000;
+    private static final int MOST = 1500, BUDGET = 1500;
 
     private final LongArrayList cuts = new LongArrayList();
     private long next;

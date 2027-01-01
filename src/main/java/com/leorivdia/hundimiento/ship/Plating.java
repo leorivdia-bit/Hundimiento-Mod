@@ -148,6 +148,7 @@ final class Plating {
         BlockPos c = ship.body.getPlot().getCenterBlock();
         for (Strain.Cast e : casts) stage.add(e.moved(-c.getX(), -c.getY(), -c.getZ()));
         entries.addAll(at, stage);
+        for (Strain.Entry e : stage) if (e instanceof Strain.Cast made) made.ready();
         // Tiene que llegar en el mismo instante que los bloques que se han movido: si no, se ven unos segundos los escalones.
         sync();
     }
