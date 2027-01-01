@@ -149,6 +149,8 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             for (Direction d : Direction.Plane.HORIZONTAL) {
                 float[] e = c[d.get3DDataValue()];
                 if (e == null || (inner >> d.get3DDataValue() & 1) != 0) continue;
+                // El escalon de la cubierta, donde sube el arrufo, no es un canto: la borda pasa por encima y sigue.
+                if (SkinLook.at(level, q.relative(d).below()).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock) continue;
                 float[][] arm = new float[3][];
                 for (int end = 0; end < 2; end++) {
                     int k = end == 0 ? 3 : 2;
@@ -237,7 +239,14 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         Spot here = spot(level, pos);
         List<float[][]> arms = new ArrayList<>();
         float[] c = {here.x, here.y, here.z};
+        if (boom) near.removeIf(q -> Math.abs(q.getX() - pos.getX()) + Math.abs(q.getZ() - pos.getZ()) != 1);
         for (BlockPos q : near) {
+            if (boom) {
+                // Una pluma va de centro a centro de sus bloques, y nada mas.
+                float[] m = {0.5f + 0.5f * (q.getX() - pos.getX()), c[1] + 0.5f * (q.getY() - pos.getY()), 0.5f + 0.5f * (q.getZ() - pos.getZ())};
+                arms.add(new float[][]{{0.5f, c[1], 0.5f}, {(0.5f + m[0]) / 2, (c[1] + m[1]) / 2, (0.5f + m[2]) / 2}, m});
+                continue;
+            }
             Spot there = spot(level, q);
             // Hasta la mitad del camino: la otra mitad la pone el de al lado, desde el mismo punto.
             float[] m = {(c[0] + there.x + q.getX() - pos.getX()) / 2, (c[1] + there.y + q.getY() - pos.getY()) / 2, (c[2] + there.z + q.getZ() - pos.getZ()) / 2};

@@ -41,7 +41,7 @@ void main() {
     c = mix(curva(c), c * (brillo(curva(vec3(l))) / max(l, 0.0001)), 0.35);
     // Colores vivos: sube sobre todo lo apagado, para que lo que ya es intenso no parezca de neon.
     float alto = max(c.r, max(c.g, c.b)), bajo = min(c.r, min(c.g, c.b)), viva = alto > 0.0 ? (alto - bajo) / alto : 0.0;
-    c = mix(vec3(brillo(c)), c, 1.0 + COLOR * (0.30 - 0.20 * viva));
+    c = mix(vec3(brillo(c)), c, 1.0 + COLOR * (0.12 - 0.10 * viva));
     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
     salida = vec4(c + (trama(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
 }

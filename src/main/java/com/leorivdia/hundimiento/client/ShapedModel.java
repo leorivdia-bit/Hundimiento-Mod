@@ -39,7 +39,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
      * c, las esquinas de cada cara abierta (ver Plates.face); inner, las caras que dan al interior; outer, si su hilada va por fuera; low, si es el bloque de abajo de la hilada; strake, cual es;
      * rims, en que cantos asoma (1, el de abajo; 2, el de arriba); deck, la cubierta que llega hasta el borde por arriba, si la hay; glow, la luz que le da a cada cara.
      */
-    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int rims, int strake, boolean alongX, @Nullable BlockState deck, int[] glow) {
+    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int rims, int strake, boolean alongX, @Nullable BlockState deck, int[] glow, float[][] dim) {
     }
 
     private static final ModelProperty<Place> WHERE = new ModelProperty<>();
@@ -91,7 +91,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (plates.outer(pos.getY() - 1, plane) ? 0 : 1) | (plates.outer(pos.getY() + 1, plane) ? 0 : 2), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (plates.outer(pos.getY() - 1, plane) ? 0 : 1) | (plates.outer(pos.getY() + 1, plane) ? 0 : 2), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c))).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -127,7 +127,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             int from = quads.size();
             draw(quads, place, d, c, pane != null && d.getAxis() == facing(state).getAxis());
             // Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna: lleva la de la calle.
-            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()]));
+            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d));
         }
         return quads;
     }
@@ -155,12 +155,44 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
                 o[6 * k + 2] = p.z;
             }
         }
-        return new Place(BlockPos.ZERO, c, 0, false, true, 0, 0, false, null, null);
+        return new Place(BlockPos.ZERO, c, 0, false, true, 0, 0, false, null, null, null);
     }
 
-    static BakedQuad lit(BakedQuad q, int light) {
+    /** La sombra de rincon de toda la vida: cada esquina de una cara se oscurece con los bloques que tiene delante. Las planchas curvas no cuentan, que forman una sola pared con ella. */
+    private static float[][] dim(BlockAndTintGetter level, BlockPos pos, float[][] c) {
+        float[][] out = new float[6][];
+        for (int f = 0; f < 6; f++) {
+            if (c[f] == null) continue;
+            BlockPos front = pos.relative(Direction.from3DDataValue(f));
+            Direction across = f < 2 || f < 4 ? Direction.EAST : Direction.SOUTH, up = f < 2 ? Direction.SOUTH : Direction.UP;
+            out[f] = new float[4];
+            for (int k = 0; k < 4; k++) {
+                Direction a = k == 1 || k == 2 ? across : across.getOpposite(), b = k >= 2 ? up : up.getOpposite();
+                boolean x = blocks(level, front.relative(a)), y = blocks(level, front.relative(b));
+                int n = x && y ? 3 : (x ? 1 : 0) + (y ? 1 : 0) + (blocks(level, front.relative(a).relative(b)) ? 1 : 0);
+                out[f][k] = n == 0 ? 1 : n == 1 ? 0.78f : n == 2 ? 0.62f : 0.48f;
+            }
+        }
+        return out;
+    }
+
+    private static boolean blocks(BlockAndTintGetter level, BlockPos p) {
+        BlockState s = SkinLook.at(level, p);
+        return !(s.getBlock() instanceof ShapedPlate) && s.isCollisionShapeFullBlock(level, p) && s.canOcclude();
+    }
+
+    static BakedQuad lit(BakedQuad q, int light, float[] dim, Direction d) {
         int[] v = q.getVertices().clone();
-        for (int k = 0, stride = v.length / 4; k < 4; k++) v[k * stride + net.neoforged.neoforge.client.model.IQuadTransformer.UV2] = light;
+        boolean shade = dim[0] + dim[1] + dim[2] + dim[3] < 3.99f;
+        for (int k = 0, stride = v.length / 4; k < 4; k++) {
+            int o = k * stride;
+            v[o + net.neoforged.neoforge.client.model.IQuadTransformer.UV2] = light;
+            if (!shade) continue;
+            float x = clamp(Float.intBitsToFloat(v[o])), y = clamp(Float.intBitsToFloat(v[o + 1])), z = clamp(Float.intBitsToFloat(v[o + 2])), a = d.getAxis() == Direction.Axis.X ? z : x, b = d.getAxis() == Direction.Axis.Y ? z : y;
+            float m = (dim[0] * (1 - a) + dim[1] * a) * (1 - b) + (dim[3] * (1 - a) + dim[2] * a) * b;
+            int at = o + net.neoforged.neoforge.client.model.IQuadTransformer.COLOR, c = v[at];
+            v[at] = c & 0xFF000000 | Math.round((c >> 16 & 255) * m) << 16 | Math.round((c >> 8 & 255) * m) << 8 | Math.round((c & 255) * m);
+        }
         return new BakedQuad(v, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), false);
     }
 

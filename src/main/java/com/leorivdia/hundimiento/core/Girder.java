@@ -194,20 +194,39 @@ public final class Girder {
             if (low < 0 && count[y] > 0.3 * most) low = y;
             if (count[y] > 0.86 * most) top = y;
         }
-        return new int[]{Math.max(0, low), top};
+        // La cubierta resistente es la mas alta de las que van de costado a costado. Los costados suben algo mas, y no hay que confundir su ultima fila con ella.
+        int deck = top;
+        double wide = 0;
+        for (int y = Math.max(0, top - 4); y <= top; y++) {
+            double sum = 0;
+            for (int i = first; i <= last; i++) sum += rows[1][i][y];
+            if (sum > 1.2 * wide) {
+                wide = sum;
+                deck = y;
+            }
+        }
+        return new int[]{Math.max(0, low), top, deck};
     }
+
+    /**
+     * Lo que van de mas en un barco grande la cubierta resistente, la traca de la regala y el fondo: chapa doble donde mas trabaja el casco. Con eso el Titanic tenia un modulo resistente de
+     * 30,5 m3 arriba y 36,5 abajo (Marine Forensics Panel, SD-7), y sin ello se quedaria en la mitad. En uno pequeno la chapa es igual en todas partes.
+     */
+    private static final double TWICE = 0.8, KEEL = 0.5;
 
     /** De una rebanada: lo que aguanta en total, su inercia contada en lo que aguanta (kN m2), y lo que hay de su eje neutro a la fibra de arriba y a la de abajo. */
     private void section(boolean alongX, int i, int[] ends, double[] out) {
         float[][][] rows = alongX ? rowsX : rowsZ;
         double s = 0, sy = 0, syy = 0;
         double[] row = new double[tall];
+        double big = Math.max(0, Math.min(1, (length - 120) / 100)), above = 1 + TWICE * big, below = 1 + KEEL * big;
         for (int y = 0; y <= Math.min(ends[1], tall - 1); y++) {
             double up = rows[0][i][y], many = rows[2][i][y];
             // De la chapa de pie, los dos costados van enteros, y lo de dentro son tabiques finos.
             if (many > 2.5) up *= (2 + INSIDE * (many - 2)) / many;
             // El fondo y la cubierta resistente llevan la chapa del costado; las de en medio, mucho menos.
-            double hold = Math.max(0, up) + Math.max(0, rows[1][i][y]) * (y == ends[1] || y <= ends[0] ? 1 : Scantling.INNER);
+            double hold = Math.max(0, up) * (y >= ends[2] - 1 ? above : y <= ends[0] + 2 ? below : 1)
+                    + Math.max(0, rows[1][i][y]) * (y == ends[2] ? above : y <= ends[0] + 1 ? below : Scantling.INNER);
             row[y] = hold;
             s += hold;
             sy += hold * (y + 0.5);

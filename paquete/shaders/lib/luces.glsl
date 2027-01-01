@@ -31,7 +31,8 @@ vec3 iluminar(vec3 albedo, vec3 normalVista, vec3 pie, vec3 normalMundo, vec2 lm
         vec3 queda = exp(-hondo * vec3(0.110, 0.030, 0.019));
         float cara = dot(normalVista, normalize(shadowLightPosition)), da = clamp(cara, 0.0, 1.0);
         da = mix(da, 0.55 + 0.35 * abs(cara), traslucido);
-        vec3 sol = luzDirecta(h) * da;
+        vec3 sol = luzDirecta(h);
+        sol = mix(sol, vec3(brillo(sol)), 0.35 * deDia(h)) * da * mix(1.0, 0.80, deDia(h));
         float mojado = 0.0;
 #ifdef SOMBRAS
         if (da > 0.001) sol *= sombra(pie, normalMundo, clamp(cara, 0.0, 1.0), isEyeInWater == 1, mojado);
@@ -58,5 +59,7 @@ vec3 iluminar(vec3 albedo, vec3 normalVista, vec3 pie, vec3 normalMundo, vec2 lm
     total += luzAntorcha(lm.x) * mix(1.0, 0.75, cieloLm * deDia(h)) * (0.45 + 0.55 * ao);
     total += (0.0055 + 0.010 * screenBrightness) * ao;
     total += nightVision * vec3(0.26, 0.30, 0.34) * ao;
+    // Al aire libre, sin quemar los claros: que en una pared blanca al sol se siga viendo su dibujo, como en el juego sin paquete.
+    if (isEyeInWater != 1) total *= 0.76;
     return albedo * total * LUZ;
 }

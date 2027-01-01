@@ -45,7 +45,7 @@ public class HullBlock extends Block {
     /** El forro no se hace sombra a si mismo: en un costado curvo, cada plancha que asoma mancharia de negro a la de al lado. */
     @Override
     protected float getShadeBrightness(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-        return style == Hulls.Style.REMACHADA || style == Hulls.Style.SOLDADA ? 1 : super.getShadeBrightness(state, level, pos);
+        return this instanceof ShapedPlate ? 1 : super.getShadeBrightness(state, level, pos);
     }
 
     /** Entre dos chapas no hay nada que ver, sean planas o curvas. */
