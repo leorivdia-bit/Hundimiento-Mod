@@ -56,6 +56,61 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         return block.kind == TrimBlock.Kind.MAST || block.kind == TrimBlock.Kind.TOPMAST || block.kind == TrimBlock.Kind.STANCHION;
     }
 
+    /** La caida de un palo: lo que se aparta su centro de la columna en el pie y en la punta de este bloque, a lo largo de x y de z, y entre que alturas se dibuja. */
+    private static final ModelProperty<float[]> LEAN = new ModelProperty<>();
+
+    private static boolean mast(BlockAndTintGetter level, BlockPos p) {
+        return SkinLook.at(level, p).getBlock() instanceof TrimBlock t && (t.kind == TrimBlock.Kind.MAST || t.kind == TrimBlock.Kind.TOPMAST);
+    }
+
+    /** Cuantos bloques de palo hay seguidos hacia arriba (o hacia abajo) sin contar este. */
+    private static int run(BlockAndTintGetter level, BlockPos p, int way) {
+        int n = 0;
+        while (n < 80 && mast(level, p.above(way * (n + 1)))) n++;
+        return n;
+    }
+
+    /** El bloque de al lado de end por el que el palo sigue hacia ese lado, o null si acaba ahi. */
+    private static @Nullable Direction joint(BlockAndTintGetter level, BlockPos end, int way) {
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            BlockPos q = end.relative(d);
+            if (mast(level, q) && mast(level, q.above(way)) && !mast(level, q.above(-way))) return d;
+        }
+        return null;
+    }
+
+    /**
+     * Un palo caido se pone a tramos, cada uno un bloque mas alla que el de debajo y montado con el una fila. Se dibuja como lo que es, un palo derecho: la linea pasa por la mitad de
+     * cada junta.
+     */
+    private float @Nullable [] lean(BlockAndTintGetter level, BlockPos pos) {
+        int up = run(level, pos, 1), down = run(level, pos, -1);
+        BlockPos top = pos.above(up), foot = pos.below(down);
+        Direction ahead = joint(level, top, 1), back = joint(level, foot, -1);
+        if (ahead == null && back == null) return null;
+        int n = up + down;
+        // Lo que se aparta por bloque: la punta de un palo sigue con la caida del tramo que tiene al lado.
+        float dx, dz, x0, z0;
+        if (ahead != null && back != null) {
+            dx = (ahead.getStepX() - back.getStepX()) / 2f / Math.max(1, n);
+            dz = (ahead.getStepZ() - back.getStepZ()) / 2f / Math.max(1, n);
+            x0 = back.getStepX() / 2f;
+            z0 = back.getStepZ() / 2f;
+        } else {
+            Direction d = ahead != null ? ahead : back;
+            BlockPos q = (ahead != null ? top : foot).relative(d);
+            int rows = Math.max(1, run(level, q, ahead != null ? 1 : -1));
+            float way = ahead != null ? 1 : -1;
+            dx = way * d.getStepX() / (float) rows;
+            dz = way * d.getStepZ() / (float) rows;
+            x0 = ahead != null ? d.getStepX() / 2f - n * dx : d.getStepX() / 2f;
+            z0 = ahead != null ? d.getStepZ() / 2f - n * dz : d.getStepZ() / 2f;
+        }
+        // En el centro de la fila de abajo del tramo el palo esta en x0; cada junta la dibujan a medias los dos tramos.
+        float y0 = down == 0 && back != null ? 0.5f : 0, y1 = up == 0 && ahead != null ? 0.5f : 1;
+        return new float[]{x0 + (down + y0 - 0.5f) * dx, z0 + (down + y0 - 0.5f) * dz, x0 + (down + y1 - 0.5f) * dx, z0 + (down + y1 - 0.5f) * dz, y0, y1};
+    }
+
     private boolean follows(BlockAndTintGetter level, BlockPos p) {
         return block.follows(SkinLook.at(level, p));
     }
@@ -267,7 +322,10 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
 
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-        if (upright()) return data;
+        if (upright()) {
+            float[] lean = block.kind == TrimBlock.Kind.STANCHION ? null : lean(level, pos);
+            return lean == null ? data : data.derive().with(LEAN, lean).build();
+        }
         if (block.kind == TrimBlock.Kind.BULWARK && com.leorivdia.hundimiento.plate.Sheer.banded(SkinLook.at(level, pos.below()))) data = data.derive().with(BANDED, true).build();
         List<BlockPos> near = beside(level, pos);
         boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
@@ -332,9 +390,9 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         if (side != null) return List.of();
         List<BakedQuad> out = new ArrayList<>();
         switch (block.kind) {
-            case MAST -> column(out, 0.375f);
-            case TOPMAST -> column(out, 0.1875f);
-            case STANCHION -> column(out, 0.125f);
+            case MAST -> column(out, 0.375f, data.get(LEAN));
+            case TOPMAST -> column(out, 0.1875f, data.get(LEAN));
+            case STANCHION -> column(out, 0.125f, null);
             default -> {
                 Run run = data.get(RUN);
                 if (run == null) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.25f, 0, 0.5f}, {0, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.75f, 0, 0.5f}, {1, 0, 0.5f}}}, null, false, new boolean[]{true});
@@ -355,16 +413,21 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
     }
 
     /** Un palo de caras rectas, de r de medio grueso, como los troncos y las vallas del juego. */
-    private void column(List<BakedQuad> out, float r) {
+    private void column(List<BakedQuad> out, float r, float @Nullable [] lean) {
         Shape3 s = new Shape3(blank, Direction.NORTH);
         float a = 0.5f - r, b = 0.5f + r;
+        float[] l = lean == null ? new float[]{0, 0, 0, 0, 0, 1} : lean;
         int c = paint & 0xFFFFFF;
         float[][] p = {{a, a}, {b, a}, {b, b}, {a, b}};
         for (int k = 0; k < 4; k++) {
             float[] u = p[k], v = p[(k + 1) & 3];
-            s.face(Shape3.at(u[0], 0, u[1]), Shape3.at(v[0], 0, v[1]), Shape3.at(v[0], 1, v[1]), Shape3.at(u[0], 1, u[1]), Shape3.at(k == 1 ? 1 : k == 3 ? -1 : 0, 0, k == 0 ? -1 : k == 2 ? 1 : 0), c);
+            s.face(Shape3.at(u[0] + l[0], l[4], u[1] + l[1]), Shape3.at(v[0] + l[0], l[4], v[1] + l[1]), Shape3.at(v[0] + l[2], l[5], v[1] + l[3]), Shape3.at(u[0] + l[2], l[5], u[1] + l[3]),
+                    Shape3.at(k == 1 ? 1 : k == 3 ? -1 : 0, 0, k == 0 ? -1 : k == 2 ? 1 : 0), c);
         }
-        for (int up = 0; up < 2; up++) s.face(Shape3.at(a, up, a), Shape3.at(b, up, a), Shape3.at(b, up, b), Shape3.at(a, up, b), Shape3.at(0, up == 0 ? -1 : 1, 0), c);
+        for (int up = 0; up < 2; up++) {
+            float x = l[2 * up], z = l[2 * up + 1], y = l[4 + up];
+            s.face(Shape3.at(a + x, y, a + z), Shape3.at(b + x, y, a + z), Shape3.at(b + x, y, b + z), Shape3.at(a + x, y, b + z), Shape3.at(0, up == 0 ? -1 : 1, 0), c);
+        }
         out.addAll(s.out);
     }
 
