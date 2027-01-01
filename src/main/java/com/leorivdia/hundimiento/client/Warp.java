@@ -8,6 +8,7 @@ import com.leorivdia.hundimiento.core.Tint;
 import com.leorivdia.hundimiento.core.Torn;
 import com.leorivdia.hundimiento.core.Wear;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -76,15 +77,19 @@ public final class Warp {
 
     /** Lo que se mueve lo que el juego dibuja aparte, como un cofre o una cama: se hace en cada fotograma, asi que solo se mira su centro. out recibe x, y, z. */
     public static boolean middle(BlockPos pos, float[] out) {
+        return middle(pos, out, CENTER);
+    }
+
+    private static boolean middle(BlockPos pos, float[] out, Strain.Probe probe) {
         Strain.Entry[] entries = Strains.near(pos);
         Curve curve = Bends.at(pos.getX(), pos.getZ());
         if (entries == null && curve == null) return false;
         out[0] = out[1] = out[2] = 0;
         if (entries != null) {
-            Strain.apply(entries, CENTER.at(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
-            out[0] = (float) CENTER.dx;
-            out[1] = (float) CENTER.dy;
-            out[2] = (float) CENTER.dz;
+            Strain.apply(entries, probe.at(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+            out[0] = (float) probe.dx;
+            out[1] = (float) probe.dy;
+            out[2] = (float) probe.dz;
         }
         if (curve != null) {
             int slice = curve.alongX ? pos.getX() : pos.getZ();
@@ -134,8 +139,71 @@ public final class Warp {
         bent = true;
     }
 
+    /** Como se mueve una chimenea entera: lo que se mueve su pie, lo que se inclina y donde esta. null en los demas bloques. */
+    private double @org.jetbrains.annotations.Nullable [] stand;
+
+    /**
+     * Una chimenea es un tubo: no se dobla con la cubierta de debajo, va de una pieza con su pie. Se baja hasta el aro del pie, se mira cuanto se mueve cada uno de sus bloques, y de ahi salen
+     * lo que sube o se aparta entera y lo que se inclina. Todos sus bloques llegan al mismo aro y a los mismos numeros, asi que no se separa en rodajas.
+     */
+    private double @org.jetbrains.annotations.Nullable [] stand(BlockPos pos) {
+        BlockPos.MutableBlockPos at = pos.mutable(), to = new BlockPos.MutableBlockPos();
+        down:
+        for (int n = 0; n < 64; n++) {
+            for (int[] d : BELOW) if (funnel(to.setWithOffset(at, d[0], -1, d[1]))) {
+                at.set(to);
+                continue down;
+            }
+            break;
+        }
+        java.util.ArrayList<BlockPos> ring = new java.util.ArrayList<>();
+        ring.add(at.immutable());
+        double cx = 0, cz = 0;
+        for (int i = 0; i < ring.size() && ring.size() < 64; i++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+            if (funnel(to.setWithOffset(ring.get(i), dx, 0, dz)) && !ring.contains(to)) ring.add(to.immutable());
+        for (BlockPos q : ring) {
+            cx += (q.getX() + 0.5) / ring.size();
+            cz += (q.getZ() + 0.5) / ring.size();
+        }
+        float[] m = new float[3];
+        Strain.Probe mine = new Strain.Probe();
+        double x = 0, y = 0, z = 0, xx = 0.5, zz = 0.5, xy = 0, zy = 0;
+        for (BlockPos q : ring) {
+            if (!middle(q, m, mine)) continue;
+            double rx = q.getX() + 0.5 - cx, rz = q.getZ() + 0.5 - cz;
+            x += m[0];
+            y += m[1];
+            z += m[2];
+            xy += rx * m[1];
+            zy += rz * m[1];
+        }
+        for (BlockPos q : ring) {
+            xx += Math.pow(q.getX() + 0.5 - cx, 2);
+            zz += Math.pow(q.getZ() + 0.5 - cz, 2);
+        }
+        int n = ring.size();
+        double bx = Math.max(-0.4, Math.min(0.4, xy / xx)), bz = Math.max(-0.4, Math.min(0.4, zy / zz));
+        if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 0.004 * n && Math.abs(bx) + Math.abs(bz) < 0.002) return null;
+        return new double[]{x / n, y / n, z / n, bx, bz, cx - pos.getX(), at.getY() - pos.getY(), cz - pos.getZ()};
+    }
+
+    private static final int[][] BELOW = {{0, 0}, {0, 1}, {0, -1}, {1, 0}, {-1, 0}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+
+    private boolean funnel(BlockPos p) {
+        return SkinLook.at(Minecraft.getInstance().level, p).getBlock() instanceof com.leorivdia.hundimiento.plate.FunnelBlock;
+    }
+
     private void shape(BlockGetter level, BlockState state, BlockPos pos, boolean hurts) {
         relief = null;
+        stand = null;
+        if (state.getBlock() instanceof com.leorivdia.hundimiento.plate.FunnelBlock && !hurts) {
+            edges = List.of();
+            fringed = 0;
+            if (!Bends.any() && !Strains.any() || Minecraft.getInstance().level == null) return;
+            stand = stand(pos);
+            bent = stand != null;
+            return;
+        }
         edges = List.of();
         fringed = 0;
         Strain.Entry[] entries = Strains.near(pos);
@@ -195,6 +263,7 @@ public final class Warp {
 
     /** age es lo que lleva en el fondo, de 0 a 1. */
     List<Shard> shard(BlockState state, BlockPos pos, Wear.Map map, net.minecraft.client.resources.model.BakedModel model, net.minecraft.util.RandomSource random, float age) {
+        stand = null;
         if (!whole(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, state, BlockPos.ZERO)) return null;
         level = net.minecraft.world.level.EmptyBlockGetter.INSTANCE;
         relief = null;
@@ -303,6 +372,13 @@ public final class Warp {
     public float[] at(float x, float y, float z) {
         if (!bent) {
             point[0] = point[1] = point[2] = 0;
+            return point;
+        }
+        if (stand != null) {
+            double rx = x - stand[5], ry = y - stand[6], rz = z - stand[7];
+            point[0] = (float) (stand[0] - stand[3] * ry);
+            point[1] = (float) (stand[1] + stand[3] * rx + stand[4] * rz);
+            point[2] = (float) (stand[2] - stand[4] * ry);
             return point;
         }
         if (relief != null) return relief.at(x, y, z);
