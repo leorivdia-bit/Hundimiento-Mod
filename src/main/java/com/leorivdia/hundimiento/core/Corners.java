@@ -171,7 +171,8 @@ public final class Corners {
         for (int k = 0; k < count; k++) {
             int i = 7 * k;
             double look = p[i + 3] * n[0] + p[i + 4] * n[1] + p[i + 5] * n[2];
-            if (look < (strict ? 0.9 : p[i + 6] > 1 ? 0.25 : 0.7)) continue;
+            // Lo que mira casi de lado es otra pared: el costado que llega a la esquina de un frente no tira de el.
+            if (look < (strict ? 0.9 : p[i + 6] > 1 ? 0.38 : 0.7)) continue;
             double a = p[i] * tx + p[i + 2] * tz, b = p[i] * ux + p[i + 1] * uy + p[i + 2] * uz, h = p[i] * n[0] + p[i + 1] * n[1] + p[i + 2] * n[2];
             // Un cubo solo cuenta si esta al lado: mas lejos puede ser la cara de dentro del otro costado.
             if (Math.abs(h) > (p[i + 6] < 1 ? 1.2 : 3)) continue;
