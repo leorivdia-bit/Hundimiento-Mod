@@ -1,10 +1,16 @@
-calentar 60 60 134 14 24 134 300
-fuera-a-flote 60 60 134 14 24 134 120
-cubierta 14 34 230 14 30 180 120
-dentro-seco 10 16.6 216 9.5 15.5 200 120
-torpedo 22 9.6 129.6 10 5 134.5 40 function mapa:torpedo
-inunda-1 22 9.6 129.6 10 5 134.5 100
-inunda-2 22 9.6 129.6 10 5 134.5 200
-inunda-3 10 16.6 216 9.5 15.5 200 200
-inunda-4 10 16.6 216 9.5 15.5 200 300
-fuera-hundiendose 60 60 134 14 24 134 150
+calentar 20 7.5 229 9 5.5 233 400
+bodega-seca 20 7.5 229 9 5.5 233 40
+caldera-seca 15 8.5 196 3 5 201 40
+bodega-1 20 7.5 229 9 5.5 233 20 function mapa:iceberg
+bodega-2 20 7.5 229 9 5.5 233 40
+bodega-3 20 7.5 229 9 5.5 233 100
+caldera-1 15 8.5 196 3 5 201 20
+caldera-2 15 8.5 196 3 5 201 300
+caldera-3 15 8.5 196 3 5 201 600
+bodega-4 20 7.5 229 9 5.5 233 20
+casi 22 21.6 215 15 20 190 60 hasta 0.9 20
+pasillo-1 15 18.6 215 15 18 190 40
+pasillo-2 15 18.6 200 15 18 180 40
+escalera-1 15 28.6 182 15 24 174 40
+escalera-2 15 24.6 182 15 21 174 40
+fuera-1 -60 40 250 15 28 210 40
