@@ -31,7 +31,7 @@ public final class Girder {
      * filas, 27 en las de tres y 35 en las de cuatro, y la chapa cede con 30 (Mengot y Woytowich, 2010). Las del costado alto y la cubierta iban mezcladas, de dos a cuatro.
      */
     public double seams = 1;
-    private static final double SEAMS = 0.86;
+    private static final double SEAMS = 0.91;
     /** Parte de su limite que sigue aguantando mientras se pliega. */
     public double folding = 0.25;
 

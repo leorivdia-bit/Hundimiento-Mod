@@ -23,6 +23,9 @@ final class Rupture {
         return thread;
     }, null, false);
 
+    /** Hasta donde se calcula la chapa, en grados: con ocho, la cubierta de un barco grande se abre ya cuatro metros y la grieta baja por el costado. */
+    private static final double TURNS = 8;
+
     private final Ship ship;
     final HullGrid box;
     final boolean alongX;
@@ -45,7 +48,7 @@ final class Rupture {
     static @Nullable Rupture start(Ship ship, boolean alongX, int slice, boolean fromTop, int length) {
         HullGrid g = ship.grid();
         if (g == null || !Config.ARMAZON.get()) return null;
-        int at = slice - (alongX ? g.ox : g.oz), wide = Math.max(8, Math.min(30, length / 7)), low = at - wide, high = at + wide;
+        int at = slice - (alongX ? g.ox : g.oz), wide = Math.max(8, Math.min(10, length / 7)), low = at - wide, high = at + wide;
         Mould.Hull hull = Moulding.copy(ship, g);
         int all = Moulding.count(hull);
         if (all < 200) return null;
@@ -54,7 +57,7 @@ final class Rupture {
         org.joml.Vector3d up = ship.body.logicalPose().orientation().transformInverse(new org.joml.Vector3d(0, 1, 0));
         Mould.Fall fall = new Mould.Fall(new double[]{up.x, up.y, up.z}, new double[3], new double[3], Soil.MOVING * bulk, Soil.load(1, 0.45) * bulk, 5, null);
         int axis = alongX ? 0 : 2;
-        return new Rupture(ship, g, alongX, low, high, CompletableFuture.supplyAsync(() -> new Mould(hull, fall, 0, axis, low, high).rip(fromTop ? 1 : -1, 3.2), POOL));
+        return new Rupture(ship, g, alongX, low, high, CompletableFuture.supplyAsync(() -> new Mould(hull, fall, 0, axis, low, high).rip(fromTop ? 1 : -1, TURNS), POOL));
     }
 
     /** Si alguien acelera el tiempo del mundo, el calculo no puede quedarse atras: se le espera. */
@@ -115,7 +118,7 @@ final class Rupture {
 
     /** Lo que se dobla antes de soltarse del todo, en radianes. */
     double angle() {
-        return Math.toRadians(Math.max(8, Math.min(30, result.angle + 3)));
+        return Math.toRadians(result.severed ? 8 : 24);
     }
 
     /** 1 si esa celda queda en la mitad de coordenadas bajas, 2 en la otra, y 0 si no entra en la cuenta. */

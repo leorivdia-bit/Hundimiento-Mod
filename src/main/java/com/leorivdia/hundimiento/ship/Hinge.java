@@ -43,7 +43,7 @@ final class Hinge {
     /** Si lo que aguanta es la cubierta y no el fondo. */
     private boolean top;
     private double torn;
-    private int nextGroan, settled;
+    private int nextGroan, settled, nextNote;
 
     private Hinge(Ship one, Ship two, Plan plan, Vector3d at, GenericConstraintHandle joint) {
         this.one = one;
@@ -165,6 +165,10 @@ final class Hinge {
             return;
         }
         turnOver(bend);
+        if (--nextNote <= 0) {
+            nextNote = 40;
+            Hundimiento.LOG.info("Las mitades de {} giran: {} grados, abiertas por {}; la chapa que queda, rasgada al {}%", one.body.getUniqueId(), Math.round(10 * Math.toDegrees(angle)) / 10.0, bend < 0 ? "la quilla" : "la cubierta", Math.round(100 * torn));
+        }
         // La mitad que se hunde cuelga de la que flota.
         double pull = 0.5 * Math.abs(hanging(one, gravity) - hanging(two, gravity)) / strength;
         // Recta apenas sufre; lo que la va rompiendo es doblarse y que una mitad cuelgue de la otra.

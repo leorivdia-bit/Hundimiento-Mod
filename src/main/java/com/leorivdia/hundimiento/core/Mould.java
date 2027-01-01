@@ -261,9 +261,10 @@ public final class Mould {
 
     /**
      * Lo parte: las dos puntas de la ventana giran cada una hacia un lado, como giran las dos mitades de un barco que se dobla, y la chapa se estira, se abolla y se rasga por donde le
-     * toca. Cuando ya cuelga solo del fondo, las mitades tiran una de la otra hasta soltarse. sense vale 1 si se abre por la cubierta y -1 si se abre por la quilla.
+     * toca. Solo hasta turn grados, lo justo para que se abra: desde ahi lo que gira son las dos mitades enteras, cada una ya con su borde rasgado, sobre la chapa que queda. Si se
+     * doblara aqui mas de lo que llega a doblarse el barco, cada mitad saldria curvada hacia el lado contrario. sense vale 1 si se abre por la cubierta y -1 si se abre por la quilla.
      */
-    public Result rip(int sense, double most) {
+    public Result rip(int sense, double turn) {
         Frame f = frame;
         int first = Integer.MAX_VALUE, last = Integer.MIN_VALUE;
         for (int i = 0; i < f.n; i++) {
@@ -276,11 +277,10 @@ public final class Mould {
         ends[1] = IntStream.range(0, f.n).filter(i -> cells[3 * i + axis] >= hi).toArray();
         f.ground = null;
         double[] one = new double[3], two = new double[3], still = new double[3];
-        double angle = 0, loose = -1, full = Math.toRadians(14);
+        double angle = 0, loose = -1, full = Math.toRadians(turn);
         int steps = 0;
-        while (f.time < most) {
-            boolean pulling = angle > full;
-            double rate = Math.min(1, f.time / 0.25) * (loose >= 0 ? 0 : pulling ? 0.03 : 0.12), pull = loose >= 0 ? 0 : pulling ? Math.min(1.4, 6 * (angle - full) / 0.03) : Double.NaN;
+        while (angle < full) {
+            double rate = Math.min(1, f.time / 0.25) * 0.12;
             // El eje va de banda a banda.
             int over = axis == 2 ? 0 : 2;
             double way = axis == 2 ? sense : -sense;
@@ -288,14 +288,15 @@ public final class Mould {
             two[over] = way * rate;
             angle += 2 * rate * f.step;
             f.advance(() -> {
-                f.clamp(ends[0], one, axis, Double.isNaN(pull) ? Double.NaN : -pull / 2, 1);
-                f.clamp(ends[1], two, axis, Double.isNaN(pull) ? Double.NaN : pull / 2, 1);
+                f.clamp(ends[0], one, axis, Double.NaN, 1);
+                f.clamp(ends[1], two, axis, Double.NaN, 1);
             });
             if (++steps % 120 != 0) continue;
-            if (loose < 0) {
-                f.group();
-                if (f.groupOf(ends[0][0]) != f.groupOf(ends[1][0])) loose = f.time;
-            } else if (f.time > loose + 0.9) break;
+            f.group();
+            if (f.groupOf(ends[0][0]) != f.groupOf(ends[1][0])) {
+                loose = f.time;
+                break;
+            }
         }
         double at = f.time;
         Arrays.fill(f.weight, 0);

@@ -45,6 +45,13 @@ public final class Backbone {
         this.ship = ship;
     }
 
+    /**
+     * Lo que se han ido aflojando las uniones de un casco que lleva rato casi al limite: los remaches empiezan a resbalar a la mitad de su carga, cada uno que salta deja mas a los
+     * de al lado, y lo que aguanta un minuto no lo aguanta media hora (Mengot y Woytowich, 2010). De 0 a 1,5: cada punto quita un diez por ciento.
+     */
+    private double tired;
+    private static final double WEARS = 1500;
+
     /** Esfuerzo actual comparado con el que aguanta el casco. */
     public double ratio() {
         return ratio;
@@ -77,9 +84,14 @@ public final class Backbone {
         double length = 1 + (sim.alongX ? s.maxX - s.minX : s.maxZ - s.minZ), beam = 1 + (sim.alongX ? s.maxZ - s.minZ : s.maxX - s.minX);
         load.waves = Girder.waveMoment(length, beam, ship.seaState());
         Girder.Bending b = girder.bend(sim.alongX, load);
+        boolean hit = up != null || side != null;
         ratio = b.ratio() / Config.RESISTENCIA.get();
+        if (!hit) {
+            tired = Math.min(1.5, tired + seconds * Math.max(0, Math.min(1.5, (ratio - 0.85) / 0.1)) / WEARS);
+            ratio *= 1 + 0.1 * tired;
+        }
         // Un barco sano nunca se parte por su propio peso, por raro que sea su reparto de bloques.
-        boolean hit = up != null || side != null, hurt = hit || ship.woundCount() > 20 || sim.totalWater() > 0.03 * sim.layout.totalRoomCells();
+        boolean hurt = hit || ship.woundCount() > 20 || sim.totalWater() > 0.03 * sim.layout.totalRoomCells();
         if (!hurt || ratio < 1) {
             strain = Math.max(0, strain - 0.3 * seconds);
             if (hurt && ratio > 0.6 && --nextGroan <= 0) groan();

@@ -736,6 +736,8 @@ public final class Warp {
             float x = before[3 * i], y = before[3 * i + 1], z = before[3 * i + 2];
             for (int k = 0; k < 3 && n != null && lift > 0; k++) data[at + k] = Float.floatToRawIntBits(after[3 * i + k] + lift * n[k]);
             data[at + 3] = flip(rust ? Tint.rust(tints[i], 0.62) : tints[i]);
+            // Una plancha conformada lleva su luz en el color, y lo de encima tiene que llevar la misma.
+            if (!quad.isShade() && quad.getTintIndex() >= 0) data[at + 3] = times(data[at + 3], quad.getVertices()[at + 3] & 0xFFFFFF);
             data[at + 4] = Float.floatToRawIntBits(to.getU((float) look.veilU(x, y, z)));
             data[at + 5] = Float.floatToRawIntBits(to.getV((float) look.veilV(x, y, z)));
         }
