@@ -31,7 +31,7 @@ public final class Girder {
      * filas, 27 en las de tres y 35 en las de cuatro, y la chapa cede con 30 (Mengot y Woytowich, 2010). Las del costado alto y la cubierta iban mezcladas, de dos a cuatro.
      */
     public double seams = 1;
-    private static final double SEAMS = 0.82;
+    private static final double SEAMS = 0.86;
     /** Parte de su limite que sigue aguantando mientras se pliega. */
     public double folding = 0.25;
 
@@ -171,7 +171,8 @@ public final class Girder {
             if (ratio > worst) {
                 worst = ratio;
                 at = i;
-                fromTop = top >= low;
+                // Ceda antes la chapa que tira o la que aprieta, el casco se abre siempre por donde tira: arqueado, por la cubierta, y la quilla es lo ultimo que lo une.
+                fromTop = hogging;
             }
         }
         return new Bending(at, worst, fromTop);
