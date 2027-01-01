@@ -238,7 +238,7 @@ public final class Warp {
     /** Si el bloque es un cubo entero: a los demas no se les puede arrancar un trozo asi como asi. */
     private static boolean whole(BlockGetter level, BlockState state, BlockPos pos) {
         // Un ojo de buey tiene su propio dibujo, con aro y cristal: no se trocea como una plancha lisa.
-        return !state.hasBlockEntity() && !(state.getBlock() instanceof com.leorivdia.hundimiento.plate.PortBlock) && state.isCollisionShapeFullBlock(level, pos) && !state.liquid();
+        return !state.hasBlockEntity() && !(state.getBlock() instanceof com.leorivdia.hundimiento.plate.PortBlock) && !(state.getBlock() instanceof com.leorivdia.hundimiento.plate.FunnelBlock) && state.isCollisionShapeFullBlock(level, pos) && !state.liquid();
     }
 
     /** Si a este bloque le faltan trozos, o tiene relieve fino: cada una de sus caras se dibuja a pedazos, con cut. */

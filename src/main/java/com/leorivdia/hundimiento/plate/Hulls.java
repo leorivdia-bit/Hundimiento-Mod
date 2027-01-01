@@ -110,6 +110,8 @@ public final class Hulls {
     public static final List<DeferredBlock<TrimBlock>> TRIM = new ArrayList<>();
     public static final DeferredBlock<net.minecraft.world.level.block.TransparentBlock> WINDOW;
     public static final DeferredBlock<AnchorBlock> ANCHOR;
+    public static final List<DeferredBlock<FunnelBlock>> FUNNEL = new ArrayList<>();
+    public static final List<DeferredBlock<FittingBlock>> FITTING = new ArrayList<>();
 
     public static final Map<Marked, DeferredBlock<ShapedPlate>> SHAPED = new EnumMap<>(Marked.class);
 
@@ -168,6 +170,16 @@ public final class Hulls {
         SHOWN.add(ITEMS.registerSimpleBlockItem(WINDOW));
         ANCHOR = BLOCKS.registerBlock("ancla", AnchorBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.ANVIL).strength(4, 8).noOcclusion());
         SHOWN.add(ITEMS.registerSimpleBlockItem(ANCHOR));
+        for (Object[] t : new Object[][]{{"chimenea_ocre", DyeColor.YELLOW, paint(DyeColor.YELLOW)}, {"chimenea_negra", DyeColor.BLACK, paint(DyeColor.BLACK)}, {"chimenea_roja", DyeColor.RED, 0xB23A2A}, {"chimenea_blanca", DyeColor.WHITE, paint(DyeColor.WHITE)}, {"chimenea_gris", DyeColor.GRAY, paint(DyeColor.GRAY)}}) {
+            DeferredBlock<FunnelBlock> block = BLOCKS.registerBlock((String) t[0], q -> new FunnelBlock(q, (DyeColor) t[1], (Integer) t[2]), plating((DyeColor) t[1]).noOcclusion().dynamicShape());
+            FUNNEL.add(block);
+            SHOWN.add(ITEMS.registerSimpleBlockItem(block));
+        }
+        for (Object[] t : new Object[][]{{"manguerote_blanco", FittingBlock.Kind.COWL, 0xF0F0EC}, {"bita_negra", FittingBlock.Kind.BOLLARD, 0x26262A}, {"cofa_ocre", FittingBlock.Kind.NEST, paint(DyeColor.YELLOW)}, {"helice_tres", FittingBlock.Kind.SCREW_3, 0xB08A48}, {"helice_cuatro", FittingBlock.Kind.SCREW_4, 0xB08A48}}) {
+            DeferredBlock<FittingBlock> block = BLOCKS.registerBlock((String) t[0], q -> new FittingBlock(q, (FittingBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(3, 6).noOcclusion());
+            FITTING.add(block);
+            SHOWN.add(ITEMS.registerSimpleBlockItem(block));
+        }
         TABS.register("barcos", () -> CreativeModeTab.builder().title(Component.translatable("itemGroup.hundimiento")).icon(() -> HelmBlock.ITEM.get().getDefaultInstance()).displayItems((where, out) -> {
             out.accept(HelmBlock.ITEM.get());
             out.accept(HelmBlock.BOILER_ITEM.get());

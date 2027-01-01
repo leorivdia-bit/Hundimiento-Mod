@@ -231,26 +231,14 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         return out;
     }
 
-    /** Un tubo de ocho caras de arriba abajo del bloque. */
+    /** Un tubo redondo de arriba abajo del bloque. */
     private void column(List<BakedQuad> out, float r) {
-        for (int k = 0; k < 8; k++) {
-            double a = Math.PI / 8 + k * Math.PI / 4, b = a + Math.PI / 4, m = (a + b) / 2;
-            Vector3f n = new Vector3f((float) Math.cos(m), 0, (float) Math.sin(m));
-            float x0 = 0.5f + r * (float) Math.cos(a), z0 = 0.5f + r * (float) Math.sin(a), x1 = 0.5f + r * (float) Math.cos(b), z1 = 0.5f + r * (float) Math.sin(b);
-            face(out, new Vector3f(x0, 0, z0), new Vector3f(x1, 0, z1), new Vector3f(x1, 1, z1), new Vector3f(x0, 1, z0), n, paint);
-        }
-        for (int k = 0; k < 2; k++) for (int top = 0; top < 2; top++) {
-            Vector3f[] p = new Vector3f[4];
-            int[] at = k == 0 ? new int[]{0, 1, 2, 3} : new int[]{4, 5, 6, 7};
-            for (int i = 0; i < 4; i++) p[i] = new Vector3f(0.5f + r * (float) Math.cos(Math.PI / 8 + at[i] * Math.PI / 4), top, 0.5f + r * (float) Math.sin(Math.PI / 8 + at[i] * Math.PI / 4));
-            face(out, p[0], p[1], p[2], p[3], new Vector3f(0, top == 1 ? 1 : -1, 0), paint);
-        }
-        Vector3f[] p = new Vector3f[4];
-        int[] at = {7, 0, 3, 4};
-        for (int top = 0; top < 2; top++) {
-            for (int i = 0; i < 4; i++) p[i] = new Vector3f(0.5f + r * (float) Math.cos(Math.PI / 8 + at[i] * Math.PI / 4), top, 0.5f + r * (float) Math.sin(Math.PI / 8 + at[i] * Math.PI / 4));
-            face(out, new Vector3f(p[0]), new Vector3f(p[1]), new Vector3f(p[2]), new Vector3f(p[3]), new Vector3f(0, top == 1 ? 1 : -1, 0), paint);
-        }
+        Shape3 s = new Shape3(blank, Direction.NORTH);
+        int sides = r > 0.3f ? 20 : r > 0.15f ? 14 : 8;
+        s.tube(new Vector3f[]{Shape3.at(0.5, 0, 0.5), Shape3.at(0.5, 1, 0.5)}, new float[]{r, r}, sides, paint, false);
+        s.disc(Shape3.at(0.5, 1, 0.5), Shape3.at(0, 1, 0), r, sides, paint);
+        s.disc(Shape3.at(0.5, 0, 0.5), Shape3.at(0, -1, 0), r, sides, paint);
+        out.addAll(s.out);
     }
 
     private void face(List<BakedQuad> out, Vector3f a, Vector3f b, Vector3f c, Vector3f d, Vector3f normal, int color) {

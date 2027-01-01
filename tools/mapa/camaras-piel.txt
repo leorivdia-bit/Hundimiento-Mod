@@ -13,3 +13,8 @@ popa-baja 30 13 -16 12 18 12 40
 portillo-cerca 1 18.5 250 9 17.5 242 30
 tablas 15 25 224 11 21 216 30
 chimenea-cerca 2 42 200 15 44 191 30
+helices 16 1 -6 2 5 12 60
+codaste 10 14 -8 2 15 4 40
+cofa-cerca 4 42 236 0 40.5 228 30
+manguerote 13 32 214 8 30.5 208 30
+bitas 2 25 262 5 23 256 30

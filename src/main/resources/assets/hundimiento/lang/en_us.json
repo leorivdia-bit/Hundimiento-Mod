@@ -333,5 +333,15 @@
   "block.hundimiento.palo_blanco": "White Ship Tube",
   "block.hundimiento.palo_blanco_fino": "Thin White Stanchion",
   "block.hundimiento.ancla": "Ship Anchor",
-  "block.hundimiento.pluma_blanca": "White Crane Boom"
+  "block.hundimiento.pluma_blanca": "White Crane Boom",
+  "block.hundimiento.chimenea_ocre": "Buff Funnel Plate",
+  "block.hundimiento.chimenea_negra": "Black Funnel Plate",
+  "block.hundimiento.chimenea_roja": "Red Funnel Plate",
+  "block.hundimiento.chimenea_blanca": "White Funnel Plate",
+  "block.hundimiento.chimenea_gris": "Gray Funnel Plate",
+  "block.hundimiento.manguerote_blanco": "Ventilator Cowl",
+  "block.hundimiento.bita_negra": "Mooring Bollard",
+  "block.hundimiento.cofa_ocre": "Crow's Nest",
+  "block.hundimiento.helice_tres": "Three-Bladed Bronze Propeller",
+  "block.hundimiento.helice_cuatro": "Four-Bladed Bronze Propeller"
 }

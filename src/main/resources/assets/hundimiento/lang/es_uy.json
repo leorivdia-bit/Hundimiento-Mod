@@ -333,5 +333,15 @@
   "block.hundimiento.palo_blanco": "Tubo blanco de barco",
   "block.hundimiento.palo_blanco_fino": "Puntal blanco fino",
   "block.hundimiento.ancla": "Ancla de barco",
-  "block.hundimiento.pluma_blanca": "Pluma de grúa blanca"
+  "block.hundimiento.pluma_blanca": "Pluma de grúa blanca",
+  "block.hundimiento.chimenea_ocre": "Chapa de chimenea ocre",
+  "block.hundimiento.chimenea_negra": "Chapa de chimenea negra",
+  "block.hundimiento.chimenea_roja": "Chapa de chimenea roja",
+  "block.hundimiento.chimenea_blanca": "Chapa de chimenea blanca",
+  "block.hundimiento.chimenea_gris": "Chapa de chimenea gris",
+  "block.hundimiento.manguerote_blanco": "Manguerote de ventilación",
+  "block.hundimiento.bita_negra": "Bita de amarre",
+  "block.hundimiento.cofa_ocre": "Cofa del vigía",
+  "block.hundimiento.helice_tres": "Hélice de bronce de tres palas",
+  "block.hundimiento.helice_cuatro": "Hélice de bronce de cuatro palas"
 }
