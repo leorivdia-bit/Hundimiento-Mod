@@ -253,6 +253,9 @@ final class PruebaMapaVista {
     private static void agua(Minecraft mc, net.minecraft.world.phys.Vec3 eye) {
         for (ClientShip c : ClientShips.all()) {
             if (!c.id.equals(hull.body().getUniqueId()) || c.sim == null) continue;
+            StringBuilder pools = new StringBuilder();
+            for (RoomWater.Pool q : c.running.all()) pools.append(' ').append(q.rooms.length).append(" salas ").append(java.util.Arrays.toString(java.util.Arrays.copyOf(q.rooms, Math.min(40, q.rooms.length)))).append(", ").append(q.fluid.count).append(" columnas");
+            Hundimiento.LOG.info("[prueba]   fluidos del barco {}: {} | ojo {}", c.layout == null ? 0 : c.layout.roomCount, pools, eye);
             for (double down : new double[]{0, 2, 4}) {
                 double y = com.leorivdia.hundimiento.ShipWater.surfaceAt(mc.level, eye.x, eye.y - down, eye.z);
                 int room = ClientShips.found();
