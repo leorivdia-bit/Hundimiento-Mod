@@ -17,6 +17,10 @@ public final class Plates {
         this.rise = rise;
     }
 
+    public boolean hull(int x, int y, int z) {
+        return Corners.hull(cells.at(x, y, z));
+    }
+
     private int plane(int x, int z) {
         return rise.alongX ? x : z;
     }

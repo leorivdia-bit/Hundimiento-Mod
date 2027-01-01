@@ -37,9 +37,9 @@ import java.util.function.Function;
 final class ShapedModel extends BakedModelWrapper<BakedModel> {
     /**
      * c, las esquinas de cada cara abierta (ver Plates.face); inner, las caras que dan al interior; outer, si su hilada va por fuera; low, si es el bloque de abajo de la hilada; strake, cual es;
-     * deck, la cubierta que llega hasta el borde por arriba, si la hay.
+     * deck, la cubierta que llega hasta el borde por arriba, si la hay; glow, la luz que le da a cada cara.
      */
-    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int strake, boolean alongX, @Nullable BlockState deck) {
+    private record Place(BlockPos pos, float[][] c, int inner, boolean outer, boolean low, int strake, boolean alongX, @Nullable BlockState deck, int[] glow) {
     }
 
     private static final ModelProperty<Place> WHERE = new ModelProperty<>();
@@ -73,10 +73,25 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         Plates plates = Loft.plates(level, pos);
         float[][] c = new float[6][];
         int inner = 0, plane = Loft.plane(hull, pos);
-        Direction out = state.getBlock() instanceof ShapedPlate ? state.getValue(ShapedPlate.FACING) : null;
+        int[] glow = new int[6];
+        Vector3f way = new Vector3f();
         for (int f = 0; f < 6; f++) {
             c[f] = plates.face(pos.getX(), pos.getY(), pos.getZ(), f);
-            if (c[f] != null && f > 1 && (out != null && out.getAxis() != Direction.Axis.Y ? out.getOpposite().get3DDataValue() == f : Loft.inward(hull, pos, f))) inner |= 1 << f;
+            if (c[f] == null) continue;
+            glow[f] = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos.relative(Direction.from3DDataValue(f)));
+            if (f != 1) for (int k = 0; k < 4; k++) way.add(c[f][6 * k + 3], c[f][6 * k + 4], c[f][6 * k + 5]);
+        }
+        // Hacia donde cae el mar.
+        Direction out = state.getBlock() instanceof ShapedPlate ? state.getValue(ShapedPlate.FACING) : way.length() > 1 ? Direction.getNearest(way.x, way.y, way.z) : null;
+        for (int f = 0; f < 6; f++) {
+            if (c[f] == null) continue;
+            Direction d = Direction.from3DDataValue(f);
+            // Una cara es de dentro si mira al reves, o si por ese lado el casco sigue mas afuera y la deja encerrada.
+            boolean in = out == null ? Loft.inward(hull, pos, f) : d == out.getOpposite() || d != out && plates.hull(pos.getX() + d.getStepX() + out.getStepX(), pos.getY() + d.getStepY() + out.getStepY(), pos.getZ() + d.getStepZ() + out.getStepZ());
+            if (!in) continue;
+            inner |= 1 << f;
+            // Sus esquinas pueden caer en la misma chapa de fuera: se meten un poco, para que no asomen por ella.
+            for (int k = 0; k < 4; k++) for (int q = 0; q < 3; q++) c[f][6 * k + q] -= 0.14f * c[f][6 * k + 3 + q];
         }
         // La cubierta llega hasta la borda: el canto de la chapa no asoma por arriba como una sierra blanca.
         BlockState deck = null;
@@ -84,7 +99,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), plates.strake(pos.getY(), plane), hull.alongX(), deck)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow)).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -116,7 +131,11 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         for (Direction d : Direction.values()) {
             if (cube && d != side) continue;
             float[] c = place.c[d.get3DDataValue()];
-            if (c != null) draw(quads, place, d, c, pane != null && d.getAxis() == facing(state).getAxis());
+            if (c == null) continue;
+            int from = quads.size();
+            draw(quads, place, d, c, pane != null && d.getAxis() == facing(state).getAxis());
+            // Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna: lleva la de la calle.
+            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()]));
         }
         return quads;
     }
@@ -144,7 +163,13 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
                 o[6 * k + 2] = p.z;
             }
         }
-        return new Place(BlockPos.ZERO, c, 0, false, true, 0, false, null);
+        return new Place(BlockPos.ZERO, c, 0, false, true, 0, false, null, null);
+    }
+
+    static BakedQuad lit(BakedQuad q, int light) {
+        int[] v = q.getVertices().clone();
+        for (int k = 0, stride = v.length / 4; k < 4; k++) v[k * stride + net.neoforged.neoforge.client.model.IQuadTransformer.UV2] = light;
+        return new BakedQuad(v, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), false);
     }
 
     private static Vector3f corner(float[] c, int k) {
@@ -177,7 +202,9 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         if (g == null) return;
         int f = d.get3DDataValue();
         boolean inner = (place.inner >> f & 1) != 0, level = d.getAxis() == Direction.Axis.Y;
-        Vector3f n = look(c, d);
+        Vector3f n = inner ? new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()) : look(c, d);
+        // La de arriba de la borda mira arriba, aunque sus esquinas sean del costado.
+        if (d == Direction.UP) n.set(0, 1, 0);
         float lit = light(n, d);
         Vector3f[] p = new Vector3f[4];
         for (int k = 0; k < 4; k++) p[k] = corner(c, k);

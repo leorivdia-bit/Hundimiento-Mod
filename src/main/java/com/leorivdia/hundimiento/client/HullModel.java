@@ -109,6 +109,7 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     }
 
     private static final ModelProperty<float[]> LIFT = new ModelProperty<>();
+    private static final ModelProperty<int[]> GLOW = new ModelProperty<>();
 
     /** Lo que sube el arrufo por cada lado: por el principio y por el final de la rebanada, abajo y arriba; y si el barco va a lo largo de x. null si no sube. */
     static float @Nullable [] lift(BlockPos pos) {
@@ -137,7 +138,12 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         ModelData.Builder out = data.derive().with(WHERE, pos.immutable());
         float[] l = lift(pos);
-        if (l != null) out.with(LIFT, l);
+        if (l != null) {
+            // Subida o bajada, ya no llega justo al borde de su casilla, y el juego le daria la luz de dentro del bloque.
+            int[] glow = new int[6];
+            for (Direction d : Direction.values()) glow[d.get3DDataValue()] = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos.relative(d));
+            out.with(LIFT, l).with(GLOW, glow);
+        }
         return out.build();
     }
 
@@ -145,7 +151,10 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
         if (side == null) return List.of();
         BlockPos pos = data.get(WHERE);
-        return lifted(faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, false)], data.get(LIFT));
+        List<BakedQuad> out = lifted(faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, false)], data.get(LIFT));
+        int[] glow = data.get(GLOW);
+        if (glow != null) out.replaceAll(q -> ShapedModel.lit(q, glow[side.get3DDataValue()]));
+        return out;
     }
 
     @Override

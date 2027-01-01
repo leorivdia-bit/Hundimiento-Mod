@@ -144,7 +144,8 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             float[] best = null;
             float nearest = 9;
             for (Direction d : Direction.Plane.HORIZONTAL) {
-                if (Loft.inward(ship, q, d.get3DDataValue())) continue;
+                // Solo la cara que da al mar: las de dentro y los frentes de los escalones caen en otro sitio.
+                if (SkinLook.at(level, q).getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate ? SkinLook.at(level, q).getValue(com.leorivdia.hundimiento.plate.ShapedPlate.FACING) != d : Loft.inward(ship, q, d.get3DDataValue())) continue;
                 float[] c = plates.face(q.getX(), q.getY(), q.getZ(), d.get3DDataValue());
                 if (c == null) continue;
                 // El borde de arriba de esa cara: sus dos esquinas altas, y hacia donde mira el casco entre ellas.
