@@ -61,7 +61,8 @@ public final class BedModel extends BakedModelWrapper<BakedModel> {
     }
 
     private static boolean wet(BlockState s) {
-        return s.getFluidState().is(FluidTags.WATER) && (s.is(Blocks.WATER) || s.canBeReplaced());
+        // Una plancha suelta, un coral o un alga no son el fondo: la arena sigue por debajo.
+        return s.getFluidState().is(FluidTags.WATER) && !s.canOcclude();
     }
 
     private static float top(BlockAndTintGetter near, Memo memo, int x, int z, int y) {
@@ -69,8 +70,8 @@ public final class BedModel extends BakedModelWrapper<BakedModel> {
         float known = memo.get(key);
         if (known != 0) return known;
         float top = Float.NaN;
-        BlockState above = SkinLook.at(near, memo.at.set(x, y + 6, z));
-        for (int k = y + 5; k >= y - 6; k--) {
+        BlockState above = SkinLook.at(near, memo.at.set(x, y + 10, z));
+        for (int k = y + 9; k >= y - 9; k--) {
             BlockState s = SkinLook.at(near, memo.at.set(x, k, z));
             if (wet(s) && !(s.getBlock() instanceof Sediment)) {
                 above = s;

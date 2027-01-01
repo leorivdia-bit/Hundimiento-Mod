@@ -467,12 +467,15 @@ public final class Warp {
                 float p = pair < 0 ? after[3 * i + k] : (float) (after[3 * i + k] + t * (after[3 * pair + k] - after[3 * i + k]));
                 over[at + k] = Float.floatToRawIntBits(p + (n == null ? 0 : 0.004f * n[k]));
             }
-            over[at + 3] = flip(0x5A4B36);
+            over[at + 3] = flip(0x8C7B62);
             over[at + 4] = Float.floatToRawIntBits(sprite.getU(Math.max(0, Math.min(1, before[3 * i + wide]))));
             over[at + 5] = Float.floatToRawIntBits(sprite.getV((float) Math.max(0, Math.min(1, deep))));
         }
         extras.add(new BakedQuad(over, -1, face, sprite, quad.isShade(), quad.hasAmbientOcclusion()));
     }
+
+    /** La imprimacion de minio que lleva el acero debajo de la pintura. */
+    private static final int PRIMER = 0x7A4434;
 
     /** Las marcas de un golpe en la cara que lo ha recibido: pintura rozada, surcos hasta el metal y desconchones; en un cristal, la estrella de grietas. */
     private void scar(BakedQuad quad, int[] data, int own) {
@@ -486,7 +489,7 @@ public final class Warp {
         if (way > 5 || side != (way ^ 1)) return;
         int bare = Wear.bare(kind, Wear.age(mark)), scrape = Wear.scrape(mark), along = Wear.axis(mark) - 1;
         // Un desconchon de vez en cuando y del color de lo que hay debajo, no una mancha igual en cada bloque.
-        if (kind != Wear.WOOD && level >= 30 && luck < 0.10 + 0.0035 * level) extras.add(paint(quad, data, art.chips()[(int) (61 * luck) % 6][level < 60 ? 0 : level < 85 ? 1 : 2], 0.004f, Wear.blend(own, bare, 0.6), axis == 0 ? 2 : 0, axis == 1 ? 2 : 1, (here.getX() + here.getY() + here.getZ() & 1) == 0));
+        if (kind != Wear.WOOD && level >= 30 && luck < 0.05 + 0.0018 * level) extras.add(paint(quad, data, art.chips()[(int) (61 * luck) % 6][level < 60 ? 0 : level < 85 ? 1 : 2], 0.004f, Wear.blend(own, Wear.blend(bare, PRIMER, 0.55), 0.55), axis == 0 ? 2 : 0, axis == 1 ? 2 : 1, (here.getX() + here.getY() + here.getZ() & 1) == 0));
         if (scrape == 0 || along < 0 || along == axis) return;
         // Los surcos siguen de un bloque a otro: la fila la decide lo que no cambia a lo largo del roce.
         int across = 3 - along - axis, x = along == 0 ? 0 : here.getX(), y = along == 1 ? 0 : here.getY(), z = along == 2 ? 0 : here.getZ(), row = (int) (7.99 * Strain.hash(x, y, z + 31L * axis)), much = scrape < 3 ? 0 : scrape < 6 ? 1 : 2;

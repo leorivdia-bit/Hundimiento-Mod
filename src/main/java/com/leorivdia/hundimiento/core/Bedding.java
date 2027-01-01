@@ -2,7 +2,7 @@ package com.leorivdia.hundimiento.core;
 
 /**
  * La superficie del fondo del mar: una sola sabana que pasa por encima de los escalones de los bloques. En cada esquina de la cuadricula da la altura media de lo que hay a tres bloques a la
- * redonda. Las cuatro columnas que se juntan en una esquina sacan siempre la misma, asi que no quedan rendijas; y donde hay un cortado de mas de tres bloques, o algo que no es fondo, no se
+ * redonda. Las cuatro columnas que se juntan en una esquina sacan siempre la misma, asi que no quedan rendijas; y donde hay un cortado de mas de siete bloques, o algo que no es fondo, no se
  * toca nada y siguen los cubos.
  */
 public final class Bedding {
@@ -13,7 +13,7 @@ public final class Bedding {
 
     private static final int REACH = 3;
     /** El salto entre dos columnas que todavia es una cuesta y no un cortado, en bloques. */
-    public static final float STEEP = 3.01f;
+    public static final float STEEP = 7.01f;
     private static final double[] WEIGHT = new double[4 * REACH * REACH];
 
     static {
@@ -37,7 +37,7 @@ public final class Bedding {
         for (int i = 0, dz = -REACH; dz < REACH; dz++) for (int dx = -REACH; dx < REACH; dx++, i++) {
             float t = tops.top(x + dx, z + dz, y);
             // Lo que queda mucho mas alto o mas bajo es otra cosa: una pared, un pozo.
-            if (Float.isNaN(t) || Math.abs(t - middle) > 3.6) continue;
+            if (Float.isNaN(t) || Math.abs(t - middle) > 7.6) continue;
             sum += WEIGHT[i] * t;
             all += WEIGHT[i];
         }
