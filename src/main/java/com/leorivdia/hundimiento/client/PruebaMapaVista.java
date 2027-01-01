@@ -70,6 +70,7 @@ final class PruebaMapaVista {
                     ServerSubLevel body = (ServerSubLevel) SubLevelContainer.getContainer(level).getAllSubLevels().stream().filter(b -> b.getUniqueId().toString().equals(o[3])).findFirst().orElse(null);
                     if (tick % 200 == 0 || body != null) Hundimiento.LOG.info("[prueba] tick {}: barco {}, jugador en {}", tick, body, level.players().isEmpty() ? null : level.players().getFirst().position());
                     if (body != null) hull = new Prueba.Hull(body, BlockPos.ZERO, body.getPlot().getCenterBlock().subtract(origin), 31, 66, 269);
+                    level.setDayTime(6000);
                     level.players().forEach(q -> {
                         if (System.getenv("MAPA_VISION") != null) q.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 1_000_000, 0, false, false));
                     });
