@@ -18,7 +18,7 @@ vec3 luzDirecta(float h) {
 
 // Lo que llega de todo el cielo a la vez.
 vec3 luzCielo(float h) {
-    vec3 dia = vec3(0.30, 0.43, 0.66), tarde = vec3(0.50, 0.38, 0.52), noche = vec3(0.030, 0.043, 0.080);
+    vec3 dia = vec3(0.37, 0.44, 0.56), tarde = vec3(0.50, 0.38, 0.52), noche = vec3(0.030, 0.043, 0.080);
     vec3 c = mix(noche, dia, deDia(h));
     c = mix(c, tarde, 0.70 * ocaso(h));
     return mix(c, vec3(brillo(c)) * vec3(0.92, 0.98, 1.06), 0.7 * rainStrength);
