@@ -330,7 +330,13 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         way.div(l);
         Vector3f side = Math.abs(way.y) > 0.9f ? new Vector3f(1, 0, 0) : new Vector3f(way.z, 0, -way.x).normalize(), up = new Vector3f(side).cross(way).normalize();
         // Un pelo mas larga por cada punta, para que no se vea la junta.
-        Vector3f p = new Vector3f(way).mul(-0.5f * r).add(a), q = new Vector3f(way).mul(0.5f * r).add(b);
+        boolean stout = r > 0.05f;
+        Vector3f p = new Vector3f(way).mul(stout ? -0.9f * r : -0.5f * r).add(a), q = new Vector3f(way).mul(stout ? 0.9f * r : 0.5f * r).add(b);
+        // Una viga gorda lleva tapa: donde dobla se veria hueca.
+        if (stout) for (int k = 0; k < 2; k++) {
+            Vector3f at = k == 0 ? p : q, s = new Vector3f(side).mul(r), u = new Vector3f(up).mul(r);
+            face(out, new Vector3f(at).sub(s).sub(u), new Vector3f(at).add(s).sub(u), new Vector3f(at).add(s).add(u), new Vector3f(at).sub(s).add(u), new Vector3f(way).mul(k == 0 ? -1 : 1), color);
+        }
         for (int k = 0; k < 4; k++) {
             Vector3f n = k == 0 ? side : k == 1 ? up : k == 2 ? new Vector3f(side).negate() : new Vector3f(up).negate(), t = k % 2 == 0 ? up : side;
             Vector3f c = new Vector3f(n).mul(r), e = new Vector3f(t).mul(r);
