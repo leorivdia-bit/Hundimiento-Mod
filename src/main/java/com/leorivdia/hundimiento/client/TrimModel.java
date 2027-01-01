@@ -270,6 +270,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         List<BlockPos> near = beside(level, pos);
         boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
         Run rim = boom ? null : rim(level, pos, capped);
+        if (rim != null && block.kind == TrimBlock.Kind.BULWARK) com.leorivdia.hundimiento.Hundimiento.LOG.info("[prueba] borda con canto {} {}", pos.immutable(), java.util.Arrays.deepToString(rim.arms));
         if (rim != null) return data.derive().with(RUN, rim).build();
         // Uno de relleno por dentro del canto: por ahi ya pasan los de al lado.
         if (!boom) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
@@ -277,6 +278,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             if ((dx | dz) != 0 && follows(level, q) && rim(level, q, capped) != null) return data.derive().with(RUN, new Run(new float[0][][], null, capped, new boolean[0])).build();
         }
         Spot here = spot(level, pos);
+        if (!boom) com.leorivdia.hundimiento.Hundimiento.LOG.info("[prueba] borda {} {} cerca {} aqui {}", block.kind, pos.immutable(), near, here);
         List<float[][]> arms = new ArrayList<>();
         float[] c = {here.x, here.y, here.z};
         if (boom) near.removeIf(q -> Math.abs(q.getX() - pos.getX()) + Math.abs(q.getZ() - pos.getZ()) != 1);
