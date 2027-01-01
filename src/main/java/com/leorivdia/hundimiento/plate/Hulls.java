@@ -132,7 +132,7 @@ public final class Hulls {
             case ORANGE -> 0xC4622A;
             case MAGENTA -> 0x9C3E84;
             case LIGHT_BLUE -> 0x5E9CC4;
-            case YELLOW -> 0xC19A70;
+            case YELLOW -> 0xC98F4E;
             case LIME -> 0x6FA23A;
             case PINK -> 0xD48C98;
             case GRAY -> 0x4C5054;

@@ -156,8 +156,11 @@ final class FunnelModel extends BakedModelWrapper<BakedModel> {
     /** Lo cerca que le queda por arriba la parte negra: de 3, pegada, a 0. El humo la ensucia. */
     private static int soot(BlockAndTintGetter level, BlockPos pos, BlockState state) {
         for (int k = 1; k <= 3; k++) {
-            BlockState s = SkinLook.at(level, pos.above(k));
-            if (s.getBlock() instanceof FunnelBlock && s.getBlock() != state.getBlock()) return 4 - k;
+            // La chimenea va inclinada: encima justo puede no haber nada.
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                BlockState s = SkinLook.at(level, pos.offset(dx, k, dz));
+                if (s.getBlock() instanceof FunnelBlock && s.getBlock() != state.getBlock()) return 4 - k;
+            }
         }
         return 0;
     }
