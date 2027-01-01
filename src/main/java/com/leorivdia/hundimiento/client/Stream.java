@@ -61,7 +61,17 @@ final class Stream {
         return k * 4093 + Math.round(j.z() * 4);
     }
 
-    void feed(WaterPayload.Jet jet) {
+    /** Hacia donde sale, en los ejes del barco, si no es derecho por su cara. */
+    private final Vector3d aim = new Vector3d();
+    private boolean aimed;
+
+    void feed(WaterPayload.Jet jet, @org.jetbrains.annotations.Nullable Vector3d way) {
+        if (way != null && way.lengthSquared() > 1e-9) {
+            way.normalize();
+            if (aimed) aim.lerp(way, 0.3).normalize();
+            else aim.set(way);
+            aimed = true;
+        } else aimed = false;
         this.jet = jet;
         goal = jet.flow();
         goalSpeed = Math.max(0.8f, Math.min(18, jet.speed()));
@@ -217,6 +227,7 @@ final class Stream {
         strength += (goal - strength) * (1 - (float) Math.exp(-Math.max(0.01, passed) * 6));
         drawn = now;
         if (strength < 0.03f) return false;
+        crest = brim;
         if (tongue) slope(l, pose, top, low);
         else fall(l, pose, outside, outside ? -1e9 : low);
         return rows > 1;
@@ -225,6 +236,9 @@ final class Stream {
     /** Si es la rampa por la que el mar baja hasta el agua de la sala, y el medio alto que tiene en cada punto. */
     boolean tongue;
     final double[] thick = new double[(COLUMNS + 1) * ROWS];
+
+    /** Si es el mar que pasa por encima de la borda. */
+    private boolean crest;
 
     private void slope(HullLayout l, Pose3dc pose, double top, double low) {
         rows = 14;
@@ -249,6 +263,10 @@ final class Stream {
     /** Todas las columnas caen a la vez, cada una por su sitio: resbalan por escalones y paredes hasta llegar al agua. */
     private void fall(HullLayout l, Pose3dc pose, boolean outside, double low) {
         ClientLevel world = Minecraft.getInstance().level;
+        if (aimed && !crest) {
+            pose.orientation().transform(TMP.set(aim));
+            if (TMP.dot(N) > 0.35) N.set(TMP);
+        }
         for (int i = 0; i <= columns; i++) {
             SPEED[i].set(N).mul(pace);
             put(i, 0, SX[i], SY[i], SZ[i]);

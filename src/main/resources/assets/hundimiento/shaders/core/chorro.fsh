@@ -41,12 +41,15 @@ void sheet() {
     float age = max(0.0, uv.y), born = mod(Seconds, 512.0) - age;
     vec2 cell = vec2(floor(uv.x * 16.0) / 16.0, floor(born * 30.0) / 30.0);
     float vein = soft(vec2(cell.x * 9.0, cell.y * 3.0)), lump = soft(vec2(cell.x * 4.6 + 9.0, cell.y * 8.0)), grain = hash(cell * vec2(16.0, 30.0) + 0.5);
+    // Una lamina fina no cae entera: se recoge en hilos, con aire entre unos y otros.
+    float thin = 1.0 - smoothstep(0.15, 0.70, tint.r), strand = soft(vec2(cell.x * 7.0 + 3.0, cell.y * 1.3)) * 0.65 + soft(vec2(cell.x * 16.0 + 1.0, cell.y * 2.2)) * 0.35;
     float air = smoothstep(0.05, 0.75, age);
+    if (strand < thin * (0.30 + 0.22 * air)) discard;
     // Los cantos y las laminas finas se rompen antes.
     float weak = air * 0.55 + (1.0 - tint.g) * (0.25 + 0.5 * air) + (1.0 - tint.r) * 0.10;
     if (lump * 0.65 + vein * 0.35 + (grain - 0.5) * 0.18 < weak * 0.62 - 0.06) discard;
     if (grain > tint.a * 1.6 + 0.1) discard;
-    float white = air * 0.75 + vein * 0.55 + (lump - 0.5) * 0.45 + (grain - 0.5) * 0.14 - 0.34 + (1.0 - tint.g) * 0.25;
+    float white = air * 0.75 + vein * 0.55 + (lump - 0.5) * 0.45 + (grain - 0.5) * 0.14 - 0.34 + (1.0 - tint.g) * 0.25 + thin * (0.10 + 1.1 * (strand - 0.42));
     vec3 deep = mix(vec3(0.30, 0.47, 0.50), WaterTint, 0.10);
     vec3 color;
     float alpha;

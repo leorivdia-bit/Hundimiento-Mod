@@ -263,7 +263,7 @@ final class ClientShip {
         jets = split(p.jets());
         for (WaterPayload.Jet jet : jets) if (jet.room() > layout.roomCount || jet.from() > layout.roomCount) jets = new WaterPayload.Jet[0];
         for (Stream s : streams.values()) s.dry();
-        for (WaterPayload.Jet jet : jets) streams.computeIfAbsent(Stream.key(jet), k -> new Stream()).feed(jet);
+        gather(jets);
         float[] flow = new float[turbulence.length];
         for (WaterPayload.Jet jet : jets) flow[jet.room()] += jet.flow() * (1 + jet.speed() * 0.2f);
         for (int r = 1; r < flow.length; r++) {
@@ -274,6 +274,44 @@ final class ClientShip {
             for (int r = 1; r < target.length; r++) sim.water[r] = target[r];
             fresh = false;
         }
+    }
+
+    /** Por un agujero sale un solo chorro: un casco a escalones abre hacia la sala por varias caras, y cada una echaria el suyo, alguno pegado a la pared. Se juntan en el mayor, que sale hacia donde mandan todos. */
+    private void gather(WaterPayload.Jet[] all) {
+        boolean[] done = new boolean[all.length];
+        Integer[] order = new Integer[all.length];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, (a, b) -> Float.compare(all[b].flow(), all[a].flow()));
+        for (int a : order) {
+            if (done[a]) continue;
+            done[a] = true;
+            WaterPayload.Jet big = all[a];
+            Vector3d aim = null;
+            if (big.from() == 0 && big.room() > 0 && !big.crack()) {
+                aim = push(new Vector3d(), big);
+                float flow = big.flow();
+                for (int b = 0; b < all.length; b++) {
+                    WaterPayload.Jet j = all[b];
+                    if (done[b] || j.from() != 0 || j.room() != big.room() || j.crack() || j.axis() == big.axis()) continue;
+                    if (gap(j.x(), j.ex(), big.x(), big.ex()) > 0.6 || gap(j.y(), j.ey(), big.y(), big.ey()) > 0.6 || gap(j.z(), j.ez(), big.z(), big.ez()) > 0.6) continue;
+                    done[b] = true;
+                    push(aim, j);
+                    flow += j.flow();
+                }
+                big = new WaterPayload.Jet(big.x(), big.y(), big.z(), big.ex(), big.ey(), big.ez(), big.axis(), big.dir(), big.room(), big.from(), flow, big.speed(), big.air(), false);
+            }
+            streams.computeIfAbsent(Stream.key(big), k -> new Stream()).feed(big, aim);
+        }
+    }
+
+    private static Vector3d push(Vector3d to, WaterPayload.Jet j) {
+        double f = Math.max(1e-3, j.flow()) * (j.dir() > 0 ? 1 : -1);
+        return to.add(j.axis() == 0 ? f : 0, j.axis() == 1 ? f : 0, j.axis() == 2 ? f : 0);
+    }
+
+    /** Lo que separa dos tramos, cada uno con su centro y su medio largo. */
+    private static double gap(float a, float ha, float b, float hb) {
+        return Math.abs(a - b) - ha - hb;
     }
 
     /** Una costura abierta de varios bloques se ve como varios chorritos. */
