@@ -331,16 +331,18 @@ public final class Patina {
         }
 
         /** Prepara una cara: que dibujos lleva encima. */
-        void face(Direction side, TextureAtlasSprite sprite) {
+        /** color, el que lleva la cara en sus esquinas: las piezas que se pintan asi, con un dibujo blanco debajo, no son blancas. small, si no es un bloque entero. */
+        void face(Direction side, TextureAtlasSprite sprite, int color, boolean small) {
             this.side = side;
             veil = run = null;
             full = false;
             int c = own(sprite);
-            own = paint >= 0 ? paint : c & 0xFFFFFF;
+            own = paint >= 0 ? paint : blend(c & 0xFFFFFF, color);
             // Por una grieta se ve el canto de la chapa: ahi no llega el lodo.
             top = side == up && coat != Tint.GLASS && open(at.setWithOffset(pos, up));
             // Lo que tiene huecos, y lo que ya es claro y con dibujo propio, no se tapa: se tine.
-            wash = c >>> 24 != 0 || Tint.cover(coat, 1) == 0 && !top;
+            // En una bita o en una barandilla las manchas de la chapa, hechas para un costado entero, salen como un ajedrez: esas piezas se tinen.
+            wash = small || c >>> 24 != 0 || Tint.cover(coat, 1) == 0 && !top;
             if (wash) return;
             // En una cubierta de madera el lodo nunca la tapa del todo: entre medias se siguen viendo las tablas.
             double cover = top ? Math.min(coat == Tint.WOOD ? 0.62 : 1, 2.2 * ripe) : Tint.cover(coat, ripe);
@@ -357,6 +359,10 @@ public final class Patina {
                     : art.side[(row & 7) * 8 + (column + 3 * (hash(row >> 3, 5, side.getAxis().ordinal()) & 7) & 7)][Math.min(STAGES - 1, stage)];
             full = stage >= STAGES - 1;
             if (!flat && ripe > 0.35) run = drain();
+        }
+
+        private static int blend(int a, int b) {
+            return (a >> 16 & 255) * (b >> 16 & 255) / 255 << 16 | (a >> 8 & 255) * (b >> 8 & 255) / 255 << 8 | (a & 255) * (b & 255) / 255;
         }
 
         /** El chorreton que baja por esta cara desde una ventana, un hueco, una borda o una cornisa que haya hasta cuatro bloques mas arriba. */

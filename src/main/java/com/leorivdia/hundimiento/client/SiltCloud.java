@@ -124,6 +124,16 @@ final class SiltCloud extends TextureSheetParticle {
         alpha = thick * Math.min(1, age / 14f) * (life < 0.35f ? 1 : (1 - life) / 0.65f);
     }
 
+    /** Pegada a la cara, una voluta es un cuadrado gigante: se va deshaciendo segun se entra en ella. */
+    @Override
+    public void render(com.mojang.blaze3d.vertex.VertexConsumer out, net.minecraft.client.Camera camera, float partial) {
+        float was = alpha, size = Math.max(0.6f, getQuadSize(partial));
+        double far = camera.getPosition().distanceTo(new net.minecraft.world.phys.Vec3(x, y, z));
+        alpha *= (float) Math.max(0, Math.min(1, (far - 0.9 * size) / (2.2 * size)));
+        if (alpha > 0.01f) super.render(out, camera, partial);
+        alpha = was;
+    }
+
     @Override
     public float getQuadSize(float partial) {
         return full * (0.3f + 0.7f * Math.min(1, (age + partial) / 110f));

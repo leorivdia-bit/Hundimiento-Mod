@@ -1,3 +1,6 @@
+castillo-1 6 34 220 18 21 242 240
+castillo-2 15 27 232 15 21 242 120
+castillo-3 26 31 252 11 21 236 120
 proa-del-pecio 60 40 318 14 18 235 400
 proa-de-lado 95 34 250 14 16 215 160
 costado-entero 125 55 140 14 16 134 300

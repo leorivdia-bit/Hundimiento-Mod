@@ -102,6 +102,9 @@ public final class Warp {
     /** Solo la usa el hilo que dibuja. */
     private static final Strain.Probe CENTER = new Strain.Probe();
 
+    /** Si es una pieza menuda, y no chapa. */
+    private boolean slight;
+
     /** Prepara un bloque. Devuelve false si se dibuja como siempre. */
     public boolean start(BlockGetter level, BlockState state, BlockPos pos) {
         bent = loose = sooty = false;
@@ -111,6 +114,7 @@ public final class Warp {
         here.set(pos);
         open = -1;
         aged = look.start(level, state, pos);
+        slight = state.getBlock() instanceof com.leorivdia.hundimiento.plate.FittingBlock || state.getBlock() instanceof com.leorivdia.hundimiento.plate.TrimBlock || state.getBlock() instanceof com.leorivdia.hundimiento.plate.AnchorBlock;
         boolean hurts = hurt.start(level, pos);
         shape(level, state, pos, hurts);
         if (Sway.hangs(state)) hang(level, pos);
@@ -281,6 +285,7 @@ public final class Warp {
         here.set(pos);
         open = -1;
         aged = age > 0 && look.alone(state, pos, age);
+        slight = false;
         tide = null;
         kind = Wounds.kind(state);
         mark = Math.max(0, map.at(pos.getX(), pos.getY(), pos.getZ()));
@@ -479,7 +484,8 @@ public final class Warp {
         if (tide != null && leaf == 0) dirty(quad, data);
         if (leaf == 0 && mark != 0 && (!aged || look.ripe() < 0.6)) scar(quad, data, own);
         if (aged) {
-            look.face(quad.getDirection(), quad.getSprite());
+            int shade = data[3];
+            look.face(quad.getDirection(), quad.getSprite(), (shade & 255) << 16 | shade & 0xFF00 | shade >> 16 & 255, slight);
             if (leaf != 0) look.slide((before[0] + before[6]) / 2, (before[1] + before[7]) / 2, (before[2] + before[8]) / 2);
             for (int i = 0; i < 4; i++) {
                 tints[i] = look.tint(before[3 * i], before[3 * i + 1], before[3 * i + 2]);
