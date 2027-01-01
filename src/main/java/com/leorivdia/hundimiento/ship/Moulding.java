@@ -44,7 +44,7 @@ final class Moulding {
         return thread;
     }, null, false);
     /** A los cuantos segundos de tocar el fondo se ensena como va, para que se le vea arrugarse. */
-    private static final double[] STAGES = {0.2, 0.45, 0.8, 1.3, 2, 3, 4.2, 5.6, 7}, FEW = {0.25, 0.7, 1.4, 2.4, 3.8, 5.4, 7};
+    private static final double[] STAGES = {0.05, 0.2, 0.45, 0.8, 1.3, 2, 3, 4.2, 5.6, 7}, FEW = {0.05, 0.3, 0.7, 1.4, 2.4, 3.8, 5.4, 7};
 
     private final Ship ship;
     private final ServerLevel level;
@@ -349,7 +349,7 @@ final class Moulding {
             if (h < b.minY() - 20 - 1.5 * ahead * velocity.length()) continue;
             seen++;
             BlockState s = level.getBlockState(at.set(x, (int) Math.ceil(h) - 1, z));
-            if (Toughness.isSoil(s)) soils.merge(Mire.soilOf(s), 1, Integer::sum);
+            if (Toughness.isSoil(s)) soils.merge(Mire.soilOf(s, ship.seaOver(x, z) - h), 1, Integer::sum);
             else rock++;
         }
         boolean hard = rock > 0.5 * Math.max(1, seen) || soils.isEmpty();

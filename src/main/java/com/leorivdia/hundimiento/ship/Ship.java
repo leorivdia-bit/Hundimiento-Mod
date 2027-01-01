@@ -1282,7 +1282,10 @@ public final class Ship {
         if ((mask & HullGrid.OPEN) == 0) grid.breaches.clear(i);
         // Si al otro lado hay agua esperando, no puede quedarse un segundo en el aire: se estudia ya.
         // Vale igual para una puerta o una trampilla que se abre: ya dejaba pasar por algun lado, pero no por este.
-        if ((mask & ~old & HullGrid.OPEN) != 0 && !moving && wetBeside(pos)) nextAnalysis = 0;
+        if ((mask & ~old & HullGrid.OPEN) != 0 && !moving && wetBeside(pos)) {
+            nextAnalysis = 0;
+            urgent = true;
+        }
         if (wasBarrier && (mask & HullGrid.OPEN) != 0 && !locked && !moving && sim != null) grid.breaches.set(i);
         dirty = true;
     }
@@ -1326,6 +1329,9 @@ public final class Ship {
 
     // ---------------------------------------------------------------- analisis en segundo plano
 
+    /** Se ha abierto un agujero con agua al otro lado: no puede esperar a la siguiente vuelta. */
+    private boolean urgent;
+
     private void updateAnalysis(long now) {
         if (splitting != null && !studying) return;
         if (running != null) {
@@ -1338,10 +1344,11 @@ public final class Ship {
             }
             running = null;
             // En un barco enorme, repartirlo otra vez cuesta tambien a los jugadores: se le da un respiro entre una y otra.
-            nextAnalysis = now + Math.max(5, Math.min(40, lastAnalysisMillis / 6));
+            nextAnalysis = urgent ? now : now + Math.max(5, Math.min(40, lastAnalysisMillis / 6));
         }
         if (held != null || !dirty || now < nextAnalysis || landing != null) return;
         dirty = false;
+        urgent = false;
         HullGrid copy = grid.copy();
         HullLayout previous = sim == null ? null : sim.layout;
         // El lastre se reparte con el barco seco; si hace agua se queda como estaba.

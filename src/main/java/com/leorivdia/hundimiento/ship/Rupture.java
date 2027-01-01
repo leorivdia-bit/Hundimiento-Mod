@@ -35,8 +35,13 @@ final class Rupture {
     private final CompletableFuture<Mould.Result> job;
     private final long asked = System.nanoTime();
     private Mould.@Nullable Result result;
+    /** Como va la grieta mientras se calcula, y lo ultimo que se ha ensenado. */
+    private final java.util.concurrent.atomic.AtomicReference<Mould.Result> stage;
+    private java.util.List<com.leorivdia.hundimiento.core.Strain.Cast> shown = java.util.List.of();
+    private int stages;
 
-    private Rupture(Ship ship, HullGrid box, boolean alongX, boolean fromTop, int from, int to, CompletableFuture<Mould.Result> job) {
+    private Rupture(Ship ship, HullGrid box, boolean alongX, boolean fromTop, int from, int to, CompletableFuture<Mould.Result> job, java.util.concurrent.atomic.AtomicReference<Mould.Result> stage) {
+        this.stage = stage;
         this.ship = ship;
         this.box = box;
         this.alongX = alongX;
@@ -59,7 +64,8 @@ final class Rupture {
         org.joml.Vector3d up = ship.body.logicalPose().orientation().transformInverse(new org.joml.Vector3d(0, 1, 0));
         Mould.Fall fall = new Mould.Fall(new double[]{up.x, up.y, up.z}, new double[3], new double[3], Soil.MOVING * bulk, Soil.load(1, 0.45) * bulk, 5, null);
         int axis = alongX ? 0 : 2;
-        return new Rupture(ship, g, alongX, fromTop, low, high, CompletableFuture.supplyAsync(() -> new Mould(hull, fall, 0, axis, low, high).rip(fromTop ? 1 : -1, TURNS), POOL));
+        var stage = new java.util.concurrent.atomic.AtomicReference<Mould.Result>();
+        return new Rupture(ship, g, alongX, fromTop, low, high, CompletableFuture.supplyAsync(() -> new Mould(hull, fall, 0, axis, low, high).rip(fromTop ? 1 : -1, TURNS, stage::set), POOL), stage);
     }
 
     /** Si alguien acelera el tiempo del mundo, el calculo no puede quedarse atras: se le espera. */
@@ -74,6 +80,15 @@ final class Rupture {
 
     boolean ready() {
         return job.isDone() || rushed(ship.level());
+    }
+
+    /** La grieta se ve desde el primer momento y va corriendo por el casco segun se calcula: los bloques no se mueven hasta el final. */
+    void tear() {
+        Mould.Result now = stage.getAndSet(null);
+        if (now == null || result != null || job.isDone() || now.casts.isEmpty()) return;
+        ship.plating().mould(now.casts, shown);
+        shown = now.casts;
+        if (stages++ == 0) Hundimiento.LOG.info("La grieta de {} se empieza a ver a los {} s", ship.body.getUniqueId(), Math.round((System.nanoTime() - asked) / 1e7) / 100.0);
     }
 
     private Moulding.@Nullable Laying laying;
@@ -93,7 +108,7 @@ final class Rupture {
 
     private void show() {
         Splitting.hide(ship.body, false);
-        ship.plating().mould(result.casts, java.util.List.of());
+        ship.plating().mould(result.casts, shown);
         laying = null;
     }
 

@@ -60,7 +60,9 @@ public final class Edges {
             int best = 9, axis = 1;
             for (int a : new int[]{1, 0, 2}) {
                 int near = 0;
-                for (int w = -1; w <= 1; w += 2) {
+                // Hasta dos mas alla: donde una cubierta se une al costado manda el costado, que por fuera se acaba.
+                for (int w = -2; w <= 2; w++) {
+                    if (w == 0) continue;
                     int x = p[0] + w * D[a][0], y = p[1] + w * D[a][1], z = p[2] + w * D[a][2];
                     if (lost.contains(key(x, y, z)) || cells.at(x, y, z) != 0) near++;
                 }

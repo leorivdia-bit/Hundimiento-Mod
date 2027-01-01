@@ -142,6 +142,17 @@ final class Mire {
         return sum * each;
     }
 
+    /**
+     * Lo mismo, contando a cuanta agua esta. A las playas y a la plataforma llega la arena; a las llanuras hondas solo llega lo mas fino, que cae despacio durante siglos: lo que hay donde esta el
+     * Titanic es barro blando (Best, Powrie y Hayward, 2000), aunque el mundo lo dibuje con arena.
+     */
+    static Soil soilOf(BlockState state, double water) {
+        Soil s = soilOf(state);
+        return (s == Soil.ARENA || s == Soil.TIERRA) && water > DEEP ? Soil.BARRO : s;
+    }
+
+    private static final double DEEP = 200;
+
     /** Que clase de fondo es un bloque. */
     static Soil soilOf(BlockState state) {
         if (state.getBlock() instanceof com.leorivdia.hundimiento.wreck.Sediment) state = state.getValue(com.leorivdia.hundimiento.wreck.Sediment.KIND).block.defaultBlockState();
@@ -435,6 +446,8 @@ final class Mire {
             if (print.size() > 0) floor.silt.lift(print);
             return;
         }
+        BoundingBox3dc whole = ship.body.boundingBox();
+        double water = ship.seaOver((whole.minX() + whole.maxX()) / 2, (whole.minZ() + whole.maxZ()) / 2) - whole.minY();
         Vector3d way = ship.motion();
         double pace = Math.hypot(way.x, way.z), lead = pace < 0.2 ? 0 : Math.min(1.2, 0.4 * pace) / pace;
         moved += floor.silt.press(print, x0, z0, w, d, low, high, crown, way.x * lead, way.z * lead, KEEP);
@@ -469,7 +482,7 @@ final class Mire {
             pz[points] = a.z + ex.z * i + ez.z * j + b.z * low[k];
             rock[points] = floor.silt.firm(x0 + i, z0 + j);
             firmly[points] = low[k] < rock[points] + 0.15;
-            soil[points] = (byte) soilOf(floor.kind(x0 + i, z0 + j)).ordinal();
+            soil[points] = (byte) soilOf(floor.kind(x0 + i, z0 + j), water).ordinal();
             into += first - low[k];
             bed[points++] = first;
             deepest = Math.max(deepest, first - low[k]);

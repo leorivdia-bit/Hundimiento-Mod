@@ -1077,6 +1077,11 @@ public final class Frame {
     }
 
     /** Lo mismo cuando se ha partido en dos: cada mitad se mide desde su propio extremo, que es lo que sigue unido al resto del barco. sides dice de que mitad es cada bloque, 0 o 1, y ends cuales cuentan. */
+    public void loosen() {
+        side = null;
+        whole = null;
+    }
+
     public void settle(byte[] sides, boolean[] ends) {
         double[][] all = new double[2][];
         for (int s = 0; s < 2; s++) {

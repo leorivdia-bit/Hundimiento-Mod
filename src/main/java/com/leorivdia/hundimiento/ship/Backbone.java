@@ -104,9 +104,9 @@ public final class Backbone {
         }
         strain += (0.5 + ratio - 1) * seconds;
         if (--nextGroan <= 0) groan();
-        // Una carga que se queda, como el peso del agua, lo acaba partiendo en cuanto pasa de lo que aguanta: solo es cosa de segundos. Un golpe, en cambio, dura poco, y lo que cuenta es lo que le da
+        // Una carga que se queda, como el peso del agua, lo acaba partiendo en cuanto pasa de lo que aguanta: en el acto. Un golpe, en cambio, dura poco, y lo que cuenta es lo que le da
         // tiempo a doblarlo: si pasa de lo que puede girar la seccion antes de rasgarse hasta la mitad de su alto, se parte.
-        if (strain > 1.5 || hit && turned(girder, b, sim, ratio, PULSE, 1 + 0.95 * sim.totalWater() / Math.max(1, girder.mass())) >= 2) start(b.slice(), sim.alongX, b.fromTop());
+        if (strain > 0.2 || hit && turned(girder, b, sim, ratio, PULSE, 1 + 0.95 * sim.totalWater() / Math.max(1, girder.mass())) >= 2) start(b.slice(), sim.alongX, b.fromTop());
     }
 
     /** Lo que dura el empujon de la burbuja de una explosion bajo el casco: la cuarta parte de su primer latido, de unas seis decimas con 20 kilos (Cole, 1948). */
@@ -263,6 +263,8 @@ public final class Backbone {
         // Si se venia venir, ya esta calculado o a medias.
         rupture = ahead != null && ahead.serves(ship, alongX, this.slice, fromTop) ? ahead : Rupture.start(ship, alongX, this.slice, fromTop, (int) length + 1);
         ahead = null;
+        // El estallido de la chapa al ceder se oye en el mismo instante.
+        roar();
         Hundimiento.LOG.info("El casco {} se parte por la rebanada {} (esfuerzo {})", ship.body.getUniqueId(), this.slice, ratio);
     }
 
@@ -325,6 +327,7 @@ public final class Backbone {
         if (!cut) return;
         if (rupture != null) {
             if (--nextGroan <= 0) groan();
+            rupture.tear();
             if (!rupture.ready() || ship.isSplitting()) return;
             int now = rupture.finish();
             if (now == 0) return;

@@ -266,10 +266,15 @@ public final class Mould {
      * doblara aqui mas de lo que llega a doblarse el barco, cada mitad saldria curvada hacia el lado contrario. sense vale 1 si se abre por la cubierta y -1 si se abre por la quilla.
      */
     public Result rip(int sense, double turn) {
+        return rip(sense, turn, null);
+    }
+
+    /** Lo mismo, ensenando a sink por el camino como se va abriendo: partirse no puede esperar a que acabe la cuenta. */
+    public Result rip(int sense, double turn, java.util.function.Consumer<Result> sink) {
         // Un barco que se esta partiendo no puede esperar: aqui ayudan todos los que haya.
         try (Gang gang = new Gang(Math.max(helpers, Math.min(5, Runtime.getRuntime().availableProcessors() / 2 - 1)))) {
             frame.gang = gang;
-            return tear(sense, turn);
+            return tear(sense, turn, sink);
         } finally {
             frame.gang = null;
         }
@@ -278,7 +283,23 @@ public final class Mould {
     /** Lo deprisa que giran las puntas de la ventana, en radianes por segundo cada una. */
     static final double HASTE = 0.35;
 
-    private Result tear(int sense, double turn) {
+    /** Cada cuanto se ensena, en nanosegundos de reloj. */
+    private static final long PEEK = 250_000_000L;
+
+    /** Como va la grieta ahora mismo, visto desde cada mitad, sin tocar nada de la cuenta. */
+    private void peek(java.util.function.Consumer<Result> sink) {
+        // Si el dibujo anterior todavia se esta haciendo, no se acumulan.
+        if (!drawing.isDone()) return;
+        boolean[] cut = frame.cut.clone();
+        halves();
+        System.arraycopy(cut, 0, frame.cut, 0, cut.length);
+        show(frame.time, sink);
+        half = null;
+        frame.loosen();
+    }
+
+    private Result tear(int sense, double turn, java.util.function.Consumer<Result> sink) {
+        long shown = System.nanoTime() - PEEK * 3 / 4;
         Frame f = frame;
         int first = Integer.MAX_VALUE, last = Integer.MIN_VALUE;
         for (int i = 0; i < f.n; i++) {
@@ -305,7 +326,11 @@ public final class Mould {
                 f.clamp(ends[0], one, axis, Double.NaN, 1);
                 f.clamp(ends[1], two, axis, Double.NaN, 1);
             });
-            if (++steps % 120 != 0) continue;
+            if (++steps % 20 == 0 && sink != null && angle > 0.002 && System.nanoTime() - shown > PEEK) {
+                shown = System.nanoTime();
+                peek(sink);
+            }
+            if (steps % 120 != 0) continue;
             f.group();
             if (f.groupOf(ends[0][0]) != f.groupOf(ends[1][0])) {
                 loose = f.time;
@@ -329,6 +354,7 @@ public final class Mould {
                 f.clamp(ends[1], still, axis, 0, 1);
             });
         }
+        drawing.join();
         halves();
         Result r = collect();
         r.seconds = at;
@@ -870,10 +896,15 @@ public final class Mould {
     /** Como va quedando, sin mover ningun bloque de su celda. */
     private void look(double since, java.util.function.Consumer<Result> sink) {
         Frame f = frame;
+        f.settle();
+        show(since, sink);
+    }
+
+    private void show(double since, java.util.function.Consumer<Result> sink) {
+        Frame f = frame;
         Result r = new Result();
         r.since = r.seconds = since;
         r.last = false;
-        f.settle();
         r.work = f.spentAll();
         r.bonds = f.m;
         r.nodes = f.n;
@@ -1196,7 +1227,9 @@ public final class Mould {
             int i = solid[k], best = 9, axis = 1;
             for (int a : new int[]{1, 0, 2}) {
                 int near = 0;
-                for (int w = -1; w <= 1; w += 2) {
+                // Hasta dos mas alla: donde una cubierta se une al costado manda el costado, que por fuera se acaba.
+                for (int w = -2; w <= 2; w++) {
+                    if (w == 0) continue;
                     int j = i + w * step[a];
                     if (j >= 0 && j < hull.what.length && hull.what[j] > LOOSE) near++;
                 }

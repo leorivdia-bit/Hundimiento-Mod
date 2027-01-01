@@ -112,7 +112,7 @@ public final class Blasts {
             hole.from.mul(hole.blasts).add(from).div(++hole.blasts);
             hole.power = Math.max(hole.power, power);
         }
-        hole.when = level.getGameTime() + 2;
+        hole.when = level.getGameTime();
         BlockPos middle = BlockPos.containing(from.x, from.y, from.z);
         for (BlockPos p : BlockPos.betweenClosed(middle.offset(-reach, -reach, -reach), middle.offset(reach, reach, reach)))
             if (ship.isWall(p) || level.getBlockState(p).getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate) hole.walls.add(p.asLong());
