@@ -68,7 +68,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     }
 
     @Override
-    public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
+    public ModelData getModelData(BlockAndTintGetter level, BlockPos at, BlockState state, ModelData data) {
+        BlockPos pos = Loft.shown(at);
         Loft.Hull hull = Loft.hull(pos);
         Plates plates = Loft.plates(level, pos);
         float[][] c = new float[6][];
@@ -93,7 +94,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         for (int f = 0; f < 6; f++) if (c[f] != null && Loft.gone(pos.relative(Direction.from3DDataValue(f)))) torn |= 1 << f;
         // Un casco alisado a mano: todas sus caras van con la curva, tambien los frentes de los escalones.
         if (c.length > 0 && com.leorivdia.hundimiento.core.Skin.faired(SkinLook.code(state))) torn |= 64;
-        if (block instanceof ShapedPlate && state.isCollisionShapeFullBlock(level, pos)) torn |= 128;
+        if (block instanceof ShapedPlate && state.isCollisionShapeFullBlock(level, at)) torn |= 128;
         // La luz de dentro del barco, para la cara de dentro de la chapa. null si detras hay algo macizo y no se llega a ver.
         int[][] cabin = new int[6][];
         boolean bent = state.getBlock() instanceof ShapedPlate && (state.getValue(ShapedPlate.A) != 2 || state.getValue(ShapedPlate.B) != 2 || state.getValue(ShapedPlate.C) != 2 || state.getValue(ShapedPlate.D) != 2);
@@ -107,7 +108,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), rims(level, plates, pos, hull.alongX(), plane, (torn & 64) != 0), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos) : 0)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), rims(level, plates, pos, hull.alongX(), plane, (torn & 64) != 0), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, at) : 0)).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -401,6 +402,12 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         // Que trozo de que plancha le toca.
         int along = (d.getAxis() == Direction.Axis.X ? place.pos.getZ() : place.pos.getX()) & 2047, strake = level ? (place.pos.getZ() & 2047) >> 1 : place.strake, row = level ? place.pos.getZ() & 1 : place.low ? 1 : 0;
         int u = along + 4 * strake, piece = Math.floorMod(u, HullModel.LONG) + HullModel.LONG * row + HullModel.PIECES * HullModel.set(strake, Math.floorDiv(u, HullModel.LONG));
+        // La tira del fondo de un escalon es un pedazo mas de la misma plancha: con la junta y los remaches de la textura pareceria una raja.
+        if (faired && d == Direction.DOWN) {
+            u = ((place.alongX ? place.pos.getX() : place.pos.getZ()) & 2047) + 4 * place.strake;
+            piece = Math.floorMod(u, HullModel.LONG) + HullModel.LONG * (place.low ? 1 : 0) + HullModel.PIECES * HullModel.set(place.strake, Math.floorDiv(u, HullModel.LONG));
+            if (g[3] < 0.3f) uv = new float[][]{{0.3f, 0.45f}, {0.7f, 0.45f}, {0.7f, 0.55f}, {0.3f, 0.55f}};
+        }
         boolean stripe = block.mark == HullBlock.Mark.STRIPE, night = block.dark() && !inner;
         TextureAtlasSprite paint = night ? dark[piece] : light[piece];
         int color = inner ? 0xFFF2E7CF : own;
@@ -426,7 +433,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         if (!inner && d != Direction.UP && block instanceof ShapedPlate && Math.abs(n.y) > 0.10f) {
             Vector3f[] back = new Vector3f[4];
             Vector3f mid = new Vector3f(p[0]).add(p[1]).add(p[2]).add(p[3]).mul(0.25f);
-            for (int k = 0; k < 4; k++) back[k] = new Vector3f(p[k]).add(new Vector3f(p[k]).sub(mid).mul(0.14f)).sub(way(c, k, n).mul(0.05f));
+            for (int k = 0; k < 4; k++) back[k] = new Vector3f(p[k]).add(new Vector3f(p[k]).sub(mid).mul(faired ? 0.04f : 0.14f)).sub(way(c, k, n).mul(faired ? 0.07f : 0.05f));
             quads.add(quad(back, uv, d, paint, 0, color, -1, n, lit * 0.8f));
         }
         if (holed) PortLook.plate(quads, block.square(), d, new PortLook.Sheet(q, n), n, lit, paint, color, -1);

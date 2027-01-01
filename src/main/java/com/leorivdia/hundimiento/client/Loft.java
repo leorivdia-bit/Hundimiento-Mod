@@ -49,7 +49,12 @@ public final class Loft {
         int cell(int x, int y, int z) {
             long key = BlockPos.asLong(x, y, z);
             int c = cells.get(key);
-            if (c == -1) cells.put(key, c = SkinLook.code(SkinLook.at(near, at.set(x, y, z))));
+            if (c == -1) {
+                // Un bloque que un golpe ha metido hacia dentro se sigue viendo donde estaba: la forma del casco es la de lo que se ve.
+                int[] from = Strains.any() ? com.leorivdia.hundimiento.core.Strain.source(Strains.near(at.set(x, y, z)), x, y, z) : com.leorivdia.hundimiento.core.Strain.HERE;
+                c = from == null ? Skin.EMPTY : SkinLook.code(SkinLook.at(near, from.length == 0 ? at.set(x, y, z) : at.set(from[0], from[1], from[2])));
+                cells.put(key, c);
+            }
             return c;
         }
 
@@ -79,6 +84,17 @@ public final class Loft {
         remember(pos, before, after);
         CHANGES.incrementAndGet();
         if (stripe(before) || stripe(after)) STRIPES.incrementAndGet();
+    }
+
+    /** Ha llegado una deformacion nueva: lo mirado ya no vale. */
+    static void stirred() {
+        CHANGES.incrementAndGet();
+    }
+
+    /** Donde se ve ese bloque: en su celda, o en la de antes si un golpe lo ha metido hacia dentro. */
+    static BlockPos shown(BlockPos pos) {
+        int side = Strains.any() ? com.leorivdia.hundimiento.core.Strain.shoved(Strains.near(pos), pos.getX(), pos.getY(), pos.getZ()) : -1;
+        return side < 0 ? pos : pos.relative(Direction.from3DDataValue(side).getOpposite());
     }
 
     /** La chapa que se ha perdido, con la forma que tenia, y la que se acaba de poner, con su hora. */
@@ -244,7 +260,8 @@ public final class Loft {
         if (r.pos != key || now - r.born > 200_000_000L) {
             r.pos = key;
             r.born = now;
-            r.l = placed(s) ? null : HullModel.lift(pos);
+            // Un palo tumbado ya no sube con su pie: cada tramo sube lo que la cubierta que tiene debajo.
+            r.l = placed(s) && !(s.getBlock() instanceof TrimBlock && TrimModel.laid(pos)) ? null : HullModel.lift(pos);
         }
         return r.l == null ? q : HullModel.lifted(java.util.List.of(q), r.l).getFirst();
     }

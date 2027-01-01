@@ -136,6 +136,12 @@ public final class Strains {
         }
         READY.put(id, new Shape(key(center.getX(), center.getZ()), sections));
         all = READY.values().toArray(new Shape[0]);
+        Loft.stirred();
+        // La curva del casco mira cuatro bloques a la redonda: los trozos de al lado de lo que se ha metido hacia dentro tambien cambian.
+        for (int i = from; i < entries.length; i++) if (entries[i] instanceof Strain.Shove) {
+            double[] b = entries[i].box();
+            for (int x = (int) b[0] - 5 >> 4; x <= (int) b[3] + 5 >> 4; x++) for (int y = (int) b[1] - 5 >> 4; y <= (int) b[4] + 5 >> 4; y++) for (int z = (int) b[2] - 5 >> 4; z <= (int) b[5] + 5 >> 4; z++) dirty.add(SectionPos.asLong(x, y, z));
+        }
         dirty.forEach((long s) -> Minecraft.getInstance().levelRenderer.setSectionDirty(SectionPos.x(s), SectionPos.y(s), SectionPos.z(s)));
     }
 

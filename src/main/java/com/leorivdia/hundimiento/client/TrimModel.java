@@ -83,12 +83,14 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
      * Un palo caido se pone a tramos, cada uno un bloque mas alla que el de debajo y montado con el una fila. Se dibuja como lo que es, un palo derecho: la linea pasa por la mitad de
      * cada junta.
      */
+    /** Si ese bloque de palo ya esta tumbado. */
+    static boolean laid(BlockPos pos) {
+        return Strains.any() && com.leorivdia.hundimiento.core.Strain.laid(Strains.near(pos), pos.getX(), pos.getY(), pos.getZ());
+    }
+
     private float[] lean(BlockAndTintGetter level, BlockPos pos) {
         // Tumbado, el servidor ya lo ha puesto derecho: cada bloque es un tramo recto entero, y los de al lado ya no dicen nada de como iba de pie.
-        if (com.leorivdia.hundimiento.core.Strain.laid(Strains.near(pos), pos.getX(), pos.getY(), pos.getZ())) {
-            float up = Loft.lift(Loft.hull(pos), pos, 0.5, 0, 0.5);
-            return new float[]{0, 0, 0, 0, up, 1 + up};
-        }
+        if (laid(pos)) return new float[]{0, 0, 0, 0, 0, 1};
         int up = run(level, pos, 1), down = run(level, pos, -1);
         BlockPos top = pos.above(up), foot = pos.below(down);
         Direction ahead = joint(level, top, 1), back = joint(level, foot, -1);

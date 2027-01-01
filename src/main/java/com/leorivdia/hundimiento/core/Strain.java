@@ -336,10 +336,14 @@ public final class Strain {
             return new Shove(side, low[0], low[1], low[2], nx, ny, nz, bits);
         }
 
+        boolean has(int bx, int by, int bz) {
+            int x = bx - x0, y = by - y0, z = bz - z0;
+            return x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz && cells.get(x + nx * (z + nz * y));
+        }
+
         @Override
         public void apply(Probe p) {
-            int x = p.bx - x0, y = p.by - y0, z = p.bz - z0;
-            if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz || !cells.get(x + nx * (z + nz * y))) return;
+            if (!has(p.bx, p.by, p.bz)) return;
             int back = (side & 1) == 1 ? -1 : 1;
             if (side < 2) {
                 p.dy += back;
@@ -387,6 +391,28 @@ public final class Strain {
     }
 
     // ---------------------------------------------------------------- lo que ha salido del armazon
+
+    /** Hacia que lado ha metido un golpe el bloque de esa celda (ver Shove.side), o -1. Se dibuja donde estaba, asi que para la forma del casco sigue alli. */
+    public static int shoved(Entry[] entries, int x, int y, int z) {
+        if (entries != null) for (Entry e : entries) if (e instanceof Shove s && s.has(x, y, z)) return s.side;
+        return -1;
+    }
+
+    private static final int[][] WAYS = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+
+    /** Lo que se ve en esa celda es lo que hay en ella. */
+    public static final int[] HERE = {};
+
+    /** De que celda viene lo que se ve en esa: HERE, la misma; la de al lado, si un golpe lo ha metido alli; o null si lo que hay en ella se ve en otra. */
+    public static int[] source(Entry[] entries, int x, int y, int z) {
+        boolean away = false;
+        if (entries != null) for (Entry e : entries) if (e instanceof Shove s) {
+            int[] w = WAYS[s.side];
+            if (s.has(x + w[0], y + w[1], z + w[2])) return new int[]{x + w[0], y + w[1], z + w[2]};
+            away |= s.has(x, y, z);
+        }
+        return away ? null : HERE;
+    }
 
     /** Si entre todas esas deformaciones han tumbado ese bloque. */
     public static boolean laid(Entry[] entries, int bx, int by, int bz) {
