@@ -218,7 +218,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         int u = along + 4 * strake, piece = Math.floorMod(u, HullModel.LONG) + HullModel.LONG * row + HullModel.PIECES * HullModel.set(strake, Math.floorDiv(u, HullModel.LONG));
         boolean stripe = block.mark == HullBlock.Mark.STRIPE, night = block.dark() && !inner;
         TextureAtlasSprite paint = night ? dark[piece] : light[piece];
-        int color = inner ? 0xFFE9E7DE : own;
+        // Por dentro va pintado de blanco; pero un rincon al que le da el cielo es de fuera, mire a donde mire.
+        int color = inner && (place.glow == null || (place.glow[f] >> 20 & 15) < 6) ? 0xFFE9E7DE : own;
         if (stripe && level) {
             night = d == Direction.DOWN;
             paint = night ? dark[piece] : light[piece];
@@ -228,6 +229,13 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         Vector3f[] q = new Vector3f[4];
         for (int k = 0; k < 4; k++) q[k] = out ? new Vector3f(p[k]).add(way(c, k, n).mul(Plates.LAP)) : new Vector3f(p[k]);
         if (!inner && !level) swell(q);
+        // Donde el casco se cierra por debajo las filas se cruzan en diagonal: un forro oscuro detras, para que por las juntas no asome la pintura de dentro.
+        if (!inner && Math.abs(n.y) > 0.22f) {
+            Vector3f[] back = new Vector3f[4];
+            Vector3f mid = new Vector3f(p[0]).add(p[1]).add(p[2]).add(p[3]).mul(0.25f);
+            for (int k = 0; k < 4; k++) back[k] = new Vector3f(p[k]).add(new Vector3f(p[k]).sub(mid).mul(0.14f)).sub(way(c, k, n).mul(0.05f));
+            quads.add(quad(back, uv, d, paint, 0, color, -1, n, lit * 0.8f));
+        }
         if (holed) PortLook.plate(quads, d, new PortLook.Sheet(q, n), n, lit, paint, color, -1);
         else if (stripe && !level && !inner) {
             band(quads, d, q, n, lit, 0, LINE0, dark[piece], black, 0);
