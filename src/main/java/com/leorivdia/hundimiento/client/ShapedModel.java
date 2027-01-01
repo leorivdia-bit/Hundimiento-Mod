@@ -37,7 +37,10 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     static final Material BLANK = new Material(TextureAtlas.LOCATION_BLOCKS, net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/white_concrete"));
     private final com.leorivdia.hundimiento.plate.HullBlock.Mark mark;
     private final TextureAtlasSprite blank;
-    private final Map<Long, List<BakedQuad>> ready = new ConcurrentHashMap<>();
+    private record Look(long shape, int ramp) {
+    }
+
+    private final Map<Look, List<BakedQuad>> ready = new ConcurrentHashMap<>();
 
     ShapedModel(BakedModel plain, ShapedPlate block, Function<Material, TextureAtlasSprite> sprites) {
         super(plain);
@@ -62,7 +65,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         BlockPos behind = pos.relative(face.getOpposite());
         BlockState back = level.getBlockState(behind);
         if (!back.isSolidRender(level, behind) && !(back.getBlock() instanceof ShapedPlate)) bare |= 16;
-        return data.derive().with(WHERE, new Place(pos.immutable(), reach(level, pos, state, face, 0), reach(level, pos, state, face, 1), reach(level, pos, state, face, 2), reach(level, pos, state, face, 3), bare, mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE ? ramp(level, pos, face) : 4)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), reach(level, pos, state, face, 0), reach(level, pos, state, face, 1), reach(level, pos, state, face, 2), reach(level, pos, state, face, 3), bare, mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE ? ramp(level, pos, face) : LEVEL)).build();
     }
 
     /**
@@ -101,12 +104,12 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         int piece = place == null ? 4 : HullModel.piece(place.pos, face, true, true), flat = place == null ? 4 : HullModel.piece(place.pos, Direction.DOWN, true, true),
                 end = place == null ? 4 : HullModel.piece(place.pos, ahead(face), true, true), bare = place == null ? 31 : place.bare;
         int[] q = place == null ? new int[]{value(state, 0), value(state, 1), value(state, 2), value(state, 3)} : new int[]{place.a, place.b, place.c, place.d};
-        int ramp = place == null ? 4 : place.ramp;
+        int ramp = place == null ? LEVEL : place.ramp;
         // Siete bits por esquina, para cada una de las cuatro; luego la cara, los cantos y los dos trozos de dibujo.
         long key = 0;
         for (int v : q) key = key << 7 | v + 60;
-        key = ((key << 3 | face.ordinal()) << 5 | bare) << 24 | (long) end << 16 | (long) piece << 8 | flat | (long) ramp << 60;
-        return ready.computeIfAbsent(key, k -> bake(q, face, new TextureAtlasSprite[]{art[piece], art[flat], art[end]}, bare, ramp, mark, new TextureAtlasSprite[]{blank, blank, blank}));
+        key = ((key << 3 | face.ordinal()) << 5 | bare) << 24 | (long) end << 16 | (long) piece << 8 | flat;
+        return ready.computeIfAbsent(new Look(key, ramp), k -> bake(q, face, new TextureAtlasSprite[]{art[piece], art[flat], art[end]}, bare, ramp, mark, new TextureAtlasSprite[]{blank, blank, blank}));
     }
 
     private static Vector3f at(Direction face, float u, float v, float out) {
@@ -144,21 +147,49 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     /** Altura del centro del filete en su bloque, y lo que tiene de ancho. */
     private static final float LINE = 0.77f, WIDE = 0.15f;
 
-    /** Si el filete sigue a su altura por cada lado, o un bloque mas arriba o mas abajo: 4 si va recto. Con eso se dibuja en cuesta, y no a saltos. */
+    /** Lo que tarda el filete en subir o bajar un bloque por cada lado del escalon. Dos veces esto es lo mas lejos que se puede mirar: un trozo de mundo entero. */
+    private static final int EASE = 8;
+    /** Recto: ver ramp. */
+    static final int LEVEL = 8 * 18;
+
+    /**
+     * La altura del filete por los dos lados del bloque, en dieciseisavos contados desde la suya: la del principio de la cara mas 17 veces la del final, cada una de 0 a 16. En un
+     * barco la linea de la cubierta sube hacia las puntas en una curva suave, y los bloques la suben a saltos: el salto se reparte entre los bloques que hay hasta el siguiente.
+     */
     static int ramp(BlockAndTintGetter level, BlockPos pos, Direction face) {
-        int code = 0;
-        for (int side = -1; side <= 1; side += 2) {
-            BlockPos at = pos.relative(Direction.fromAxisAndDirection(ShapedPlate.u(face), Direction.AxisDirection.POSITIVE), side);
-            int step = striped(level, at, face) ? 0 : striped(level, at.above(), face) ? 1 : striped(level, at.below(), face) ? -1 : 0;
-            code += (step + 1) * (side < 0 ? 1 : 3);
+        int[] far = new int[2], step = new int[2];
+        for (int side = 0; side < 2; side++) {
+            BlockPos at = pos;
+            Direction way = Direction.fromAxisAndDirection(ShapedPlate.u(face), side == 0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE);
+            far[side] = 2 * EASE;
+            for (int k = 1; k <= 2 * EASE; k++) {
+                BlockPos beside = at.relative(way), next = striped(level, beside, face);
+                if (next == null) {
+                    step[side] = striped(level, beside.above(), face) != null ? 1 : striped(level, beside.below(), face) != null ? -1 : 0;
+                    far[side] = k - 1;
+                    break;
+                }
+                at = next;
+            }
         }
-        return code;
+        // Los bloques que hay de un salto al otro, con este; si en uno de los lados no hay salto, como si estuviera lejos.
+        int run = far[0] + far[1] + 1;
+        double ease = step[0] != 0 && step[1] != 0 ? Math.min(EASE, run / 2.0) : Math.min(EASE, run);
+        return height(far, step, ease, 0) + 17 * height(far, step, ease, 1);
     }
 
-    /** Mira tambien un bloque hacia dentro y otro hacia fuera: en la curva, el vecino no cae en la misma fila. */
-    private static boolean striped(BlockAndTintGetter level, BlockPos pos, Direction face) {
-        for (int k = -1; k <= 1; k++) if (level.getBlockState(pos.relative(face, k)).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h && h.mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) return true;
-        return false;
+    private static int height(int[] far, int[] step, double ease, int end) {
+        double low = far[0] + end, high = far[1] + 1 - end;
+        return 8 + (int) Math.round(8 * (step[0] * Math.max(0, 1 - low / ease) + step[1] * Math.max(0, 1 - high / ease)));
+    }
+
+    /** El filete que hay ahi, o null. Mira tambien un bloque hacia dentro y otro hacia fuera: en la curva, el vecino no cae en la misma fila. */
+    private static @Nullable BlockPos striped(BlockAndTintGetter level, BlockPos pos, Direction face) {
+        for (int k = 0; k < 3; k++) {
+            BlockPos at = k == 0 ? pos : pos.relative(face, k == 1 ? 1 : -1);
+            if (level.getBlockState(at).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h && h.mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) return at;
+        }
+        return null;
     }
 
     /** El trozo de la superficie que pasa por dentro de la celda, entre esos dos puntos de la cara. Lo que se sale por dentro o por fuera lo dibuja la plancha de al lado. */
@@ -241,7 +272,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     static List<BakedQuad> over(com.leorivdia.hundimiento.plate.HullBlock.Mark mark, Direction face, float[] o, int ramp, TextureAtlasSprite blank) {
         List<BakedQuad> out = new ArrayList<>();
         if (mark == com.leorivdia.hundimiento.plate.HullBlock.Mark.STRIPE) {
-            float l = LINE + 0.5f * (ramp % 3 - 1), r = LINE + 0.5f * (ramp / 3 - 1), t = WIDE / 2;
+            float l = LINE + (ramp % 17 - 8) / 16f, r = LINE + (ramp / 17 - 8) / 16f, t = WIDE / 2;
             strip(out, face, o, l - t, r - t, l + t, r + t, 0.008f, GOLD, blank);
             // Por encima va el blanco y por debajo el negro, aunque el escalon del bloque diga otra cosa.
             strip(out, face, o, l + t, r + t, Math.max(1, l + t), Math.max(1, r + t), 0.004f, ABOVE, blank);

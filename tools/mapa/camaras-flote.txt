@@ -6,3 +6,5 @@ popa-cerca 34 16 -28 15 12 20 60
 chimeneas -22 46 214 15 42 120 60
 chimenea-cerca 27 44 205 15 42 190 60
 cubierta-de-botes 28 36 180 20 30 130 60
+bote-cerca 20 35 222 12 30 212 30
+proa-baja -34 14 300 2 16 240 40

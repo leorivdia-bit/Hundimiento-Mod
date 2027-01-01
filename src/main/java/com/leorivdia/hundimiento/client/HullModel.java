@@ -39,7 +39,7 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     /** Planchas distintas de cada clase: ver tools/remachado.py. */
     private static final int VARIANTS = 4;
     private static final ModelProperty<BlockPos> WHERE = new ModelProperty<>();
-    /** Como sube o baja el filete en cada costado: de 0 a 8 por cara, ver ShapedModel.ramp. */
+    /** Como sube o baja el filete en cada costado: ver ShapedModel.ramp. */
     private static final ModelProperty<int[]> RAMPS = new ModelProperty<>();
     private static final FaceBakery BAKERY = new FaceBakery();
     /** Por dibujo: seis lados por cada trozo. Los bloques del mismo dibujo comparten caras y solo cambia el tinte. */
@@ -54,9 +54,9 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     @SuppressWarnings("unchecked")
     private HullModel(BakedModel plain, List<BakedQuad>[][] faces, boolean staggered, boolean plated, HullBlock.Mark mark, TextureAtlasSprite blank) {
         super(plain);
-        over = new List[6][9];
         striped = mark == HullBlock.Mark.STRIPE;
-        if (mark != HullBlock.Mark.NONE) for (Direction d : Direction.Plane.HORIZONTAL) for (int r = 0; r < 9; r++) over[d.get3DDataValue()][r] = striped || r == 4 ? ShapedModel.over(mark, d, new float[]{1, 1, 1, 1}, r, blank) : over[d.get3DDataValue()][4];
+        over = new List[6][striped ? 17 * 17 : 1];
+        if (mark != HullBlock.Mark.NONE) for (Direction d : Direction.Plane.HORIZONTAL) for (int r = 0; r < over[0].length; r++) over[d.get3DDataValue()][r] = ShapedModel.over(mark, d, new float[]{1, 1, 1, 1}, r, blank);
         this.plated = plated;
         this.faces = faces;
         this.staggered = staggered;
@@ -129,7 +129,7 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
         if (side == null) return List.of();
         BlockPos pos = data.get(WHERE);
-        List<BakedQuad> base = faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, plated)], extra = over[side.get3DDataValue()][striped && data.get(RAMPS) != null ? data.get(RAMPS)[side.get3DDataValue()] : 4];
+        List<BakedQuad> base = faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, plated)], extra = over[side.get3DDataValue()][striped && data.get(RAMPS) != null ? data.get(RAMPS)[side.get3DDataValue()] : striped ? ShapedModel.LEVEL : 0];
         if (extra == null) return base;
         List<BakedQuad> all = new java.util.ArrayList<>(base);
         all.addAll(extra);
