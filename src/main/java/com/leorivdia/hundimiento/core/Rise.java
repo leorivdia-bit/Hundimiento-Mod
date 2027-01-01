@@ -7,8 +7,8 @@ package com.leorivdia.hundimiento.core;
 public final class Rise {
     private static final double WIDE = 9;
     private static final int LONG = 26;
-    /** Por debajo del filete, desde donde se empieza a notar y donde ya se nota del todo: la obra viva no sube. */
-    private static final int LOW = 9, FADE = 4;
+    /** Por debajo del filete, hasta donde se nota: la obra viva no sube. El cambio se hace en una sola fila, que se estira o se encoge; en mas, las filas de una rebanada y otra no casarian. */
+    private static final int LOW = 9, FADE = 1;
 
     public final boolean alongX;
     private final int first, base;
@@ -70,6 +70,6 @@ public final class Rise {
 
     /** La fila de chapa a la que pertenece un bloque, contada desde el filete hacia abajo: asi cada hilada sigue de una rebanada a otra aunque suba de bloque. */
     public int row(int y, int plane) {
-        return y < base + FADE ? LOW + base - y : level[slot(plane)] - y;
+        return y < base ? 101 + base - y : level[slot(plane)] - y;
     }
 }

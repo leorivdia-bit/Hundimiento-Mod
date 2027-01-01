@@ -54,6 +54,8 @@ public final class Corners {
             looks[f] += Math.exp(-(pts[i] * pts[i] + pts[i + 1] * pts[i + 1] + pts[i + 2] * pts[i + 2]) / 4);
         }
         double nx = 0, ny = 0, nz = 0;
+        // Lo que dicen las caras que no son la de su plancha: en el rincon donde se pasa de un costado a otro no hay mas que esas.
+        double[] spare = new double[3];
         boolean top = false;
         int stem = 0;
         for (int k = 0; k < 8; k++) {
@@ -67,6 +69,7 @@ public final class Corners {
                     continue;
                 }
                 double w = (cell & 3) == 2 ? (cell >> 2 & 7) == f ? 1 : 0 : 0.05 * Math.min(1, looks[f]);
+                if (w == 0) spare[a] += s * Math.min(1, looks[f]);
                 if (a == 0) nx += s * w;
                 else if (a == 1) ny += s * w;
                 else nz += s * w;
@@ -75,7 +78,13 @@ public final class Corners {
             }
         }
         double l = Math.sqrt(nx * nx + ny * ny + nz * nz);
-        if (l < 1e-9 && stem == 0) return null;
+        if (l < 1e-9 && stem == 0) {
+            nx = spare[0];
+            ny = spare[1];
+            nz = spare[2];
+            l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+            if (l < 0.3) return null;
+        }
         double[] n = stem != 0 ? new double[]{0, 0, stem} : new double[]{nx / l, ny / l, nz / l};
         float[] out = new float[6];
         out[1] = (float) up;
