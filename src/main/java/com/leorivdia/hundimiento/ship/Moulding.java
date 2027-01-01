@@ -83,7 +83,15 @@ final class Moulding {
             // En uno pequeno mover los bloques no cuesta nada, y en cada etapa quedan donde estan de verdad.
             m.drawn = count > 6_000;
             Mould.Result last = m.run(12, ready::add, count > 40_000 ? FEW : STAGES);
-            if (dropped) return;
+            // Si se le desboca la cuenta, se tira entera y se repite con pasos mas cortos.
+            for (double haste = 0.5; m.wild && !dropped && haste > 0.1; haste /= 2) {
+                Hundimiento.LOG.warn("El golpe de {} se ha desbocado: se repite con pasos de {} us", ship.body.getUniqueId(), Math.round(m.frame.step * 5e5));
+                ready.clear();
+                m = mould = new Mould(hull, fall, haste);
+                m.drawn = count > 6_000;
+                last = m.run(12, ready::add, count > 40_000 ? FEW : STAGES);
+            }
+            if (dropped || last == null) return;
             if (m.drawn) end = last;
             else ready.add(last);
             double took = (System.nanoTime() - asked) / 1e9;

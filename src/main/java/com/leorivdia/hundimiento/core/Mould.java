@@ -101,6 +101,21 @@ public final class Mould {
         this(hull, fall, want, 0, 0, Integer.MAX_VALUE);
     }
 
+    /** Lo mismo, con pasos mas cortos: haste vale 1 en la cuenta normal. */
+    public Mould(Hull hull, Fall fall, double haste) {
+        this(hull, fall, 0);
+        frame.hurry(haste);
+    }
+
+    /** Si la cuenta se ha desbocado: entre lo que se mueve y lo que se ha doblado hay mas energia de la que traia el barco. Eso no es un golpe, es un error, y no vale nada de lo calculado. */
+    public boolean wild;
+
+    private boolean wild(double first) {
+        double all = frame.kinetic() + frame.spentAll(), weight = 0;
+        for (double b : base) weight += b;
+        return !(all < 1.5 * first + 25 * weight);
+    }
+
     /** Solo las rebanadas de from a to por ese eje: el resto del barco no se dobla y sigue donde esta. */
     public Mould(Hull hull, Fall fall, int want, int axis, int from, int to) {
         this.axis = axis;
@@ -657,6 +672,7 @@ public final class Mould {
                 f.weight[i] = base[i] * (1 - Math.max(-3, Math.min(3, v * Math.abs(v) / (fall.terminal * fall.terminal))));
             }
             if (touched >= 0 && sink != null && stage < stops.length && f.time >= touched + stops[stage]) {
+                if (wild(first)) break;
                 stage++;
                 if (drawn) look(f.time - touched, sink);
                 else {
@@ -668,13 +684,17 @@ public final class Mould {
             }
             if (steps % 160 != 0) continue;
             double e = f.kinetic();
-            if (!(e < 1e13)) break;
+            if (wild(first)) break;
             top = Math.max(top, e);
             if (touched < 0 && f.spentAll() > 0) touchedAt = touched = f.time;
             if (touched >= 0 && f.time > touched + 1.2 && e < 0.01 * top) break;
         }
         // Lo que ya no sirve no se acaba: esos nucleos hacen falta para el que si.
         if (stop) return null;
+        if (wild = wild(first)) {
+            drawing.join();
+            return null;
+        }
         double at = f.time;
         // Se le quita el peso: vuelve lo que era solo elastico, y queda lo doblado para siempre.
         Arrays.fill(f.weight, 0);

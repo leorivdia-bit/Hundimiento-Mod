@@ -34,6 +34,9 @@ public final class PruebaMapa {
     private static int tick;
     private static final int SEA = 972, HIGH = 1200;
     private static final double DRAFT = 9.9;
+    /** Hasta donde se genera mar de antemano: para hundirlo basta con el de alrededor. */
+    private static final boolean SINK = System.getenv("MAPA_HUNDIR") != null && !System.getenv("MAPA_HUNDIR").isEmpty();
+    private static final int FARX = SINK ? 7 : 22, FARZ = SINK ? 18 : 28;
 
     private PruebaMapa() {
     }
@@ -70,7 +73,7 @@ public final class PruebaMapa {
             rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, server);
             rules.getRule(GameRules.RULE_SPAWN_RADIUS).set(0, server);
             rules.getRule(GameRules.RULE_KEEPINVENTORY).set(true, server);
-            for (int cx = -22; cx <= 22; cx++) for (int cz = -28; cz <= 28; cz++) level.setChunkForced(cx, cz, true);
+            for (int cx = -FARX; cx <= FARX; cx++) for (int cz = -FARZ; cz <= FARZ; cz++) level.setChunkForced(cx, cz, true);
             Hundimiento.LOG.info("[prueba] mundo de {} a {}, planos de {} x {} x {}", level.getMinBuildHeight(), level.getMaxBuildHeight(), lx, ly, lz);
         }
         if (tick == 200) {
@@ -92,7 +95,7 @@ public final class PruebaMapa {
                     v.length(), s == null || s.sim() == null ? -1 : s.sim().layout.roomCount, s == null || s.sim() == null ? -1 : s.sim().layout.openingCount, s == null || s.sim() == null ? -1 : s.sim().totalWater(), "?", ShipManager.averageMillis(), server.getAverageTickTimeNanos() / 1e6);
         }
         if (tick == 260) platform(level);
-        if (tick == 1190) for (int cx = -22; cx <= 22; cx++) for (int cz = -28; cz <= 28; cz++) if (Math.abs(cx) > 7 || Math.abs(cz) > 18) level.setChunkForced(cx, cz, false);
+        if (tick == 1190) for (int cx = -FARX; cx <= FARX; cx++) for (int cz = -FARZ; cz <= FARZ; cz++) if (Math.abs(cx) > 7 || Math.abs(cz) > 18) level.setChunkForced(cx, cz, false);
         if (tick == 1200) {
             functions(level);
             if ((System.getenv("MAPA_HUNDIR") == null || System.getenv("MAPA_HUNDIR").isEmpty())) return end(server, level);

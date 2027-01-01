@@ -392,6 +392,12 @@ public final class Frame {
     public boolean brisk;
 
     /** El paso mas largo que no hace saltar las cuentas. */
+    /** Pasos mas cortos, o mas largos, que los que salen de la cuenta. Lo que se amortigua va por paso. */
+    void hurry(double haste) {
+        step *= haste;
+        calm *= haste;
+    }
+
     public void pace() {
         double worst = 0;
         double[] line = new double[n], round = new double[n];
