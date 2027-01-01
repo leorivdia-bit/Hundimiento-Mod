@@ -3047,7 +3047,14 @@ public final class Ship {
         if (sign < 0) flats.remove(key);
         else if (deck) flats.add(key);
         timber.addTo(state, sign);
-        girder.add(pos.getX(), pos.getY(), pos.getZ(), mass, hold(state), deck, sign);
+        girder.add(pos.getX(), pos.getY(), pos.getZ(), mass, deck || !panel(state) ? hold(state) : PANEL * hold(state), deck, sign);
+    }
+
+    /** Los tabiques de madera de un barco de acero son carpinteria: separan camarotes, pero no aguantan el casco. */
+    private static final double PANEL = 0.03;
+
+    private boolean panel(BlockState state) {
+        return !wooden && Scantling.steel(Moulding.material(state)) == com.leorivdia.hundimiento.core.Steel.WOOD;
     }
 
     /** Bloques que hacen de cubierta y no de pared. Se decide al ponerlos y se recuerda, para restar luego lo mismo que se sumo. */

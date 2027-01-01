@@ -26,6 +26,12 @@ public final class Girder {
     public double length;
     /** Parte de su limite que aguanta apretada su chapa antes de abollarse. */
     public double squeezed = 1;
+    /**
+     * Parte de su limite que aguanta estirada. Una chapa soldada, toda. Una remachada cede antes por sus costuras: en el Titanic, los remaches empezaban a fallar con 18 ksi en las costuras de dos
+     * filas, 27 en las de tres y 35 en las de cuatro, y la chapa cede con 30 (Mengot y Woytowich, 2010).
+     */
+    public double seams = 1;
+    private static final double SEAMS = 0.75;
     /** Parte de su limite que sigue aguantando mientras se pliega. */
     public double folding = 0.25;
 
@@ -42,6 +48,7 @@ public final class Girder {
     public Girder of(int what, double length) {
         this.length = length;
         squeezed = Scantling.squeezed(what, length);
+        seams = what == Mould.OWN + Mould.RIVETED || what == Mould.STEEL ? SEAMS : 1;
         folding = Scantling.steel(what).fold(Math.max(0.002, Scantling.thick(what, length)), Scantling.gap(length));
         return this;
     }
@@ -90,6 +97,7 @@ public final class Girder {
         Girder g = new Girder(ox2, oz2, nx2, nz2);
         g.length = length;
         g.squeezed = squeezed;
+        g.seams = seams;
         g.folding = folding;
         g.bottom = bottom;
         g.tall = tall;
@@ -158,7 +166,7 @@ public final class Girder {
             section(alongX, i, ends, sec);
             double m = Math.abs(moment[i]) * load.upright + wave, stiff = Math.max(sec[1], 1);
             // Por un lado tira y por el otro aprieta: cede el que antes llegue a su limite, y la chapa apretada se abolla antes de ceder.
-            double top = m * sec[2] / stiff / (hogging ? 1 : squeezed), low = m * sec[3] / stiff / (hogging ? squeezed : 1), ratio = Math.max(top, low);
+            double top = m * sec[2] / stiff / (hogging ? seams : squeezed), low = m * sec[3] / stiff / (hogging ? squeezed : seams), ratio = Math.max(top, low);
             if (lateral != null) ratio += Math.abs(lateral[i]) / Math.max(inertia(a, i) / reach(a, i), 1) / squeezed;
             if (ratio > worst) {
                 worst = ratio;
@@ -231,7 +239,7 @@ public final class Girder {
         while (last > first && a[BLOCKS][last] < 0.5) last--;
         double[] sec = new double[4];
         section(alongX, slice, ends(alongX, first, last), sec);
-        return sec[1] / Math.max(sec[2] / (hogging ? 1 : squeezed), sec[3] / (hogging ? squeezed : 1));
+        return sec[1] / Math.max(sec[2] / (hogging ? seams : squeezed), sec[3] / (hogging ? squeezed : seams));
     }
 
     /**
