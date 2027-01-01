@@ -42,6 +42,7 @@ final class Ruin {
     private int peeled;
     private long next, slamAt = -1, suckUntil = -1;
     private double hit;
+    private int slumps;
     private boolean under;
 
     Ruin(Ship ship) {
@@ -58,8 +59,15 @@ final class Ruin {
         if (slamAt >= 0 && now >= slamAt) {
             slamAt = -1;
             downblast(hit);
+            slumps = 4;
         }
         if (toOpen > 0 && now % 2 == 0) burst(hit);
+        // Las cubiertas del corte no caen de una vez: van cediendo.
+        if (slumps > 0 && now % 9 == 0 && !ship.isMoulding()) {
+            slumps--;
+            ship.plating().slump(Math.min(0.65, 0.065 * hit));
+            ship.groan(1);
+        }
         if (!ship.sunk()) {
             under = false;
             return;

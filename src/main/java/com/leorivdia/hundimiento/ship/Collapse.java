@@ -57,6 +57,7 @@ final class Collapse {
         Random random = new Random(ship.body.getUniqueId().getLeastSignificantBits() * 31 + done);
         int cross = alongX ? g.oz + s.minZ : g.ox + s.minX, wide = Math.max(1, alongX ? s.maxZ - s.minZ : s.maxX - s.minX);
         done++;
+        if (done * 4 / total != (done - 1) * 4 / total) ship.plating().slump(0.35);
         for (int k = 0; k < 12; k++) {
             int a = first + (int) (length * ((done * 0.618034 + 0.06 * random.nextDouble()) % 1)), c = cross + (int) (wide * (0.5 + 0.38 * (2 * random.nextDouble() - 1)));
             BlockPos p = roof(g, alongX ? a : c, alongX ? c : a);

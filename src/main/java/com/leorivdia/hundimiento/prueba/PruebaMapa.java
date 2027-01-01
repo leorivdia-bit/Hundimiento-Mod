@@ -177,7 +177,7 @@ public final class PruebaMapa {
                 buried = Math.min(buried, 450);
                 calm = Math.min(calm, 9000);
             }
-            if (s != null && (buried > 600 || carried > 0) && carried < 900) {
+            if (LLEVAR && s != null && (buried > 600 || carried > 0) && carried < 900) {
                 carried++;
                 if (carried < 120) com.leorivdia.hundimiento.ship.Volcado.carry(s, 3);
                 if (carried == 120) com.leorivdia.hundimiento.ship.Volcado.carry(s, 0);
@@ -191,6 +191,7 @@ public final class PruebaMapa {
 
     /** La caida y el golpe, a la velocidad a la que se juega: a camara rapida el juego espera a los calculos, y ahi no se ven los fallos de ir justo. */
     private static final boolean REAL = System.getenv("MAPA_REAL") != null && !System.getenv("MAPA_REAL").isEmpty();
+    private static final boolean LLEVAR = false;
     private static int carried;
     private static final java.util.Map<String, int[]> volcados = new java.util.HashMap<>();
     private static boolean slowed;

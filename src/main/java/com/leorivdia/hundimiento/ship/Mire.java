@@ -413,8 +413,8 @@ final class Mire {
             double top = floor.silt.top(x0 + i, z0 + j);
             if (Double.isNaN(top) || y0 > top + 3) continue;
             span[3 * cells] = y0;
-            // Hasta por encima del fondo que habia: si el casco se queda por debajo, la arena de los lados le caera encima.
-            span[3 * cells + 1] = Math.min(y1, Math.max(top + 0.8, floor.silt.first(x0 + i, z0 + j) + 5));
+            // Hasta por encima de lo que puede amontonarse a los lados: si el casco se queda por debajo, la arena le cae encima en vez de quedarse de pie como una pared.
+            span[3 * cells + 1] = Math.min(y1, Math.max(top + 0.8, floor.silt.first(x0 + i, z0 + j) + 16));
             span[3 * cells + 2] = top;
             column[cells++] = k;
         }

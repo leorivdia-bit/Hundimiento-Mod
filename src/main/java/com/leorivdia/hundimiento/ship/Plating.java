@@ -329,6 +329,67 @@ final class Plating {
         keep(all);
     }
 
+    /**
+     * En el corte, las cubiertas se quedan sin el mamparo que las aguantaba por ese lado: ceden en rampa hacia fuera, mas cuanto mas cerca del borde, unas sobre otras, con todo lo que
+     * tienen encima. Los costados, que son mucho mas altos que gruesos, siguen de pie. Asi esta la proa del Titanic. amount, lo que baja el mismo borde, en bloques.
+     */
+    void slump(double amount) {
+        Vector3d[] end = ship.torn();
+        HullGrid g = ship.grid();
+        if (off() || end == null || g == null || ship.sim() == null || amount < 0.05 || ship.upright() < 0.5) return;
+        boolean alongX = ship.sim().alongX;
+        var s = ship.sim().layout.solids;
+        Vector3d cut = ship.body.logicalPose().transformPositionInverse(new Vector3d(end[0])), way = ship.body.logicalPose().orientation().transformInverse(new Vector3d(end[1]));
+        double at = alongX ? cut.x : cut.z, tall = Math.max(4, s.maxY - s.minY + 1);
+        int out = (alongX ? way.x : way.z) > 0 ? 1 : -1, reach = (int) Math.min(14, Math.max(4, 0.45 * tall)), low = g.oy + s.minY;
+        int cross = alongX ? g.nz : g.nx, c0 = alongX ? g.oz : g.ox, seed = ship.level().random.nextInt() | 1, count = 0;
+        // El borde de verdad, que puede estar unos bloques mas alla o mas aca de donde se partio.
+        int edge = (int) Math.floor(at) + out * 8, first = alongX ? g.ox : g.oz, span = alongX ? g.nx : g.nz;
+        int[] cells = new int[3 * 4096];
+        byte[] step = new byte[3 * 4096], by = new byte[24 * 4096];
+        for (int k = 0; k < reach + 16; k++) {
+            int a = edge - out * k;
+            if (a < first + 1 || a >= first + span - 1) continue;
+            for (int y = g.oy + 1; y < g.oy + g.ny - 1; y++) {
+                int left = -1, right = -2;
+                for (int c = 1; c < cross - 1; c++) if (g.solid[g.index(alongX ? a - g.ox : c, y - g.oy, alongX ? c : a - g.oz)] != 0) {
+                    if (left < 0) left = c;
+                    right = c;
+                }
+                for (int c = left + 2; c <= right - 2; c++) {
+                    int i = g.index(alongX ? a - g.ox : c, y - g.oy, alongX ? c : a - g.oz);
+                    if (g.solid[i] == 0 && (g.mask[i] & HullGrid.OPEN) == HullGrid.OPEN) continue;
+                    if (3 * count == cells.length) {
+                        cells = java.util.Arrays.copyOf(cells, 2 * cells.length);
+                        step = java.util.Arrays.copyOf(step, 2 * step.length);
+                        by = java.util.Arrays.copyOf(by, 2 * by.length);
+                    }
+                    int x = alongX ? a : c + c0, z = alongX ? c + c0 : a;
+                    double most = 0;
+                    double[] drop = new double[8];
+                    for (int q = 0; q < 8; q++) {
+                        double u = (alongX ? x + (q & 1) : z + (q >> 2)) - at, v = (alongX ? z + (q >> 2) : x + (q & 1)) - c0, h = (y + (q >> 1 & 1) - low) / tall;
+                        double near = Math.max(0, Math.min(1, 1 + out * u / reach)), high = Math.max(0, Math.min(1, (h - 0.22) / 0.3)), side = Math.min(1, Math.min(v - left, right + 1 - v) / 4.0);
+                        // Cada pano cede a su manera.
+                        double own = 0.8 + 0.25 * Math.sin(0.55 * v + 0.9 * (seed & 7)) + 0.15 * Math.sin(0.21 * v - 0.6 * (seed >> 3 & 7));
+                        drop[q] = amount * near * near * high * high * (3 - 2 * high) * (0.45 + 0.55 * Math.max(0, side)) * own;
+                        most = Math.max(most, drop[q]);
+                    }
+                    if (most < 0.02) continue;
+                    int whole = (int) Math.min(6, Math.floor(most));
+                    cells[3 * count] = x;
+                    cells[3 * count + 1] = y;
+                    cells[3 * count + 2] = z;
+                    step[3 * count + 1] = (byte) -whole;
+                    for (int q = 0; q < 8; q++) by[24 * count + 3 * q + 1] = (byte) Math.max(-127, Math.min(127, Math.round(Strain.Cast.PARTS * (whole - drop[q]))));
+                    count++;
+                }
+            }
+        }
+        Strain.Cast made = Strain.Cast.of(seed, cells, step, by, count, true);
+        if (made != null) keep(List.of(made.press()));
+    }
+
     /** Una grieta y unas arrugas bien marcadas, para las pruebas. */
     void sample(double x, double y, double z) {
         List<Strain.Entry> all = new ArrayList<>();

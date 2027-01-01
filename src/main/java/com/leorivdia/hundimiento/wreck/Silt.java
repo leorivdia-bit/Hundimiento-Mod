@@ -34,7 +34,7 @@ public final class Silt {
 
     private static final class Tile {
         /** Altura de ahora, la que tenia al principio, hasta donde baja lo blando, lo mas que cabe debajo de un casco, lo que hay encima de uno enterrado, la altura que ya se ve en el mundo, y lo mas alto del casco si la arena podria taparlo. */
-        final float[] now = new float[256], first = new float[256], firm = new float[256], cap = new float[256], deck = new float[256], under = new float[256], inner = new float[256], shown = new float[256], crown = new float[256];
+        final float[] now = new float[256], first = new float[256], firm = new float[256], cap = new float[256], deck = new float[256], under = new float[256], inner = new float[256], shown = new float[256], crown = new float[256], extra = new float[256];
         final byte[] state = new byte[256];
         long used;
     }
@@ -254,8 +254,8 @@ public final class Silt {
                 t.crown[i] = OPEN;
             } else {
                 t.crown[i] = Float.isNaN(crown[k]) ? OPEN : crown[k];
-                t.now[i] -= t.inner[i];
-                t.inner[i] = 0;
+                t.now[i] -= t.inner[i] + t.extra[i];
+                t.inner[i] = t.extra[i] = 0;
                 t.deck[i] = -OPEN;
                 t.under[i] = OPEN;
                 float cap = t.cap[i];
@@ -292,8 +292,8 @@ public final class Silt {
         Tile t = tile(x, z);
         int i = slot(x, z);
         if ((t.state[i] & KNOWN) == 0) return;
-        t.now[i] = Math.max(t.firm[i], t.now[i] - t.inner[i]);
-        t.inner[i] = 0;
+        t.now[i] = Math.max(t.firm[i], t.now[i] - t.inner[i] - t.extra[i]);
+        t.inner[i] = t.extra[i] = 0;
         t.cap[i] = OPEN;
         if (t.under[i] < OPEN) stain(t, i, x, z);
         t.deck[i] = -OPEN;
@@ -309,7 +309,9 @@ public final class Silt {
     /** La arena de al lado ha pasado por encima del casco: esa columna deja de ser una pared y pasa a tener arena arriba. */
     private void bury(Tile o, int j) {
         float low = o.cap[j], top = o.crown[j];
+        // Lo que ocupa el casco no es arena: si la columna se destapa se le quita entero. Si no, cada vez que se tapaba y se destapaba salia arena de la nada.
         o.inner[j] = Math.max(0, top - low) * part;
+        o.extra[j] = Math.max(0, top - low) - o.inner[j];
         o.cap[j] = OPEN;
         o.deck[j] = top;
         o.under[j] = low;
@@ -372,14 +374,7 @@ public final class Silt {
                 int j = slot(nx, nz);
                 if (!known(o, j, nx, nz)) continue;
                 // Junto a un casco mas bajo que ella, la arena no se queda de pie como una pared: se derrumba sobre la cubierta.
-                if (o.crown[j] < OPEN && o.cap[j] < OPEN && here > o.crown[j] + limit + 0.1f) {
-                    // La que le falta para llegar arriba sale de este monton: la arena no aparece de la nada.
-                    float short_ = (o.crown[j] - o.cap[j]) * (1 - part);
-                    if (here - short_ > least) {
-                        here -= Math.max(0, short_);
-                        bury(o, j);
-                    }
-                }
+                if (o.crown[j] < OPEN && o.cap[j] < OPEN && here > o.crown[j] + limit + 0.1f) bury(o, j);
                 float over = here - o.now[j] - Math.max(limit, t.first[i] - o.first[j]);
                 if (over < 0.03f) continue;
                 float flow = Math.min(Math.min(over * 0.3f, here - least), o.cap[j] - o.now[j]);
