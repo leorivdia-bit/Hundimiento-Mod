@@ -148,7 +148,7 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
         // El canto de una cubierta que da a la chapa no se ve, salvo por alguna rendija de la curva: que por ahi asome pintura blanca, y no madera.
         if (ceiling != null) {
             int edge = 0;
-            for (Direction d : Direction.Plane.HORIZONTAL) if (SkinLook.at(level, pos.relative(d)).getBlock() instanceof HullBlock h && h.style.plated) edge |= 1 << d.get3DDataValue();
+            for (Direction d : Direction.Plane.HORIZONTAL) if (SkinLook.at(level, pos.relative(d)).getBlock() instanceof HullBlock h && h.style.plated && !h.dark()) edge |= 1 << d.get3DDataValue();
             if (edge != 0) out.with(EDGE, edge);
         }
         return out.build();
