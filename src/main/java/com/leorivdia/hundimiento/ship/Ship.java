@@ -1813,6 +1813,9 @@ public final class Ship {
         }
     }
 
+    /** Lo que se llena de agua de un compartimento, del total que mide: entre 0.8 y 0.95 segun lo que lleve dentro. */
+    private static final double PERMEABILITY = 0.85;
+
     /** Un casco de madera maciza flotaria aun inundado; en la realidad se empapa y lleva lastre, asi que gana peso con el agua. */
     private void updateFloodWeight() {
         floodWeight = WATER_WEIGHT;
@@ -1821,6 +1824,11 @@ public final class Ship {
         double gravity = DimensionPhysicsData.getGravity(level).length();
         double missing = Config.DENSIDAD_HUNDIDO.get() * WATER_WEIGHT * solidVolume - gravity * body.getMassTracker().getMass();
         if (missing > 0 && capacity > 0) floodWeight += Math.min(1.5 * WATER_WEIGHT, missing / capacity);
+        if (!isMetal() || capacity <= 0) return;
+        // En un barco de acero de verdad las cubiertas y los mamparos abultan centimetros, no un bloque: un compartimento inundado pierde el 85 por ciento de todo lo que mide (la permeabilidad
+        // que se usa en los calculos de averias), y no solo lo que queda hueco entre bloque y bloque. Ya bajo el agua, pesa lo de siempre.
+        double real = WATER_WEIGHT * Math.min(2.5, PERMEABILITY * (capacity + solidVolume) / capacity), under = Math.max(0, Math.min(1, (sim.wetSolids / Math.max(1, solidVolume) - 0.75) / 0.2));
+        floodWeight = Math.max(floodWeight, real + (floodWeight - real) * under);
     }
 
     void physicsTick(SubLevelPhysicsSystem system, double dt) {
