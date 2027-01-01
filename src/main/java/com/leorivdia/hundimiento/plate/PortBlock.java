@@ -49,8 +49,16 @@ public final class PortBlock extends HullBlock {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<Pane> PANE = EnumProperty.create("cristal", Pane.class);
 
-    PortBlock(Properties properties, Hulls.Style style, @Nullable DyeColor dye, int paint) {
+    private final boolean square;
+
+    @Override
+    public boolean square() {
+        return square;
+    }
+
+    PortBlock(Properties properties, Hulls.Style style, @Nullable DyeColor dye, int paint, boolean square) {
         super(properties, style, dye, paint, Mark.PORT);
+        this.square = square;
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PANE, Pane.CERRADO));
     }
 

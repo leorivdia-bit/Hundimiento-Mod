@@ -45,6 +45,7 @@ public final class HundimientoClient {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PANEL));
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("panel"), Panel::render));
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(Hundimiento.id("puente"), Bridge::render));
+        com.leorivdia.hundimiento.plate.Sheer.client = pos -> Loft.hull(pos).rise();
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
             event.registerEntityRenderer(Debris.TYPE.get(), DebrisRenderer::new);
             event.registerBlockEntityRenderer(com.leorivdia.hundimiento.helm.HelmBlock.ENTITY.get(), WheelRenderer::new);

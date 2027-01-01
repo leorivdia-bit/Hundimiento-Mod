@@ -18,6 +18,11 @@ public class HullBlock extends Block {
 
     public final Mark mark;
 
+    /** Si su hueco es una ventana cuadrada y no un ojo de buey. */
+    public boolean square() {
+        return false;
+    }
+
     HullBlock(Properties properties, Hulls.Style style, @Nullable DyeColor dye, int paint) {
         this(properties, style, dye, paint, Mark.NONE);
     }

@@ -37,6 +37,8 @@ public final class Corners {
 
     /** Hasta donde se mira alrededor de una esquina, en bloques, y como va pesando menos. */
     public static final int REACH = 4;
+    /** Sitio para todos los puntos de alrededor: si no cupiesen, la mitad de un frente se ajustaria con unos y la otra con otros, y saldria torcido. */
+    private static final ThreadLocal<double[]> POINTS = ThreadLocal.withInitial(() -> new double[7 * 4096]);
     private static final double WIDE = 1.9, FAR = (REACH + 0.5) * (REACH + 0.5);
 
     /**
@@ -48,7 +50,7 @@ public final class Corners {
         boolean plated = false;
         for (int k = 0; k < 8 && !plated; k++) plated = (cells.at(x - 1 + (k & 1), y - 1 + (k >> 1 & 1), z - 1 + (k >> 2)) & 3) == 2;
         if (!plated) return null;
-        double[] pts = new double[7 * 512];
+        double[] pts = POINTS.get();
         int count = gather(cells, x, y, z, pts);
         // Hacia donde miran las planchas de alrededor: una cara de cubo que mire a otro lado es de dentro del barco, o el frente de un escalon.
         double[] looks = new double[6];

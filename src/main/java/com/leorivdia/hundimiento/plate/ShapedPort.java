@@ -16,8 +16,16 @@ import org.jetbrains.annotations.Nullable;
 
 /** Una plancha conformada con su ojo de buey: la chapa, el cristal y el marco de dentro son un solo bloque. */
 public final class ShapedPort extends ShapedPlate {
-    ShapedPort(Properties properties, Hulls.Style style, @Nullable DyeColor dye, int paint) {
+    private final boolean square;
+
+    @Override
+    public boolean square() {
+        return square;
+    }
+
+    ShapedPort(Properties properties, Hulls.Style style, @Nullable DyeColor dye, int paint, boolean square) {
         super(properties, style, dye, paint, Mark.PORT);
+        this.square = square;
         registerDefaultState(defaultBlockState().setValue(PortBlock.PANE, PortBlock.Pane.CERRADO));
     }
 

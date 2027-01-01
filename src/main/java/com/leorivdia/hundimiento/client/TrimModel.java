@@ -35,13 +35,18 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
     private static final ModelProperty<Run> RUN = new ModelProperty<>();
     private static final int REACH = 20;
     private final TrimBlock block;
-    private final TextureAtlasSprite blank;
+    private final TextureAtlasSprite blank, plate, night;
+    private final int black;
     private final int paint;
 
     TrimModel(BakedModel plain, TrimBlock block, Function<Material, TextureAtlasSprite> sprites) {
         super(plain);
         this.block = block;
         blank = sprites.apply(ShapedModel.BLANK);
+        // La amurada es la misma chapa que el costado: un trozo de plancha sin costuras.
+        plate = sprites.apply(new net.minecraft.client.resources.model.Material(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS, HullModel.sprite("casco_c", 0, 0, 4)));
+        night = sprites.apply(new net.minecraft.client.resources.model.Material(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS, HullModel.sprite("casco_o", 0, 0, 4)));
+        black = com.leorivdia.hundimiento.plate.Hulls.get(com.leorivdia.hundimiento.plate.Hulls.Style.REMACHADA, net.minecraft.world.item.DyeColor.BLACK).tint();
         paint = 0xFF000000 | block.paint;
     }
 
@@ -179,6 +184,9 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         return null;
     }
 
+    /** La amurada que sigue a la ultima hilada negra lleva pintado el filete, como el resto del costado. */
+    private static final ModelProperty<Boolean> BANDED = new ModelProperty<>();
+
     /** Lo que se mete la borda desde el canto de la chapa. */
     private static final float INSET = 0.06f;
 
@@ -227,6 +235,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         if (upright()) return data;
+        if (block.kind == TrimBlock.Kind.BULWARK && com.leorivdia.hundimiento.plate.Sheer.banded(SkinLook.at(level, pos.below()))) data = data.derive().with(BANDED, true).build();
         List<BlockPos> near = beside(level, pos);
         boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
         Run rim = boom ? null : rim(level, pos, capped);
@@ -301,9 +310,9 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                     // Encima de un puntal, sale de el sin dejar hueco.
                     if (run.capped) bar(out, new Vector3f(0.5f, 0, 0.5f), raised(run.arms[0][0], 0.5f), 0.125f, paint);
                 }
-                else if (block.kind == TrimBlock.Kind.RAIL_CAP) cap(out, run, CAP);
+                else if (block.kind == TrimBlock.Kind.RAIL_CAP) cap(out, run, CAP, false);
                 else if (block.kind == TrimBlock.Kind.BULWARK) {
-                    cap(out, run, WALL);
+                    cap(out, run, WALL, data.has(BANDED));
                     brace(out, run);
                 }
                 else railing(out, run);
@@ -324,6 +333,13 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         }
         for (int up = 0; up < 2; up++) s.face(Shape3.at(a, up, a), Shape3.at(b, up, a), Shape3.at(b, up, b), Shape3.at(a, up, b), Shape3.at(0, up == 0 ? -1 : 1, 0), c);
         out.addAll(s.out);
+    }
+
+    /** Medio bloque de chapa de la borda. */
+    private void wall(List<BakedQuad> out, Vector3f a, Vector3f b, Vector3f c, Vector3f d, Vector3f normal, int half, TextureAtlasSprite sprite, int color) {
+        Direction look = Direction.getNearest(normal.x, normal.y, normal.z);
+        float u0 = 0.5f * half, u1 = u0 + 0.5f;
+        out.add(ShapedModel.quad(new Vector3f[]{a, b, c, d}, new float[][]{{u0, 0}, {u1, 0}, {u1, 1}, {u0, 1}}, look, sprite, 0, color, -1, normal, ShapedModel.light(normal, look)));
     }
 
     private void face(List<BakedQuad> out, Vector3f a, Vector3f b, Vector3f c, Vector3f d, Vector3f normal, int color) {
@@ -387,7 +403,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         bar(out, new Vector3f(c[0] + ix * 0.75f, c[1], c[2] + iz * 0.75f), new Vector3f(c[0] + ix * 0.16f, c[1] + WALL - 0.08f, c[2] + iz * 0.16f), 0.04f, paint);
     }
 
-    private void cap(List<BakedQuad> out, Run run, float CAP) {
+    private void cap(List<BakedQuad> out, Run run, float CAP, boolean banded) {
         for (int k = 0; k < run.arms.length; k++) for (int s = 0; s < 2; s++) {
             float[][] arm = run.arms[k];
             Vector3f a = raised(arm[s], 0), b = raised(arm[s + 1], 0);
@@ -399,12 +415,17 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             float sea = run.sea == null ? 0 : side.x * run.sea[k][0] + side.z * run.sea[k][1];
             if (Math.abs(sea) < 1e-3f) sea = side.x + 0.7f * side.z;
             if (sea < 0) side.negate();
-            float outer = block.kind == TrimBlock.Kind.BULWARK ? INSET : INSET + 0.03f, inner = block.kind == TrimBlock.Kind.BULWARK ? -0.10f : -0.17f;
+            float outer = banded ? INSET + 0.05f : block.kind == TrimBlock.Kind.BULWARK ? INSET : INSET + 0.03f, inner = block.kind == TrimBlock.Kind.BULWARK ? -0.10f : -0.17f;
             Vector3f ao = new Vector3f(side).mul(outer).add(a), bo = new Vector3f(side).mul(outer).add(b), ai = new Vector3f(side).mul(inner).add(a), bi = new Vector3f(side).mul(inner).add(b);
             float foot = -0.03f;
             Vector3f in = new Vector3f(side).negate();
-            face(out, raised2(ao, foot), raised2(bo, foot), raised2(bo, CAP), raised2(ao, CAP), new Vector3f(side), paint);
-            face(out, raised2(ai, foot), raised2(bi, foot), raised2(bi, CAP), raised2(ai, CAP), in, paint);
+            if (banded) {
+                // Un pelo mas afuera, a paño con la chapa de debajo: si no, el filete daria un salto al llegar al pozo.
+                wall(out, raised2(ao, foot), raised2(bo, foot), raised2(bo, ShapedModel.LINE0), raised2(ao, ShapedModel.LINE0), new Vector3f(side), s, night, black);
+                face(out, raised2(ao, ShapedModel.LINE0), raised2(bo, ShapedModel.LINE0), raised2(bo, ShapedModel.LINE1), raised2(ao, ShapedModel.LINE1), new Vector3f(side), ShapedModel.GOLD);
+                wall(out, raised2(ao, ShapedModel.LINE1), raised2(bo, ShapedModel.LINE1), raised2(bo, CAP), raised2(ao, CAP), new Vector3f(side), s, plate, paint);
+            } else wall(out, raised2(ao, foot), raised2(bo, foot), raised2(bo, CAP), raised2(ao, CAP), new Vector3f(side), s, plate, paint);
+            wall(out, raised2(ai, foot), raised2(bi, foot), raised2(bi, CAP), raised2(ai, CAP), in, s, plate, paint);
             // El pasamanos de teca, que asoma un poco por cada lado.
             Vector3f to = new Vector3f(side).mul(0.05f), ti = new Vector3f(side).mul(-0.05f);
             Vector3f a0 = raised2(ao, CAP).add(to), b0 = raised2(bo, CAP).add(to), a1 = raised2(ai, CAP).add(ti), b1 = raised2(bi, CAP).add(ti), h = new Vector3f(0, 0.05f, 0);

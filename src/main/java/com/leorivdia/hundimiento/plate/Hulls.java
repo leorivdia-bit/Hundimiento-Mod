@@ -51,9 +51,9 @@ public final class Hulls {
         TABLAZON("tablazon_roble", "tablazon", false, 0x8A5C36, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON_NEGRA("tablazon_embreada", "tablazon", false, 0x2C2622, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON_OCRE("tablazon_ocre", "tablazon", false, 0xC08A3A, false, SoundType.WOOD, Role.TIMBER),
-        TABLAZON_BLANCA("tablazon_blanca", "tablazon", false, 0xDAD6CA, false, SoundType.WOOD, Role.TIMBER),
+        TABLAZON_BLANCA("tablazon_blanca", "tablazon", false, 0xF2E7CF, false, SoundType.WOOD, Role.TIMBER),
         TINGLADILLO("tingladillo_roble", "tingladillo", false, 0xA07042, false, SoundType.WOOD, Role.TIMBER),
-        TINGLADILLO_BLANCO("tingladillo_blanco", "tingladillo", false, 0xDCD9D0, false, SoundType.WOOD, Role.TIMBER),
+        TINGLADILLO_BLANCO("tingladillo_blanco", "tingladillo", false, 0xF2E7CF, false, SoundType.WOOD, Role.TIMBER),
         TINGLADILLO_AZUL("tingladillo_azul", "tingladillo", false, 0x34587E, false, SoundType.WOOD, Role.TIMBER),
         TINGLADILLO_VERDE("tingladillo_verde", "tingladillo", false, 0x3E6A4C, false, SoundType.WOOD, Role.TIMBER),
         COBRE("forro_cobre", "cobre", false, 0xB86842, false, SoundType.COPPER, Role.COPPERED),
@@ -93,7 +93,9 @@ public final class Hulls {
     /** Planchas curvadas en frio, a la forma del casco. Cada una tiene mas de tres mil formas: solo en los colores de una obra viva y una obra muerta. */
     public enum Marked {
         BLACK("black", DyeColor.BLACK, HullBlock.Mark.NONE), WHITE("white", DyeColor.WHITE, HullBlock.Mark.NONE), RED("red", DyeColor.RED, HullBlock.Mark.NONE), YELLOW("yellow", DyeColor.YELLOW, HullBlock.Mark.NONE),
-        STRIPE("filete", DyeColor.BLACK, HullBlock.Mark.STRIPE), PORT_BLACK("portillo_black", DyeColor.BLACK, HullBlock.Mark.PORT), PORT_WHITE("portillo_white", DyeColor.WHITE, HullBlock.Mark.PORT);
+        STRIPE("filete", DyeColor.BLACK, HullBlock.Mark.STRIPE), PORT_BLACK("portillo_black", DyeColor.BLACK, HullBlock.Mark.PORT), PORT_WHITE("portillo_white", DyeColor.WHITE, HullBlock.Mark.PORT),
+        /** Como un ojo de buey en todo, pero cuadrada: la ventana de un salon o de un puente. */
+        WINDOW_WHITE("ventana_white", DyeColor.WHITE, HullBlock.Mark.PORT);
 
         public final String id;
         final DyeColor dye;
@@ -128,11 +130,11 @@ public final class Hulls {
     /** Pintura de barco, y no de lana: el rojo de los fondos, el crema de las chimeneas, el blanco roto. */
     public static int paint(DyeColor dye) {
         return switch (dye) {
-            case WHITE -> 0xDCD6C8;
+            case WHITE -> 0xF6EAD0;
             case ORANGE -> 0xC4622A;
             case MAGENTA -> 0x9C3E84;
             case LIGHT_BLUE -> 0x5E9CC4;
-            case YELLOW -> 0xC98F4E;
+            case YELLOW -> 0xD8A068;
             case LIME -> 0x6FA23A;
             case PINK -> 0xD48C98;
             case GRAY -> 0x4C5054;
@@ -155,16 +157,16 @@ public final class Hulls {
         // La traca con el filete dorado y las planchas con su portillo, planas y conformadas.
         for (Marked m : Marked.values()) {
             if (m.mark != HullBlock.Mark.NONE) {
-                DeferredBlock<HullBlock> flat = BLOCKS.registerBlock("plancha_" + m.id, q -> m.mark == HullBlock.Mark.PORT ? new PortBlock(q, Style.REMACHADA, m.dye, paint(m.dye)) : new HullBlock(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), m.mark == HullBlock.Mark.PORT ? plating(m.dye).noOcclusion() : plating(m.dye));
+                DeferredBlock<HullBlock> flat = BLOCKS.registerBlock("plancha_" + m.id, q -> m.mark == HullBlock.Mark.PORT ? new PortBlock(q, Style.REMACHADA, m.dye, paint(m.dye), m == Marked.WINDOW_WHITE) : new HullBlock(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), m.mark == HullBlock.Mark.PORT ? plating(m.dye).noOcclusion() : plating(m.dye));
                 ALL.add(flat);
                 SHOWN.add(ITEMS.registerSimpleBlockItem(flat));
             }
-            DeferredBlock<ShapedPlate> block = BLOCKS.registerBlock("plancha_conformada_" + m.id, q -> m.mark == HullBlock.Mark.PORT ? new ShapedPort(q, Style.REMACHADA, m.dye, paint(m.dye)) : new ShapedPlate(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), plating(m.dye).noOcclusion().dynamicShape());
+            DeferredBlock<ShapedPlate> block = BLOCKS.registerBlock("plancha_conformada_" + m.id, q -> m.mark == HullBlock.Mark.PORT ? new ShapedPort(q, Style.REMACHADA, m.dye, paint(m.dye), m == Marked.WINDOW_WHITE) : new ShapedPlate(q, Style.REMACHADA, m.dye, paint(m.dye), m.mark), plating(m.dye).noOcclusion().dynamicShape());
             SHAPED.put(m, block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }
-        for (Object[] t : new Object[][]{{"regala_blanca", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.WHITE)}, {"regala_negra", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.BLACK)}, {"amurada_blanca", TrimBlock.Kind.BULWARK, paint(DyeColor.WHITE)}, {"barandilla_blanca", TrimBlock.Kind.RAILING, 0xDCD6C8},
-                {"palo_ocre", TrimBlock.Kind.MAST, 0x6E5238}, {"palo_ocre_fino", TrimBlock.Kind.TOPMAST, 0x4A3626}, {"palo_blanco", TrimBlock.Kind.MAST, 0xDCD6C8}, {"palo_blanco_fino", TrimBlock.Kind.STANCHION, 0xDCD6C8}, {"pluma_blanca", TrimBlock.Kind.BOOM, 0xDCD6C8}}) {
+        for (Object[] t : new Object[][]{{"regala_blanca", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.WHITE)}, {"regala_negra", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.BLACK)}, {"amurada_blanca", TrimBlock.Kind.BULWARK, paint(DyeColor.WHITE)}, {"barandilla_blanca", TrimBlock.Kind.RAILING, 0xF6EAD0},
+                {"palo_ocre", TrimBlock.Kind.MAST, 0xB98C58}, {"palo_ocre_fino", TrimBlock.Kind.TOPMAST, 0x8A6238}, {"palo_blanco", TrimBlock.Kind.MAST, 0xF6EAD0}, {"palo_blanco_fino", TrimBlock.Kind.STANCHION, 0xF6EAD0}, {"pluma_blanca", TrimBlock.Kind.BOOM, 0xF6EAD0}}) {
             DeferredBlock<TrimBlock> block = BLOCKS.registerBlock((String) t[0], q -> new TrimBlock(q, (TrimBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(2, 5).noOcclusion().dynamicShape());
             TRIM.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
@@ -184,7 +186,7 @@ public final class Hulls {
             FUNNEL.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }
-        for (Object[] t : new Object[][]{{"manguerote_blanco", FittingBlock.Kind.COWL, 0xDCD6C8}, {"bita_negra", FittingBlock.Kind.BOLLARD, 0x26262A}, {"cabrestante_negro", FittingBlock.Kind.CAPSTAN, 0x2C2C30}, {"cadena_ancla", FittingBlock.Kind.CABLE, 0x35322F}, {"molinete_negro", FittingBlock.Kind.WINDLASS, 0x2C2C30}, {"cofa_ocre", FittingBlock.Kind.NEST, paint(DyeColor.YELLOW)}, {"helice_tres", FittingBlock.Kind.SCREW_3, 0xB08A48}, {"helice_cuatro", FittingBlock.Kind.SCREW_4, 0xB08A48}}) {
+        for (Object[] t : new Object[][]{{"manguerote_blanco", FittingBlock.Kind.COWL, 0xF6EAD0}, {"bita_negra", FittingBlock.Kind.BOLLARD, 0x26262A}, {"cabrestante_negro", FittingBlock.Kind.CAPSTAN, 0x2C2C30}, {"cadena_ancla", FittingBlock.Kind.CABLE, 0x35322F}, {"molinete_negro", FittingBlock.Kind.WINDLASS, 0x2C2C30}, {"cofa_ocre", FittingBlock.Kind.NEST, paint(DyeColor.WHITE)}, {"helice_tres", FittingBlock.Kind.SCREW_3, 0xB08A48}, {"helice_cuatro", FittingBlock.Kind.SCREW_4, 0xB08A48}}) {
             DeferredBlock<FittingBlock> block = BLOCKS.registerBlock((String) t[0], q -> new FittingBlock(q, (FittingBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(3, 6).noOcclusion());
             FITTING.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));

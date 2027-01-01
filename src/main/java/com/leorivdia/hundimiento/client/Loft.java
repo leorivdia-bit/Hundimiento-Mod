@@ -109,19 +109,7 @@ public final class Loft {
         boolean alongX = nx > nz;
         int first = alongX ? box.minX() : box.minZ(), n = Math.max(nx, nz);
         double middle = alongX ? (box.minZ() + box.maxZ() + 1) / 2.0 : (box.minX() + box.maxX() + 1) / 2.0;
-        int[] high = new int[n];
-        java.util.Arrays.fill(high, Integer.MIN_VALUE);
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        int across = Math.min(nx, nz), side = alongX ? box.minZ() : box.minX();
-        // Por cada rebanada, el filete por encima de todo: se busca desde los costados hacia dentro.
-        for (int k = 0; k < n; k++) for (int c = 0; c <= across / 2 && high[k] == Integer.MIN_VALUE; c++) for (int s = 0; s < 2 && high[k] == Integer.MIN_VALUE; s++) {
-            int q = side + (s == 0 ? c : across - 1 - c);
-            for (int y = box.maxY(); y >= box.minY(); y--)
-                if (stripe(SkinLook.at(level, p.set(alongX ? first + k : q, y, alongX ? q : first + k)))) {
-                    high[k] = y;
-                    break;
-                }
-        }
+        int[] high = com.leorivdia.hundimiento.plate.Sheer.heights(p -> SkinLook.at(level, p), box, alongX);
         return new Hull(com.leorivdia.hundimiento.Config.CASCO_CURVO.get() ? Rise.of(alongX, first, high) : null, alongX, middle, now);
     }
 

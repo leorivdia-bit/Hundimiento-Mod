@@ -8,7 +8,7 @@ public final class Rise {
     private static final double WIDE = 9;
     private static final int LONG = 26;
     /** Por debajo del filete, hasta donde se nota: la obra viva no sube. El cambio se hace en una sola fila, que se estira o se encoge; en mas, las filas de una rebanada y otra no casarian. */
-    private static final int LOW = 9, FADE = 1;
+    private static final int LOW = 10, FADE = 1;
 
     public final boolean alongX;
     private final int first, base;

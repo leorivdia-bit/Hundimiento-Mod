@@ -114,8 +114,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         if (side == null && pane != null) {
             Direction f = facing(state);
             PortLook.Sheet sea = sheet(place, f, 0), cabin = sheet(place, f.getOpposite(), 0);
-            if (clear || type == null) PortLook.glass(quads, f, sea, cabin, pane, blank);
-            if (!clear) PortLook.frame(quads, f, sea, cabin, blank);
+            if (clear || type == null) PortLook.glass(quads, block.square(), f, sea, cabin, pane, blank);
+            if (!clear) PortLook.frame(quads, block.square(), f, sea, cabin, blank);
         }
         if (clear) return quads;
         if (cube && side == null) return quads;
@@ -213,19 +213,27 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         return v.length() > 0.5f ? v.normalize() : v.set(other);
     }
 
+    /** Lo que sobresale una hilada sale siempre de costado, nunca a lo largo: el filo de la proa es una sola pieza, y las hiladas mueren en el a paño. */
+    private static Vector3f abeam(Place place, Vector3f v) {
+        if (place.alongX) v.x = 0;
+        else v.z = 0;
+        return v;
+    }
+
     private PortLook.Sheet sheet(Place place, Direction d, float raise) {
         float[] c = place.c[d.get3DDataValue()];
         if (c == null) return PortLook.Sheet.flat(d, 1);
         Vector3f n = look(c, d);
-        if (place.outer && (place.inner >> d.get3DDataValue() & 1) == 0) raise += Plates.LAP;
+        float lap = 0;
+        if (place.outer && (place.inner >> d.get3DDataValue() & 1) == 0) lap = Plates.LAP;
         Vector3f[] p = new Vector3f[4];
-        for (int k = 0; k < 4; k++) p[k] = corner(c, k).add(way(c, k, n).mul(raise));
+        for (int k = 0; k < 4; k++) p[k] = corner(c, k).add(way(c, k, n).mul(raise)).add(abeam(place, way(c, k, n)).mul(lap));
         return new PortLook.Sheet(p, n);
     }
 
-    private static final int GOLD = 0xFFD9A63A;
+    static final int GOLD = 0xFFD9A63A;
     /** Por donde va el filete dentro de su traca. */
-    private static final float LINE0 = 0.70f, LINE1 = 0.84f;
+    static final float LINE0 = 0.70f, LINE1 = 0.84f;
 
     private void draw(List<BakedQuad> quads, Place place, Direction d, float[] c, boolean holed) {
         float[] g = Plates.normal(c);
@@ -250,7 +258,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         int u = along + 4 * strake, piece = Math.floorMod(u, HullModel.LONG) + HullModel.LONG * row + HullModel.PIECES * HullModel.set(strake, Math.floorDiv(u, HullModel.LONG));
         boolean stripe = block.mark == HullBlock.Mark.STRIPE, night = block.dark() && !inner;
         TextureAtlasSprite paint = night ? dark[piece] : light[piece];
-        int color = inner ? 0xFFDAD5C8 : own;
+        int color = inner ? 0xFFF2E7CF : own;
         if (stripe && level) {
             night = d == Direction.DOWN;
             paint = night ? dark[piece] : light[piece];
@@ -258,7 +266,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         }
         boolean out = !inner && !level && place.outer;
         Vector3f[] q = new Vector3f[4];
-        for (int k = 0; k < 4; k++) q[k] = out ? new Vector3f(p[k]).add(way(c, k, n).mul(Plates.LAP)) : new Vector3f(p[k]);
+        for (int k = 0; k < 4; k++) q[k] = out ? new Vector3f(p[k]).add(abeam(place, way(c, k, n)).mul(Plates.LAP)) : new Vector3f(p[k]);
         if (!inner && !level) swell(q);
         // Donde el casco se cierra por debajo las filas se cruzan en diagonal: un forro oscuro detras, para que por las juntas no asome la pintura de dentro.
         if (!inner && Math.abs(n.y) > 0.22f) {
@@ -267,7 +275,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             for (int k = 0; k < 4; k++) back[k] = new Vector3f(p[k]).add(new Vector3f(p[k]).sub(mid).mul(0.14f)).sub(way(c, k, n).mul(0.05f));
             quads.add(quad(back, uv, d, paint, 0, color, -1, n, lit * 0.8f));
         }
-        if (holed) PortLook.plate(quads, d, new PortLook.Sheet(q, n), n, lit, paint, color, -1);
+        if (holed) PortLook.plate(quads, block.square(), d, new PortLook.Sheet(q, n), n, lit, paint, color, -1);
         else if (stripe && !level && !inner) {
             band(quads, d, q, n, lit, 0, LINE0, dark[piece], black, 0);
             band(quads, d, q, n, lit, LINE1, 1, light[piece], white, 0);
