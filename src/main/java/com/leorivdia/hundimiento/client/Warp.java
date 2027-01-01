@@ -196,9 +196,19 @@ public final class Warp {
     private void shape(BlockGetter level, BlockState state, BlockPos pos, boolean hurts) {
         relief = null;
         stand = null;
-        if (state.getBlock() instanceof com.leorivdia.hundimiento.plate.FunnelBlock && !hurts) {
+        if (state.getBlock() instanceof com.leorivdia.hundimiento.plate.FunnelBlock) {
             edges = List.of();
             fringed = 0;
+            // De los golpes de cerca solo le queda el hollin y los aranazos: abollarse, se abolla al caer.
+            if (hurts) {
+                for (int c = 0; c < 8; c++) {
+                    Wear.corner(hurt, pos.getX() + (c & 1), pos.getY() + (c >> 1 & 1), pos.getZ() + (c >> 2), spot);
+                    smoke[c] = (float) spot[3];
+                    sooty |= smoke[c] > 0.02f;
+                }
+                mark = hurt.mark(pos.getX(), pos.getY(), pos.getZ());
+                kind = Wounds.kind(state);
+            }
             if (!Bends.any() && !Strains.any() || Minecraft.getInstance().level == null) return;
             stand = stand(pos);
             bent = stand != null;
