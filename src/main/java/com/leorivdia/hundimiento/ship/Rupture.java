@@ -29,16 +29,18 @@ final class Rupture {
     private final Ship ship;
     final HullGrid box;
     final boolean alongX;
+    private final boolean fromTop;
     /** Rebanadas de la ventana, contadas en la rejilla. */
     final int from, to;
     private final CompletableFuture<Mould.Result> job;
     private final long asked = System.nanoTime();
     private Mould.@Nullable Result result;
 
-    private Rupture(Ship ship, HullGrid box, boolean alongX, int from, int to, CompletableFuture<Mould.Result> job) {
+    private Rupture(Ship ship, HullGrid box, boolean alongX, boolean fromTop, int from, int to, CompletableFuture<Mould.Result> job) {
         this.ship = ship;
         this.box = box;
         this.alongX = alongX;
+        this.fromTop = fromTop;
         this.from = from;
         this.to = to;
         this.job = job;
@@ -57,12 +59,17 @@ final class Rupture {
         org.joml.Vector3d up = ship.body.logicalPose().orientation().transformInverse(new org.joml.Vector3d(0, 1, 0));
         Mould.Fall fall = new Mould.Fall(new double[]{up.x, up.y, up.z}, new double[3], new double[3], Soil.MOVING * bulk, Soil.load(1, 0.45) * bulk, 5, null);
         int axis = alongX ? 0 : 2;
-        return new Rupture(ship, g, alongX, low, high, CompletableFuture.supplyAsync(() -> new Mould(hull, fall, 0, axis, low, high).rip(fromTop ? 1 : -1, TURNS), POOL));
+        return new Rupture(ship, g, alongX, fromTop, low, high, CompletableFuture.supplyAsync(() -> new Mould(hull, fall, 0, axis, low, high).rip(fromTop ? 1 : -1, TURNS), POOL));
     }
 
     /** Si alguien acelera el tiempo del mundo, el calculo no puede quedarse atras: se le espera. */
     static boolean rushed(net.minecraft.server.level.ServerLevel level) {
         return level.getServer().tickRateManager().isSprinting();
+    }
+
+    /** Si lo calculado vale todavia: el mismo casco, por el mismo sitio y hacia el mismo lado. */
+    boolean serves(Ship now, boolean alongX, int slice, boolean fromTop) {
+        return now.grid() == box && this.alongX == alongX && this.fromTop == fromTop && Math.abs((from + to) / 2 - (slice - (alongX ? box.ox : box.oz))) <= 3;
     }
 
     boolean ready() {

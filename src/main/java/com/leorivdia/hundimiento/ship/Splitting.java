@@ -350,7 +350,7 @@ public final class Splitting {
     }
 
     private void move() {
-        long start = System.nanoTime(), budget = moved.size() >= HUGE ? LONG : SHORT;
+        long start = System.nanoTime(), budget = moved.size() >= HUGE ? Meter.room(18, LONG / 1e6) : SHORT;
         boolean before = SubLevelPhysicsSystem.IN_PHYSICS_STEP;
         batching = true;
         // Con esta marca Sable no recalcula la masa a cada bloque; se hace una vez al final.

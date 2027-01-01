@@ -740,6 +740,8 @@ public final class FloodSim {
     /** Volumen de bloques bajo el agua en el ultimo calculo. */
     public double wetSolids;
     private double formX, formY, formZ;
+    /** Cuanto mas frena cuando va por delante un extremo roto: por el que mira hacia menos x, hacia mas x, hacia menos z y hacia mas z. */
+    private final double[] open = {1, 1, 1, 1};
 
     /**
      * Freno de forma de un pecio: media densidad por coeficiente por superficie de cada cara, repartido por el volumen del casco.
@@ -756,6 +758,16 @@ public final class FloodSim {
         formZ = k * (slender(lz, ly, lx) * s.areaZ + skin);
     }
 
+    /**
+     * Ese extremo esta roto: una seccion abierta de banda a banda no corta el agua, la recoge, y frena como una taza (1,3). Por eso la proa del Titanic planeo hacia delante
+     * y la popa, con la rotura por delante, cayo casi a plomo y dando vueltas, a seiscientos metros. Va despues de setFallShape.
+     */
+    public void openEnd(boolean alongX, int way) {
+        SolidBricks s = layout.solids;
+        double lx = s.maxX - s.minX + 1, ly = s.maxY - s.minY + 1, lz = s.maxZ - s.minZ + 1;
+        open[(alongX ? 0 : 2) + (way > 0 ? 1 : 0)] = 1.3 / (alongX ? slender(lx, ly, lz) : slender(lz, ly, lx));
+    }
+
     /** Coeficiente de resistencia: 1.1 para una cara plana, cerca de 0.2 para la proa de un casco alargado. */
     private static double slender(double length, double a, double b) {
         return 1.1 - 0.88 * clamp((length / Math.max(a, b) - 1) / 5);
@@ -763,7 +775,7 @@ public final class FloodSim {
 
     /** Coeficientes del freno de caida, para limitar el paso de calculo. */
     public double strongestForm() {
-        return Math.max(formX, Math.max(formY, formZ));
+        return Math.max(formX * Math.max(open[0], open[1]), Math.max(formY, formZ * Math.max(open[2], open[3])));
     }
 
     /** Bloques mojados en el ultimo calculo y su centro, en ejes de la rejilla. */
@@ -809,7 +821,7 @@ public final class FloodSim {
             double rx = x - cx, ry = y - cy, rz = z - cz, k = -drag * (1 - fall) * wet;
             double ax = vx + wy * rz - wz * ry, ay = vy + wz * rx - wx * rz, az = vz + wx * ry - wy * rx;
             double q = -fall * s.volume[b] * (f - dry) * Math.sqrt(ax * ax + ay * ay + az * az);
-            double fx = (k + q * formX) * ax, fy = (k + q * formY) * ay, fz = (k + q * formZ) * az;
+            double fx = (k + q * formX * open[ax > 0 ? 1 : 0]) * ax, fy = (k + q * formY) * ay, fz = (k + q * formZ * open[az > 0 ? 3 : 2]) * az;
             dragX += fx;
             dragY += fy;
             dragZ += fz;

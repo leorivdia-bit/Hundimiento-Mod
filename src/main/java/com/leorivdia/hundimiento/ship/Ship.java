@@ -1380,6 +1380,10 @@ public final class Ship {
         if (solids.count > 0) {
             next.setFallShape(WATER_WEIGHT / DimensionPhysicsData.getGravity(level).length());
             next.alongX = solids.maxX - solids.minX >= solids.maxZ - solids.minZ;
+            for (int[] b : breaks) {
+                boolean x = b[0] == 1;
+                next.openEnd(x, b[1] + 0.5 < (x ? layout.ox + (solids.minX + solids.maxX + 1) / 2.0 : layout.oz + (solids.minZ + solids.maxZ + 1) / 2.0) ? -1 : 1);
+            }
             hullLength = 1 + (next.alongX ? solids.maxX - solids.minX : solids.maxZ - solids.minZ);
             hullBeam = 1 + (next.alongX ? solids.maxZ - solids.minZ : solids.maxX - solids.minX);
             slender = Math.max(0, Math.min(1, hullLength / hullBeam - 1.2));

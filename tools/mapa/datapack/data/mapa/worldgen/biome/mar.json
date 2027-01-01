@@ -46,18 +46,5 @@
   },
   "spawn_costs": {},
   "carvers": {},
-  "features": [
-    [],
-    [],
-    [],
-    [],
-    [],
-    [],
-    [],
-    [],
-    [],
-    [
-      "minecraft:seagrass_deep"
-    ]
-  ]
+  "features": []
 }

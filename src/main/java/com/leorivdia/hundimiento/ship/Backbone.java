@@ -90,6 +90,11 @@ public final class Backbone {
             tired = Math.min(1.5, tired + seconds * Math.max(0, Math.min(1.5, (ratio - 0.85) / 0.1)) / WEARS);
             ratio *= 1 + 0.1 * tired;
         }
+        // Partirse no puede esperar a las cuentas: cuando se ve venir, se van haciendo.
+        if (!hit && ratio > 0.97 && ship.woundCount() + sim.totalWater() > 20 && !Rupture.rushed(ship.level())) {
+            int at = b.slice() + (sim.alongX ? sim.layout.ox : sim.layout.oz);
+            if (ahead == null || !ahead.serves(ship, sim.alongX, at, b.fromTop()) && ahead.ready()) ahead = Rupture.start(ship, sim.alongX, at, b.fromTop(), (int) length);
+        } else if (ratio < 0.9) ahead = null;
         // Un barco sano nunca se parte por su propio peso, por raro que sea su reparto de bloques.
         boolean hurt = hit || ship.woundCount() > 20 || sim.totalWater() > 0.03 * sim.layout.totalRoomCells();
         if (!hurt || ratio < 1) {
@@ -255,7 +260,9 @@ public final class Backbone {
         crack = new Crack(alongX, this.slice, ship.level().random.nextLong(), l.oy, l.ny, alongX ? l.oz : l.ox, alongX ? l.nz : l.nx, rough);
         double length = alongX ? s.maxX - s.minX : s.maxZ - s.minZ;
         pace = (high - low + 1) / (20 * Math.max(1, Math.min(4, length / 60)));
-        rupture = Rupture.start(ship, alongX, this.slice, fromTop, (int) length + 1);
+        // Si se venia venir, ya esta calculado o a medias.
+        rupture = ahead != null && ahead.serves(ship, alongX, this.slice, fromTop) ? ahead : Rupture.start(ship, alongX, this.slice, fromTop, (int) length + 1);
+        ahead = null;
         Hundimiento.LOG.info("El casco {} se parte por la rebanada {} (esfuerzo {})", ship.body.getUniqueId(), this.slice, ratio);
     }
 
@@ -312,7 +319,7 @@ public final class Backbone {
     }
 
     private Crack crack;
-    private @org.jetbrains.annotations.Nullable Rupture rupture;
+    private @org.jetbrains.annotations.Nullable Rupture rupture, ahead;
 
     void tick() {
         if (!cut) return;
