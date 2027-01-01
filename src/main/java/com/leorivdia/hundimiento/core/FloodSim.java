@@ -478,11 +478,7 @@ public final class FloodSim {
     private static final double GAPE = 4;
     private double[] mouth = new double[0], sill = new double[0];
 
-    /**
-     * En el corte de un casco partido las salas se quedan sin pared: lo de fuera y lo de dentro es la misma agua. Por debajo del mar se llenan hasta su altura en lo que dura una ola, y por
-     * encima escurren igual de deprisa: no puede quedar un cuarto lleno de agua de pie, colgado sobre el hueco.
-     */
-    private void gape(double dt) {
+    private void mouths() {
         if (mouth.length != n) {
             mouth = new double[n];
             sill = new double[n];
@@ -496,6 +492,22 @@ public final class FloodSim {
             mouth[r] += l.area[o];
             sill[r] = Math.min(sill[r], openingHeight(o) - openingHalf(o));
         }
+    }
+
+    /** Las salas de un casco partido que se han quedado sin pared: por sus huecos no cae ningun chorro, que es el mismo mar. */
+    public boolean[] gaping() {
+        mouths();
+        boolean[] open = new boolean[n];
+        for (int r = 1; r < n; r++) open[r] = mouth[r] >= GAPE;
+        return open;
+    }
+
+    /**
+     * En el corte de un casco partido las salas se quedan sin pared: lo de fuera y lo de dentro es la misma agua. Por debajo del mar se llenan hasta su altura en lo que dura una ola, y por
+     * encima escurren igual de deprisa: no puede quedar un cuarto lleno de agua de pie, colgado sobre el hueco.
+     */
+    private void gape(double dt) {
+        mouths();
         double part = 1 - Math.exp(-dt / 0.5);
         for (int r = 1; r < n; r++) {
             if (mouth[r] < GAPE) continue;

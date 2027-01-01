@@ -56,8 +56,8 @@ public abstract class LevelRendererMixin {
         int y = pos.getY() >> 4;
         for (int x = pos.getX() - 4 >> 4; x <= pos.getX() + 4 >> 4; x++) for (int z = pos.getZ() - 4 >> 4; z <= pos.getZ() + 4 >> 4; z++) {
             setSectionDirty(x, y, z);
-            if ((pos.getY() & 15) < 3) setSectionDirty(x, y - 1, z);
-            else if ((pos.getY() & 15) > 12) setSectionDirty(x, y + 1, z);
+            if ((pos.getY() & 15) < 6) setSectionDirty(x, y - 1, z);
+            else if ((pos.getY() & 15) > 9) setSectionDirty(x, y + 1, z);
         }
     }
 }

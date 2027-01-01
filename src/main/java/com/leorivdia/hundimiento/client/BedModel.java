@@ -69,8 +69,8 @@ public final class BedModel extends BakedModelWrapper<BakedModel> {
         float known = memo.get(key);
         if (known != 0) return known;
         float top = Float.NaN;
-        BlockState above = SkinLook.at(near, memo.at.set(x, y + 4, z));
-        for (int k = y + 3; k >= y - 4; k--) {
+        BlockState above = SkinLook.at(near, memo.at.set(x, y + 6, z));
+        for (int k = y + 5; k >= y - 6; k--) {
             BlockState s = SkinLook.at(near, memo.at.set(x, k, z));
             if (wet(s) && !(s.getBlock() instanceof Sediment)) {
                 above = s;
@@ -93,7 +93,7 @@ public final class BedModel extends BakedModelWrapper<BakedModel> {
         boolean thin = state.getBlock() instanceof Sediment;
         BlockState above = level.getBlockState(pos.above());
         boolean first = above.getFluidState().is(FluidTags.WATER) && !(above.getBlock() instanceof Sediment);
-        if (!first && !soil(above)) return plain;
+        if (!first && !soil(above) && above.canOcclude()) return plain;
         if (thin && !state.getFluidState().is(FluidTags.WATER)) return plain;
         Memo memo = MEMO.get();
         long now = System.nanoTime();
@@ -105,8 +105,8 @@ public final class BedModel extends BakedModelWrapper<BakedModel> {
         }
         int x = pos.getX(), y = pos.getY(), z = pos.getZ();
         float own = top(level, memo, x, z, y);
-        // Enterrado: nada que hacer, salvo el que esta justo debajo, al que se le veria el costado.
-        if (Float.isNaN(own) || own > y + 2.01f) return plain;
+        // Enterrado: nada que hacer, salvo los que estan justo debajo, a los que se les veria el costado.
+        if (Float.isNaN(own) || own > y + 1 + Bedding.STEEP) return plain;
         Bedding.Tops tops = (cx, cz, cy) -> top(level, memo, cx, cz, cy);
         float[] h = {Bedding.corner(tops, x, z, y), Bedding.corner(tops, x + 1, z, y), Bedding.corner(tops, x + 1, z + 1, y), Bedding.corner(tops, x, z + 1, y)};
         int hidden = 0;

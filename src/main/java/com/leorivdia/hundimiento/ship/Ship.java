@@ -4090,7 +4090,9 @@ public final class Ship {
     private WaterPayload.Jet[] collectJets() {
         HullLayout l = sim.layout;
         List<Integer> active = new ArrayList<>();
+        boolean[] gaping = broken ? sim.gaping() : null;
         for (int o = 0; o < l.openingCount; o++) {
+            if (gaping != null && (l.oa[o] == 0 || l.ob[o] == 0) && gaping[l.oa[o] + l.ob[o]]) continue;
             if (Math.abs(sim.flow[o]) > (l.crack[o] ? 0.005f : 0.02f) || sim.airFlow[o] > 0) active.add(o);
         }
         if (active.size() > FAR_JETS) {
