@@ -130,7 +130,7 @@ public final class PruebaMapa {
             }
             if (tick % 100 == 0) for (Ship o : ShipManager.ships(level)) {
                 if (o.isTower() || o.sim() == null || o.sim().layout.totalRoomCells() < 4000 || o.landings() > 0 && tick % 1200 != 0) continue;
-                Hundimiento.LOG.info("[prueba] trozo {} a {} m: {}, tick {} ms", o.body.getUniqueId().toString().substring(0, 6), Math.round(SEA - o.body.logicalPose().position().y()), o.wreckState(), server.getAverageTickTimeNanos() / 1e6);
+                Hundimiento.LOG.info("[prueba] trozo {} a {} m, en {} {}: {}, tick {} ms", o.body.getUniqueId().toString().substring(0, 6), Math.round(SEA - o.body.logicalPose().position().y()), Math.round(o.body.logicalPose().position().x()), Math.round(o.body.logicalPose().position().z()), o.wreckState(), server.getAverageTickTimeNanos() / 1e6);
             }
             if (s != null && s.landings() > 0 && ++sinceDown == 40) perfil = new Perfil(Thread.currentThread());
             if (sinceDown == 60 || sinceDown == 200 || sinceDown == 400) {
@@ -157,7 +157,7 @@ public final class PruebaMapa {
                 perfil = null;
             }
             // Con el barco partido hay que esperar tambien a la popa.
-            if (cut) for (Ship o : ShipManager.ships(level)) {
+            for (Ship o : ShipManager.ships(level)) {
                 if (o.isTower() || o.sim() == null || o.sim().layout.totalRoomCells() < 4000 || o.isResting()) continue;
                 buried = Math.min(buried, 450);
                 calm = Math.min(calm, 9000);
