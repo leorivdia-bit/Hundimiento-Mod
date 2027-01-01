@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "hundimiento:block/tingladillo_blanco_losa"
+    },
+    "type=top": {
+      "model": "hundimiento:block/tingladillo_blanco_losa_arriba"
+    },
+    "type=double": {
+      "model": "hundimiento:block/tingladillo_blanco_losa_doble"
+    }
+  }
+}

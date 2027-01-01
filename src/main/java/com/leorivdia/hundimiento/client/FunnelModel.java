@@ -51,12 +51,15 @@ final class FunnelModel extends BakedModelWrapper<BakedModel> {
     private static final Map<BlockPos, Layer> LAYERS = new ConcurrentHashMap<>();
 
     private final TextureAtlasSprite blank;
-    private final int paint;
+    private final int paint, tint;
+    private final TextureAtlasSprite plate;
 
     FunnelModel(BakedModel plain, FunnelBlock block, Function<Material, TextureAtlasSprite> sprites) {
         super(plain);
         blank = sprites.apply(ShapedModel.BLANK);
         paint = block.paint;
+        tint = block.tint();
+        plate = sprites.apply(new Material(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS, HullModel.sprite("casco_c", 1, 1, 4)));
     }
 
     private static boolean is(BlockAndTintGetter level, BlockPos p) {
@@ -148,8 +151,15 @@ final class FunnelModel extends BakedModelWrapper<BakedModel> {
         return new double[]{(x * tt - t * tx) / det, (z * tt - t * tz) / det, rx / n, rz / n};
     }
 
+    private static final ModelProperty<Integer> BARE = new ModelProperty<>();
+
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
+        if (!com.leorivdia.hundimiento.Config.CASCO_CURVO.get()) {
+            int bare = 0;
+            for (Direction d : Direction.values()) if (!is(level, pos.relative(d))) bare |= 1 << d.get3DDataValue();
+            return data.derive().with(BARE, bare).build();
+        }
         Layer mine = layer(level, pos);
         if (mine == null) return data;
         boolean[] arcs = new boolean[ARCS];
@@ -185,6 +195,18 @@ final class FunnelModel extends BakedModelWrapper<BakedModel> {
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
         if (side != null) return List.of();
+        Integer bare = data.get(BARE);
+        if (bare != null || state == null) {
+            // Con los bloques a la vista: chapa con sus remaches, y nada mas.
+            List<BakedQuad> out = new ArrayList<>();
+            for (Direction d : Direction.values()) {
+                if (bare != null && (bare >> d.get3DDataValue() & 1) == 0) continue;
+                Vector3f[] q = {ShapedModel.at(d, 0, 0, 1), ShapedModel.at(d, 1, 0, 1), ShapedModel.at(d, 1, 1, 1), ShapedModel.at(d, 0, 1, 1)};
+                Vector3f n = new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ());
+                out.add(ShapedModel.quad(q, new float[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, d, plate, 0, tint, -1, n, ShapedModel.light(n, d)));
+            }
+            return out;
+        }
         Piece p = data.get(PIECE);
         Shape3 s = new Shape3(blank, Direction.NORTH);
         if (p == null) {

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "hundimiento:plancha_remachada_yellow"
+    }
+  },
+  "result": {
+    "id": "hundimiento:plancha_crema_losa",
+    "count": 6
+  }
+}

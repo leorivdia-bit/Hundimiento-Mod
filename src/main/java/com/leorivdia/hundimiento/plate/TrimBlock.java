@@ -49,6 +49,11 @@ public class TrimBlock extends Block {
         return other.getBlock() instanceof TrimBlock t && (t.kind == kind || edge() && t.edge());
     }
 
+    /** Si se dibuja sobre la curva que la une a las de al lado, y no de pie en su casilla. */
+    public boolean curved() {
+        return kind != Kind.MAST && kind != Kind.TOPMAST && kind != Kind.STANCHION;
+    }
+
     private boolean edge() {
         return kind == Kind.RAILING || kind == Kind.BULWARK;
     }

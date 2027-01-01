@@ -44,10 +44,10 @@ public final class Hulls {
         CUBIERTA_GRIS("cubierta_antideslizante_gris", "antideslizante", false, 0x6A6E72, true, SoundType.METAL, Role.STEEL_DECK),
         CUBIERTA_ROJA("cubierta_antideslizante_roja", "antideslizante", false, 0x8A3B2C, true, SoundType.METAL, Role.STEEL_DECK),
         CUBIERTA_AZUL("cubierta_antideslizante_azul", "antideslizante", false, 0x2F5C86, true, SoundType.METAL, Role.STEEL_DECK),
-        TECA("cubierta_teca", "teca", false, 0xC7AA80, true, SoundType.WOOD, Role.STEEL_DECK),
+        TECA("cubierta_teca", "teca", false, 0xB48D58, true, SoundType.WOOD, Role.STEEL_DECK),
         TECA_VIEJA("cubierta_teca_vieja", "teca", false, 0x9A948A, true, SoundType.WOOD, Role.STEEL_DECK),
         TECA_SINTETICA("cubierta_teca_sintetica", "teca_sintetica", false, 0x968C7E, false, SoundType.WOOD, Role.GRP),
-        CUBIERTA_PINO("cubierta_pino", "cubierta_pino", false, 0xCDB58C, false, SoundType.WOOD, Role.TIMBER),
+        CUBIERTA_PINO("cubierta_pino", "cubierta_pino", false, 0xBE9A66, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON("tablazon_roble", "tablazon", false, 0x8A5C36, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON_NEGRA("tablazon_embreada", "tablazon", false, 0x2C2622, false, SoundType.WOOD, Role.TIMBER),
         TABLAZON_OCRE("tablazon_ocre", "tablazon", false, 0xC08A3A, false, SoundType.WOOD, Role.TIMBER),
@@ -113,6 +113,9 @@ public final class Hulls {
     public static final List<DeferredBlock<FunnelBlock>> FUNNEL = new ArrayList<>();
     public static final List<DeferredBlock<FittingBlock>> FITTING = new ArrayList<>();
 
+    /** Losas y escaleras de las chapas y las maderas que mas se usan: con ellas se hacen botes, casetas, brazolas y todo lo que no llega a un bloque. */
+    public static final List<String> CUT = List.of("plancha_blanca", "plancha_negra", "plancha_roja", "plancha_gris", "plancha_crema", "teca", "tingladillo_blanco");
+
     public static final Map<Marked, DeferredBlock<ShapedPlate>> SHAPED = new EnumMap<>(Marked.class);
 
     private static BlockBehaviour.Properties plating(DyeColor dye) {
@@ -125,11 +128,11 @@ public final class Hulls {
     /** Pintura de barco, y no de lana: el rojo de los fondos, el crema de las chimeneas, el blanco roto. */
     public static int paint(DyeColor dye) {
         return switch (dye) {
-            case WHITE -> 0xF2F1EC;
+            case WHITE -> 0xEFEADD;
             case ORANGE -> 0xC4622A;
             case MAGENTA -> 0x9C3E84;
             case LIGHT_BLUE -> 0x5E9CC4;
-            case YELLOW -> 0xC0966A;
+            case YELLOW -> 0xCF9F78;
             case LIME -> 0x6FA23A;
             case PINK -> 0xD48C98;
             case GRAY -> 0x4C5054;
@@ -139,8 +142,8 @@ public final class Hulls {
             case BLUE -> 0x24406E;
             case BROWN -> 0x5C4030;
             case GREEN -> 0x3A5A38;
-            case RED -> 0x8E2E24;
-            case BLACK -> 0x222328;
+            case RED -> 0x87432E;
+            case BLACK -> 0x2B2D30;
         };
     }
 
@@ -160,11 +163,17 @@ public final class Hulls {
             SHAPED.put(m, block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }
-        for (Object[] t : new Object[][]{{"regala_blanca", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.WHITE)}, {"regala_negra", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.BLACK)}, {"amurada_blanca", TrimBlock.Kind.BULWARK, paint(DyeColor.WHITE)}, {"barandilla_blanca", TrimBlock.Kind.RAILING, 0xF4F4F0},
-                {"palo_ocre", TrimBlock.Kind.MAST, 0xB58A5A}, {"palo_ocre_fino", TrimBlock.Kind.TOPMAST, 0xB58A5A}, {"palo_blanco", TrimBlock.Kind.MAST, 0xF0F0EC}, {"palo_blanco_fino", TrimBlock.Kind.STANCHION, 0xF0F0EC}, {"pluma_blanca", TrimBlock.Kind.BOOM, 0xF0F0EC}}) {
+        for (Object[] t : new Object[][]{{"regala_blanca", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.WHITE)}, {"regala_negra", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.BLACK)}, {"amurada_blanca", TrimBlock.Kind.BULWARK, paint(DyeColor.WHITE)}, {"barandilla_blanca", TrimBlock.Kind.RAILING, 0xEFEADD},
+                {"palo_ocre", TrimBlock.Kind.MAST, 0x84603A}, {"palo_ocre_fino", TrimBlock.Kind.TOPMAST, 0x4A3626}, {"palo_blanco", TrimBlock.Kind.MAST, 0xF0F0EC}, {"palo_blanco_fino", TrimBlock.Kind.STANCHION, 0xF0F0EC}, {"pluma_blanca", TrimBlock.Kind.BOOM, 0xF0F0EC}}) {
             DeferredBlock<TrimBlock> block = BLOCKS.registerBlock((String) t[0], q -> new TrimBlock(q, (TrimBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(2, 5).noOcclusion().dynamicShape());
             TRIM.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
+        }
+        for (String id : CUT) {
+            boolean wood = id.equals("teca") || id.startsWith("tingladillo");
+            BlockBehaviour.Properties p = BlockBehaviour.Properties.of().mapColor(wood ? MapColor.WOOD : MapColor.METAL).sound(wood ? SoundType.WOOD : SoundType.METAL).strength(wood ? 2.2f : 3, wood ? 3 : 6);
+            SHOWN.add(ITEMS.registerSimpleBlockItem(BLOCKS.registerBlock(id + "_losa", net.minecraft.world.level.block.SlabBlock::new, p)));
+            SHOWN.add(ITEMS.registerSimpleBlockItem(BLOCKS.registerBlock(id + "_escalera", q -> new net.minecraft.world.level.block.StairBlock(net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState(), q), p)));
         }
         WINDOW = BLOCKS.registerBlock("ventana_blanca", net.minecraft.world.level.block.TransparentBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).sound(SoundType.GLASS).strength(1, 2).noOcclusion());
         SHOWN.add(ITEMS.registerSimpleBlockItem(WINDOW));
@@ -175,7 +184,7 @@ public final class Hulls {
             FUNNEL.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }
-        for (Object[] t : new Object[][]{{"grua_blanca", FittingBlock.Kind.CRANE, 0xE8E6DE}, {"bote_blanco", FittingBlock.Kind.BOAT, 0xECEAE2}, {"pescante_blanco", FittingBlock.Kind.DAVIT, 0xE8E6DE}, {"manguerote_blanco", FittingBlock.Kind.COWL, 0xF0F0EC}, {"bita_negra", FittingBlock.Kind.BOLLARD, 0x26262A}, {"cabrestante_negro", FittingBlock.Kind.CAPSTAN, 0x2C2C30}, {"cadena_ancla", FittingBlock.Kind.CABLE, 0x35322F}, {"molinete_negro", FittingBlock.Kind.WINDLASS, 0x2C2C30}, {"cofa_ocre", FittingBlock.Kind.NEST, paint(DyeColor.YELLOW)}, {"helice_tres", FittingBlock.Kind.SCREW_3, 0xB08A48}, {"helice_cuatro", FittingBlock.Kind.SCREW_4, 0xB08A48}}) {
+        for (Object[] t : new Object[][]{{"manguerote_blanco", FittingBlock.Kind.COWL, 0xF0F0EC}, {"bita_negra", FittingBlock.Kind.BOLLARD, 0x26262A}, {"cabrestante_negro", FittingBlock.Kind.CAPSTAN, 0x2C2C30}, {"cadena_ancla", FittingBlock.Kind.CABLE, 0x35322F}, {"molinete_negro", FittingBlock.Kind.WINDLASS, 0x2C2C30}, {"cofa_ocre", FittingBlock.Kind.NEST, paint(DyeColor.YELLOW)}, {"helice_tres", FittingBlock.Kind.SCREW_3, 0xB08A48}, {"helice_cuatro", FittingBlock.Kind.SCREW_4, 0xB08A48}}) {
             DeferredBlock<FittingBlock> block = BLOCKS.registerBlock((String) t[0], q -> new FittingBlock(q, (FittingBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(3, 6).noOcclusion());
             FITTING.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));

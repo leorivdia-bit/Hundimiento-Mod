@@ -20,6 +20,7 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class ModelBlockRendererMixin {
     @WrapMethod(method = "putQuadData")
     private void hundimiento$bend(BlockAndTintGetter level, BlockState state, BlockPos pos, VertexConsumer out, PoseStack.Pose pose, BakedQuad quad, float b0, float b1, float b2, float b3, int l0, int l1, int l2, int l3, int overlay, Operation<Void> original) {
+        quad = com.leorivdia.hundimiento.client.Loft.raise(state, pos, quad);
         Warp warp = Warp.get();
         if (!warp.active()) {
             original.call(level, state, pos, out, pose, quad, b0, b1, b2, b3, l0, l1, l2, l3, overlay);

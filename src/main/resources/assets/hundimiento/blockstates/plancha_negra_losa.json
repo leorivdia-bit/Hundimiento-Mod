@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "hundimiento:block/plancha_negra_losa"
+    },
+    "type=top": {
+      "model": "hundimiento:block/plancha_negra_losa_arriba"
+    },
+    "type=double": {
+      "model": "hundimiento:block/plancha_negra_losa_doble"
+    }
+  }
+}

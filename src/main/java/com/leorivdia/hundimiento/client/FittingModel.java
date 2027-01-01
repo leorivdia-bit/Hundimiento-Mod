@@ -32,9 +32,6 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
             Shape3 s = new Shape3(sprites.apply(ShapedModel.BLANK), d);
             switch (block.kind) {
                 case COWL -> cowl(s, block.paint);
-                case CRANE -> crane(s, block.paint);
-                case BOAT -> boat(s, block.paint);
-                case DAVIT -> davit(s, block.paint);
                 case BOLLARD -> bollard(s, block.paint);
                 case CABLE -> cable(s, block.paint);
                 case CAPSTAN -> capstan(s, block.paint);
@@ -47,209 +44,67 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
         }
     }
 
-    /** El tubo sube, se dobla y se abre en campana. Por dentro iba pintado de rojo. */
+    private static final int BRASS = 0xB08A4A, MOUTH = 0x8E3B2C;
+
+    /** Un bulto de caras rectas, medido en pixeles de bloque, como los modelos del juego. */
+    private static void px(Shape3 s, double x0, double y0, double z0, double x1, double y1, double z1, int c) {
+        box(s, x0 / 16, y0 / 16, z0 / 16, x1 / 16, y1 / 16, z1 / 16, c);
+    }
+
+    private static int dim(int c, double k) {
+        return (int) ((c >> 16 & 255) * k) << 16 | (int) ((c >> 8 & 255) * k) << 8 | (int) ((c & 255) * k);
+    }
+
+    /** El tubo sube y acaba en una boca cuadrada, roja por dentro. */
     private static void cowl(Shape3 s, int paint) {
-        int n = 11;
-        Vector3f[] path = new Vector3f[n];
-        float[] r = new float[n], in = new float[n];
-        path[0] = at(0.5, 0, 0.5);
-        path[1] = at(0.5, 0.95, 0.5);
-        r[0] = r[1] = 0.25f;
-        for (int k = 2; k < 9; k++) {
-            double a = Math.PI / 2 * (k - 1) / 7;
-            path[k] = at(0.5, 0.95 + 0.42 * Math.sin(a), 0.5 - 0.42 * (1 - Math.cos(a)));
-            r[k] = (float) (0.25 + 0.10 * a);
-        }
-        path[9] = at(0.5, 1.37, -0.08);
-        path[10] = at(0.5, 1.37, -0.22);
-        r[9] = 0.47f;
-        r[10] = 0.53f;
-        for (int k = 0; k < n; k++) in[k] = r[k] - 0.03f;
-        s.tube(path, r, 14, paint, false);
-        s.tube(java.util.Arrays.copyOfRange(path, 5, n), java.util.Arrays.copyOfRange(in, 5, n), 14, 0x93352A, true);
-        // El canto de la boca, y el collarin del pie.
-        s.tube(new Vector3f[]{at(0.5, 1.37, -0.18), at(0.5, 1.37, -0.235), at(0.5, 1.37, -0.235)}, new float[]{0.545f, 0.55f, 0.50f}, 14, paint, false);
-        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.10, 0.5), at(0.5, 0.11, 0.5)}, new float[]{0.33f, 0.33f, 0.24f}, 14, paint, false);
-    }
-
-    /**
-     * Una grua electrica como las de los pozos del Titanic: la columna, la caseta que gira con el motor dentro, la pluma de dos vigas con sus travesanos, algo curvada en la punta, y los cables
-     * que la sujetan desde lo alto de la caseta.
-     */
-    private static void crane(Shape3 s, int paint) {
-        int dark = 0x3A3B3E, wood = 0x8A6A48;
-        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.12, 0.5), at(0.5, 0.121, 0.5)}, new float[]{0.72f, 0.72f, 0.5f}, 16, paint, false);
-        s.tube(new Vector3f[]{at(0.5, 0.12, 0.5), at(0.5, 1.7, 0.5)}, new float[]{0.46f, 0.40f}, 16, paint, false);
-        s.tube(new Vector3f[]{at(0.5, 1.62, 0.5), at(0.5, 1.7, 0.5), at(0.5, 1.78, 0.5), at(0.5, 1.781, 0.5)}, new float[]{0.40f, 0.85f, 0.85f, 0.4f}, 20, dark, false);
-        // La caseta, con su ventana delante y el tejadillo.
-        box(s, -0.15, 1.78, 0.25, 1.15, 3.2, 1.45, paint);
-        box(s, -0.22, 3.2, 0.16, 1.22, 3.28, 1.52, wood);
-        box(s, 0.62, 2.35, 0.235, 1.05, 2.95, 0.25, 0x2C3B46);
-        box(s, 1.15, 2.2, 0.55, 1.165, 2.9, 1.15, 0x2C3B46);
-        // La pluma.
-        int n = 9;
-        Vector3f[] l = new Vector3f[n], r = new Vector3f[n];
-        float[] thick = new float[n];
-        for (int k = 0; k < n; k++) {
-            double t = k / (n - 1.0), z = 0.2 - 7.2 * t, y = 2.0 + 3.1 * t - 0.9 * t * t * t, half = 0.42 * (1 - t) + 0.09 * t;
-            l[k] = at(0.5 - half, y, z);
-            r[k] = at(0.5 + half, y, z);
-            thick[k] = (float) (0.085 - 0.03 * t);
-        }
-        s.tube(l, thick, 6, paint, false);
-        s.tube(r, thick, 6, paint, false);
-        for (int k = 1; k < n - 1; k++) {
-            s.tube(new Vector3f[]{new Vector3f(l[k]), new Vector3f(r[k])}, new float[]{0.035f, 0.035f}, 5, paint, false);
-            s.tube(new Vector3f[]{new Vector3f(k % 2 == 0 ? l[k] : r[k]), new Vector3f(k % 2 == 0 ? r[k + 1] : l[k + 1])}, new float[]{0.028f, 0.028f}, 5, paint, false);
-        }
-        // La polea de la punta, los cables y el gancho trincado al pie.
-        Vector3f tip = new Vector3f(l[n - 1]).add(r[n - 1]).mul(0.5f), top = at(0.5, 3.75, 0.95);
-        s.tube(new Vector3f[]{at(0.36, tip.y, tip.z), at(0.64, tip.y, tip.z)}, new float[]{0.2f, 0.2f}, 12, dark, false);
-        s.disc(at(0.36, tip.y, tip.z), at(-1, 0, 0), 0.2f, 12, dark);
-        s.disc(at(0.64, tip.y, tip.z), at(1, 0, 0), 0.2f, 12, dark);
-        s.tube(new Vector3f[]{at(0.5, 3.28, 0.95), at(0.5, 3.8, 0.95)}, new float[]{0.06f, 0.06f}, 6, dark, false);
-        for (double x : new double[]{0.42, 0.58}) s.tube(new Vector3f[]{at(x, top.y, top.z), at(x, tip.y + 0.15, tip.z)}, new float[]{0.018f, 0.018f}, 4, dark, false);
-        s.tube(new Vector3f[]{at(0.5, tip.y - 0.1, tip.z), at(0.5, tip.y - 1.5, tip.z)}, new float[]{0.016f, 0.016f}, 4, dark, false);
-        s.tube(new Vector3f[]{at(0.5, tip.y - 1.45, tip.z), at(0.5, tip.y - 1.75, tip.z)}, new float[]{0.09f, 0.06f}, 8, dark, false);
-    }
-
-    /** El casco del bote: doble proa, con las tracas montadas una sobre otra; por encima, la lona tensa sobre el cintillo. */
-    private static void boat(Shape3 s, int paint) {
-        int rows = 12, planks = 6, rope = 0x9C7B52, cloth = 0xB9B4A4;
-        double half = 4.55;
-        Vector3f[][] p = new Vector3f[rows + 1][planks + 1];
-        for (int side = -1; side <= 1; side += 2) {
-            for (int k = 0; k <= rows; k++) for (int j = 0; j <= planks; j++) p[k][j] = hull(side, 2.0 * k / rows - 1, (double) j / planks, half);
-            for (int k = 0; k < rows; k++) for (int j = 0; j < planks; j++) {
-                // Cada tabla asoma por abajo sobre la anterior: un canto de sombra por traca.
-                Vector3f a = p[k][j], b = p[k + 1][j], c = p[k + 1][j + 1], d = p[k][j + 1], n = new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b));
-                if (n.x * side < 0) n.negate();
-                if (n.length() < 1e-5f) continue;
-                n.normalize();
-                Vector3f o = new Vector3f(n).mul(0.035f), a1 = new Vector3f(a).add(o), b1 = new Vector3f(b).add(o);
-                s.face(a1, b1, new Vector3f(c), new Vector3f(d), n, paint);
-                s.face(new Vector3f(a), new Vector3f(b), new Vector3f(b1), new Vector3f(a1), at(0, -1, 0), 0xB9B7B0);
-            }
-            // El cintillo de la borda.
-            Vector3f[] rail = new Vector3f[rows + 1];
-            float[] r = new float[rows + 1];
-            for (int k = 0; k <= rows; k++) {
-                rail[k] = new Vector3f(p[k][planks]);
-                r[k] = 0.05f;
-            }
-            s.tube(rail, r, 6, rope, false);
-            // La lona, a dos aguas.
-            for (int k = 0; k < rows; k++) {
-                double t0 = 2.0 * k / rows - 1, t1 = 2.0 * (k + 1) / rows - 1;
-                Vector3f a = new Vector3f(p[k][planks]), b = new Vector3f(p[k + 1][planks]), c = at(0.5, a.y * 0 + 1.62 + 0.10 * t1 * t1, 0.5 + half * 0.97 * t1), d = at(0.5, 1.62 + 0.10 * t0 * t0, 0.5 + half * 0.97 * t0);
-                Vector3f n = new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b));
-                if (n.y < 0) n.negate();
-                if (n.length() > 1e-5f) s.face(a, b, c, d, n, k % 2 == 0 ? cloth : 0xB1AC9C);
-            }
-        }
-        // La quilla y los dos calzos en los que descansa.
-        box(s, 0.45, 0.16, 0.5 - half * 0.8, 0.55, 0.30, 0.5 + half * 0.8, paint);
-        for (double z : new double[]{-1.9, 2.9}) {
-            box(s, -0.15, 0, z - 0.1, 1.15, 0.22, z + 0.1, rope);
-            box(s, -0.25, 0.22, z - 0.1, 0.05, 0.50, z + 0.1, rope);
-            box(s, 0.95, 0.22, z - 0.1, 1.25, 0.50, z + 0.1, rope);
-        }
-    }
-
-    private static Vector3f hull(int side, double t, double v, double half) {
-        double end = Math.pow(Math.abs(t), 2.6), wide = 1.36 * (1 - end) * Math.pow(Math.sin(Math.PI / 2 * Math.min(1, 0.10 + 0.9 * v)), 0.62), y = 0.24 + 1.10 * v + 0.38 * t * t * v + 0.10 * end * (1 - v);
-        return at(0.5 + side * (0.03 + wide), y, 0.5 + half * t * (0.90 + 0.10 * v));
-    }
-
-    /** Un pescante: sube derecho desde la cubierta y se curva por encima del bote, con su motonera y el cabo. Mira hacia donde se curva. */
-    private static void davit(Shape3 s, int paint) {
-        int n = 14;
-        Vector3f[] path = new Vector3f[n];
-        float[] r = new float[n];
-        for (int k = 0; k < n; k++) {
-            double a = Math.max(0, k - 3) / (n - 4.0) * Math.PI * 0.52;
-            path[k] = k < 4 ? at(0.5, 0.75 * k, 0.5) : at(0.5, 2.25 + 1.55 * Math.sin(a), 0.5 - 1.75 * (1 - Math.cos(a)));
-            r[k] = (float) (0.105 - 0.045 * k / (n - 1));
-        }
-        s.tube(path, r, 8, paint, false);
-        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.16, 0.5), at(0.5, 0.17, 0.5)}, new float[]{0.24f, 0.24f, 0.1f}, 10, paint, false);
-        Vector3f tip = path[n - 1];
-        box(s, 0.42, tip.y - 0.34, tip.z - 0.05, 0.58, tip.y - 0.06, tip.z + 0.05, 0x8A6A48);
-        for (double x : new double[]{0.45, 0.55}) s.tube(new Vector3f[]{at(x, tip.y - 0.3, tip.z), at(x, 1.72, tip.z)}, new float[]{0.014f, 0.014f}, 4, 0xB59C74, false);
-        box(s, 0.43, 1.52, tip.z - 0.05, 0.57, 1.74, tip.z + 0.05, 0x8A6A48);
+        px(s, 4, 0, 4, 12, 2, 12, dim(paint, 0.8));
+        px(s, 5, 2, 5, 11, 9, 11, paint);
+        px(s, 3, 8, 2, 13, 16, 12, paint);
+        px(s, 2, 7, 0, 14, 9, 2, dim(paint, 0.88));
+        px(s, 2, 15, 0, 14, 17, 2, dim(paint, 0.88));
+        px(s, 2, 9, 0, 4, 15, 2, dim(paint, 0.88));
+        px(s, 12, 9, 0, 14, 15, 2, dim(paint, 0.88));
+        px(s, 4, 9, 1, 12, 15, 1.9, MOUTH);
     }
 
     private static void bollard(Shape3 s, int paint) {
-        box(s, 0.02, 0, 0.27, 0.98, 0.09, 0.73, paint);
-        for (double x : new double[]{0.26, 0.74}) {
-            s.tube(new Vector3f[]{at(x, 0.08, 0.5), at(x, 0.60, 0.5)}, new float[]{0.145f, 0.135f}, 12, paint, false);
-            s.tube(new Vector3f[]{at(x, 0.58, 0.5), at(x, 0.61, 0.5), at(x, 0.68, 0.5), at(x, 0.71, 0.5)}, new float[]{0.135f, 0.19f, 0.19f, 0.13f}, 12, paint, false);
-            s.disc(at(x, 0.71, 0.5), at(0, 1, 0), 0.13f, 12, paint);
+        px(s, 0, 0, 5, 16, 2, 11, paint);
+        for (int x = 2; x <= 10; x += 8) {
+            px(s, x, 2, 6, x + 4, 11, 10, dim(paint, 1.25));
+            px(s, x - 1, 11, 5, x + 5, 13, 11, paint);
         }
     }
 
-    private static final int BRASS = 0xB08A4A;
-
-    /** Un tambor de cintura estrecha con sus costillas, que gira de pie, y la tapa de bronce. */
+    /** Un tambor de cintura estrecha con sus costillas y la tapa de bronce. */
     private static void capstan(Shape3 s, int paint) {
-        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.14, 0.5), at(0.5, 0.16, 0.5)}, new float[]{0.48f, 0.46f, 0.36f}, 20, paint, false);
-        s.disc(at(0.5, 0.15, 0.5), at(0, 1, 0), 0.47f, 20, paint);
-        double[] y = {0.14, 0.24, 0.42, 0.62, 0.78, 0.84, 0.95, 1.0}, r = {0.36, 0.29, 0.25, 0.27, 0.35, 0.43, 0.43, 0.36};
-        Vector3f[] path = new Vector3f[y.length];
-        float[] round = new float[y.length];
-        for (int k = 0; k < y.length; k++) {
-            path[k] = at(0.5, y[k], 0.5);
-            round[k] = (float) r[k];
-        }
-        s.tube(path, round, 20, paint, false);
-        for (int k = 0; k < 8; k++) {
-            double a = Math.PI / 4 * k, c = Math.cos(a), d = Math.sin(a);
-            Vector3f[] rib = new Vector3f[5];
-            float[] thin = new float[5];
-            for (int i = 0; i < 5; i++) {
-                rib[i] = at(0.5 + c * (r[i] + 0.015), y[i] + (i == 0 ? 0.02 : 0), 0.5 + d * (r[i] + 0.015));
-                thin[i] = 0.035f;
-            }
-            s.tube(rib, thin, 5, paint, false);
-        }
-        s.disc(at(0.5, 1.0, 0.5), at(0, 1, 0), 0.36f, 20, paint);
-        s.tube(new Vector3f[]{at(0.5, 1.0, 0.5), at(0.5, 1.03, 0.5)}, new float[]{0.24f, 0.22f}, 16, BRASS, false);
-        s.disc(at(0.5, 1.03, 0.5), at(0, 1, 0), 0.22f, 16, BRASS);
+        px(s, 1, 0, 1, 15, 3, 15, paint);
+        px(s, 4, 3, 4, 12, 12, 12, dim(paint, 1.15));
+        px(s, 3, 3, 6, 13, 11, 10, paint);
+        px(s, 6, 3, 3, 10, 11, 13, paint);
+        px(s, 2, 12, 2, 14, 15, 14, dim(paint, 1.25));
+        px(s, 5, 15, 5, 11, 16, 11, BRASS);
     }
 
-    /** Eslabones con contrete, uno tumbado y otro de canto. */
+    /** Eslabones: uno tumbado y otro de canto. */
     private static void cable(Shape3 s, int paint) {
-        int links = 4, n = 10;
-        for (int k = 0; k < links; k++) {
-            boolean flat = k % 2 == 0;
-            double z = (k + 0.5) / links, y = flat ? 0.05 : 0.11;
-            Vector3f[] ring = new Vector3f[n + 1];
-            float[] r = new float[n + 1];
-            for (int i = 0; i <= n; i++) {
-                double a = 2 * Math.PI * i / n, across = 0.105 * Math.sin(a), along = 0.165 * Math.cos(a);
-                ring[i] = flat ? at(0.5 + across, y, z + along) : at(0.5, y + across, z + along);
-                r[i] = 0.038f;
-            }
-            s.tube(ring, r, 5, paint, false);
-            s.tube(new Vector3f[]{flat ? at(0.4, y, z) : at(0.5, y - 0.1, z), flat ? at(0.6, y, z) : at(0.5, y + 0.1, z)}, new float[]{0.03f, 0.03f}, 5, paint, false);
+        for (int k = 0; k < 2; k++) {
+            int z = 8 * k;
+            px(s, 5, 0, z, 7, 2, z + 6, paint);
+            px(s, 9, 0, z, 11, 2, z + 6, paint);
+            px(s, 7, 0, z, 9, 2, z + 1.5, paint);
+            px(s, 7, 0, z + 4.5, 9, 2, z + 6, paint);
+            px(s, 7, 0.5, z + 3.5, 9, 4.5, z + 10.5, dim(paint, 1.3));
         }
     }
 
-    /** El barboten: ancho y bajo, con la garganta en la que encajan los eslabones y el freno alrededor. */
+    /** El barboten: ancho y bajo, con la garganta en la que encajan los eslabones. */
     private static void windlass(Shape3 s, int paint) {
-        s.tube(new Vector3f[]{at(0.5, 0, 0.5), at(0.5, 0.1, 0.5)}, new float[]{0.95f, 0.93f}, 24, paint, false);
-        s.disc(at(0.5, 0.1, 0.5), at(0, 1, 0), 0.93f, 24, paint);
-        double[] y = {0.1, 0.2, 0.22, 0.34, 0.46, 0.48, 0.60, 0.62, 0.70, 0.78}, r = {0.66, 0.66, 0.78, 0.60, 0.78, 0.84, 0.84, 0.74, 0.70, 0.46};
-        Vector3f[] path = new Vector3f[y.length];
-        float[] round = new float[y.length];
-        for (int k = 0; k < y.length; k++) {
-            path[k] = at(0.5, y[k], 0.5);
-            round[k] = (float) r[k];
-        }
-        s.tube(path, round, 24, paint, false);
-        s.disc(at(0.5, 0.78, 0.5), at(0, 1, 0), 0.46f, 24, paint);
-        s.tube(new Vector3f[]{at(0.5, 0.78, 0.5), at(0.5, 0.86, 0.5)}, new float[]{0.20f, 0.17f}, 14, BRASS, false);
-        s.disc(at(0.5, 0.86, 0.5), at(0, 1, 0), 0.17f, 14, BRASS);
+        px(s, -3, 0, -3, 19, 2, 19, paint);
+        px(s, -1, 2, -1, 17, 5, 17, dim(paint, 1.2));
+        px(s, 2, 5, 2, 14, 8, 14, paint);
+        px(s, -1, 8, -1, 17, 11, 17, dim(paint, 1.2));
+        px(s, 3, 11, 3, 13, 13, 13, paint);
+        px(s, 6, 13, 6, 10, 14, 10, BRASS);
     }
 
     private static void box(Shape3 s, double x0, double y0, double z0, double x1, double y1, double z1, int c) {
@@ -261,16 +116,15 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
         s.face(at(x0, y0, z0), at(x1, y0, z0), at(x1, y0, z1), at(x0, y0, z1), at(0, -1, 0), c);
     }
 
-    /** Un cubo de chapa abierto por arriba, de metro y medio de ancho, con su pasamanos. El palo queda detras, pegado. */
+    /** La cofa: un cajon abierto por arriba, pegado a la cara del palo. */
     private static void nest(Shape3 s, int paint) {
-        double z = 0.42;
-        s.tube(new Vector3f[]{at(0.5, 0, z), at(0.5, 1.12, z)}, new float[]{0.70f, 0.76f}, 18, paint, false);
-        s.tube(new Vector3f[]{at(0.5, 0.06, z), at(0.5, 1.12, z)}, new float[]{0.66f, 0.72f}, 18, paint, true);
-        s.disc(at(0.5, 0.06, z), at(0, 1, 0), 0.68f, 18, 0x9C7650);
-        s.disc(at(0.5, 0, z), at(0, -1, 0), 0.70f, 18, paint);
-        s.tube(new Vector3f[]{at(0.5, 1.09, z), at(0.5, 1.10, z), at(0.5, 1.16, z), at(0.5, 1.165, z)}, new float[]{0.76f, 0.79f, 0.79f, 0.71f}, 18, paint, false);
-        // Las escuadras que la sujetan al palo.
-        s.tube(new Vector3f[]{at(0.5, -0.55, 1.05), at(0.5, 0, z + 0.1)}, new float[]{0.06f, 0.09f}, 6, paint, false);
+        px(s, -1, 0, 1, 17, 2, 19, 0x8A6A48);
+        px(s, -1, 2, 1, 17, 15, 3, paint);
+        px(s, -1, 2, 3, 1, 15, 19, paint);
+        px(s, 15, 2, 3, 17, 15, 19, paint);
+        px(s, -2, 15, 0, 18, 16, 3, 0x8A6A48);
+        px(s, -2, 15, 3, 1, 16, 19, 0x8A6A48);
+        px(s, 15, 15, 3, 18, 16, 19, 0x8A6A48);
     }
 
     /**
@@ -306,16 +160,6 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
         }
     }
 
-    private static final net.neoforged.neoforge.client.model.data.ModelProperty<float[]> LIFT = new net.neoforged.neoforge.client.model.data.ModelProperty<>();
-
-    /** La pieza sube entera con la cubierta en la que esta. */
-    @Override
-    public ModelData getModelData(net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos, BlockState state, ModelData data) {
-        Loft.Hull h = Loft.hull(pos);
-        float l = Loft.lift(h, pos, 0.5, 0, 0.5);
-        return Math.abs(l) < 0.002f ? data : data.derive().with(LIFT, new float[]{l, l, l, l, 0}).build();
-    }
-
     /** Las piezas grandes, como las helices, se encogen para que quepan en la casilla. */
     @Override
     public BakedModel applyTransform(net.minecraft.world.item.ItemDisplayContext context, com.mojang.blaze3d.vertex.PoseStack pose, boolean left) {
@@ -341,7 +185,7 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
 
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-        return side != null ? List.of() : HullModel.lifted(made.get(state == null ? Direction.NORTH : state.getValue(FittingBlock.FACING)), data.get(LIFT));
+        return side != null ? List.of() : made.get(state == null ? Direction.NORTH : state.getValue(FittingBlock.FACING));
     }
 
     @Override

@@ -227,8 +227,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
 
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-        float[] up = HullModel.lift(pos);
-        if (upright()) return up == null ? data : data.derive().with(LIFT, up).build();
+        if (upright()) return data;
         List<BlockPos> near = beside(level, pos);
         boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
         Spot here = spot(level, pos, follow(level, pos));
@@ -246,8 +245,6 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         }
         return data.derive().with(RUN, new Run(arms.toArray(new float[0][][]), capped, near.size() != 2 || (pos.getX() + pos.getZ() & 1) == 0, here.ox, here.oz)).build();
     }
-
-    private static final ModelProperty<float[]> LIFT = new ModelProperty<>();
 
     @Override
     public List<BakedModel> getRenderPasses(net.minecraft.world.item.ItemStack stack, boolean fabulous) {
@@ -272,9 +269,9 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         if (side != null) return List.of();
         List<BakedQuad> out = new ArrayList<>();
         switch (block.kind) {
-            case MAST -> column(out, 0.40f);
-            case TOPMAST -> column(out, 0.20f);
-            case STANCHION -> column(out, 0.085f);
+            case MAST -> column(out, 0.375f);
+            case TOPMAST -> column(out, 0.1875f);
+            case STANCHION -> column(out, 0.09375f);
             default -> {
                 Run run = data.get(RUN);
                 if (run == null) run = new Run(new float[][][]{{{0.5f, 0, 0.5f}, {0.25f, 0, 0.5f}, {0, 0, 0.5f}}, {{0.5f, 0, 0.5f}, {0.75f, 0, 0.5f}, {1, 0, 0.5f}}}, false, true, 0, 0);
@@ -291,16 +288,20 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                 else railing(out, run);
             }
         }
-        return upright() ? HullModel.lifted(out, data.get(LIFT)) : out;
+        return out;
     }
 
-    /** Un tubo redondo de arriba abajo del bloque. */
+    /** Un palo de caras rectas, de r de medio grueso, como los troncos y las vallas del juego. */
     private void column(List<BakedQuad> out, float r) {
         Shape3 s = new Shape3(blank, Direction.NORTH);
-        int sides = r > 0.3f ? 20 : r > 0.15f ? 14 : 8;
-        s.tube(new Vector3f[]{Shape3.at(0.5, 0, 0.5), Shape3.at(0.5, 1, 0.5)}, new float[]{r, r}, sides, paint, false);
-        s.disc(Shape3.at(0.5, 1, 0.5), Shape3.at(0, 1, 0), r, sides, paint);
-        s.disc(Shape3.at(0.5, 0, 0.5), Shape3.at(0, -1, 0), r, sides, paint);
+        float a = 0.5f - r, b = 0.5f + r;
+        int c = paint & 0xFFFFFF;
+        float[][] p = {{a, a}, {b, a}, {b, b}, {a, b}};
+        for (int k = 0; k < 4; k++) {
+            float[] u = p[k], v = p[(k + 1) & 3];
+            s.face(Shape3.at(u[0], 0, u[1]), Shape3.at(v[0], 0, v[1]), Shape3.at(v[0], 1, v[1]), Shape3.at(u[0], 1, u[1]), Shape3.at(k == 1 ? 1 : k == 3 ? -1 : 0, 0, k == 0 ? -1 : k == 2 ? 1 : 0), c);
+        }
+        for (int up = 0; up < 2; up++) s.face(Shape3.at(a, up, a), Shape3.at(b, up, a), Shape3.at(b, up, b), Shape3.at(a, up, b), Shape3.at(0, up == 0 ? -1 : 1, 0), c);
         out.addAll(s.out);
     }
 

@@ -9,12 +9,19 @@ public final class Plates {
 
     private final Skin.Cells cells;
     private final Rise rise;
+    /** Si la chapa va en curva, o con los bloques a la vista. */
+    private final boolean curved;
     private final HashMap<Long, float[]> known = new HashMap<>();
     private static final float[] STILL = new float[6];
 
     public Plates(Skin.Cells cells, Rise rise) {
+        this(cells, rise, true);
+    }
+
+    public Plates(Skin.Cells cells, Rise rise, boolean curved) {
         this.cells = cells;
-        this.rise = rise;
+        this.rise = curved ? rise : null;
+        this.curved = curved;
     }
 
     public boolean hull(int x, int y, int z) {
@@ -33,6 +40,7 @@ public final class Plates {
     private float[] corner(int x, int y, int z, int cx, int cz) {
         int end = rise == null ? 0 : plane(x, z) - plane(cx, cz);
         long key = (x & 0xFFFFFL) << 1 | end & 1L | (z & 0xFFFFFL) << 21 | (long) (y & 0xFFFFF) << 41;
+        if (!curved) return STILL;
         float[] v = known.get(key);
         if (v == null) {
             double up = lift(x, y, z, cx, cz);

@@ -61,6 +61,7 @@ public final class Silhouette {
         List<BakedQuad> quads = new ArrayList<>();
         RandomSource random = RandomSource.create(42);
         for (int f = 0; f < 7; f++) quads.addAll(model.getQuads(state, f == 6 ? null : Direction.from3DDataValue(f), random, data, null));
+        quads.replaceAll(q -> Loft.raise(state, pos, q));
         s = made(state, now, quads, state.getBlock() instanceof HullBlock && !(state.getBlock() instanceof FunnelBlock));
         SEEN.put(pos.immutable(), s);
         return s;

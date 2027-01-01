@@ -10,8 +10,8 @@ import java.util.List;
 
 /** Un ojo de buey con su hueco de verdad: la chapa agujereada, el aro de bronce, el tubo que la atraviesa y el cristal metido hacia dentro. */
 final class PortLook {
-    /** El redondo, a trozos. Las esquinas del bloque caen justo en uno de los radios. */
-    private static final int N = 16;
+    /** El redondo, en octogono, que es lo redondo que llega a ser algo en este juego. Las esquinas del bloque caen justo en uno de los radios. */
+    private static final int N = 8;
     private static final float[] COS = new float[N + 1], SIN = new float[N + 1];
     static final float HOLE = 0.215f;
     private static final float RING = 0.045f, LIFT = 0.022f, DEEP = 0.1f;

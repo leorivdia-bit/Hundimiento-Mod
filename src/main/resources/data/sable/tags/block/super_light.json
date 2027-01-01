@@ -141,8 +141,19 @@
     "hundimiento:ancla",
     "hundimiento:ventana_blanca",
     "hundimiento:amurada_blanca",
-    "hundimiento:grua_blanca",
-    "hundimiento:bote_blanco",
-    "hundimiento:pescante_blanco"
+    "hundimiento:plancha_blanca_losa",
+    "hundimiento:plancha_blanca_escalera",
+    "hundimiento:plancha_negra_losa",
+    "hundimiento:plancha_negra_escalera",
+    "hundimiento:plancha_roja_losa",
+    "hundimiento:plancha_roja_escalera",
+    "hundimiento:plancha_gris_losa",
+    "hundimiento:plancha_gris_escalera",
+    "hundimiento:plancha_crema_losa",
+    "hundimiento:plancha_crema_escalera",
+    "hundimiento:teca_losa",
+    "hundimiento:teca_escalera",
+    "hundimiento:tingladillo_blanco_losa",
+    "hundimiento:tingladillo_blanco_escalera"
   ]
 }

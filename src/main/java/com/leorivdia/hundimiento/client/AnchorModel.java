@@ -30,8 +30,7 @@ final class AnchorModel extends BakedModelWrapper<BakedModel> {
         Direction d = state.getValue(AnchorBlock.FACING);
         BlockPos back = pos.relative(d.getOpposite());
         float[] c = Loft.plates(level, back).face(back.getX(), back.getY(), back.getZ(), d.get3DDataValue());
-        float up = Loft.lift(Loft.hull(pos), pos, 0.5, 0.5, 0.5);
-        float[] m = {0, up, 0};
+        float[] m = new float[3];
         if (c != null) {
             int a = d.getAxis() == Direction.Axis.X ? 0 : 2;
             float mean = (c[a] + c[6 + a] + c[12 + a] + c[18 + a]) / 4;

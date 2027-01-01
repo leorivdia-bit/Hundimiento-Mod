@@ -13,6 +13,10 @@
     "hundimiento:tingladillo_roble",
     "hundimiento:tingladillo_blanco",
     "hundimiento:tingladillo_azul",
-    "hundimiento:tingladillo_verde"
+    "hundimiento:tingladillo_verde",
+    "hundimiento:teca_losa",
+    "hundimiento:teca_escalera",
+    "hundimiento:tingladillo_blanco_losa",
+    "hundimiento:tingladillo_blanco_escalera"
   ]
 }

@@ -14,6 +14,8 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
@@ -120,7 +122,7 @@ public final class Loft {
                     break;
                 }
         }
-        return new Hull(Rise.of(alongX, first, high), alongX, middle, now);
+        return new Hull(com.leorivdia.hundimiento.Config.CASCO_CURVO.get() ? Rise.of(alongX, first, high) : null, alongX, middle, now);
     }
 
     private static Memo memo(BlockAndTintGetter near, BlockPos pos) {
@@ -133,7 +135,7 @@ public final class Loft {
             m.born = clock;
             m.hull = hull;
             m.cells.clear();
-            m.plates = new Plates(m::cell, hull.rise);
+            m.plates = new Plates(m::cell, hull.rise, com.leorivdia.hundimiento.Config.CASCO_CURVO.get());
         }
         m.near = near;
         return m;
@@ -158,5 +160,29 @@ public final class Loft {
         if (Double.isNaN(h.middle) || Corners.AXIS[face] != axis) return false;
         double off = (h.alongX ? pos.getZ() : pos.getX()) + 0.5 - h.middle;
         return off * Corners.SIGN[face] < 0;
+    }
+
+    private static final class Raised {
+        long pos = Long.MIN_VALUE, born;
+        float[] l;
+    }
+
+    private static final ThreadLocal<Raised> RAISED = ThreadLocal.withInitial(Raised::new);
+
+    /** Si esa pieza ya sale de su modelo puesta en la curva. */
+    private static boolean placed(BlockState s) {
+        return s.getBlock() instanceof HullBlock h && h.style.plated && !(h instanceof com.leorivdia.hundimiento.plate.FunnelBlock) || s.getBlock() instanceof TrimBlock t && t.curved();
+    }
+
+    /** Todo lo que va a bordo, sea de quien sea el bloque, sube con el arrufo lo mismo que la cubierta en la que esta: si no, las puertas y los muebles de las puntas quedarian a medio suelo. */
+    public static BakedQuad raise(BlockState s, BlockPos pos, BakedQuad q) {
+        Raised r = RAISED.get();
+        long key = pos.asLong(), now = System.nanoTime();
+        if (r.pos != key || now - r.born > 200_000_000L) {
+            r.pos = key;
+            r.born = now;
+            r.l = placed(s) ? null : HullModel.lift(pos);
+        }
+        return r.l == null ? q : HullModel.lifted(java.util.List.of(q), r.l).getFirst();
     }
 }
