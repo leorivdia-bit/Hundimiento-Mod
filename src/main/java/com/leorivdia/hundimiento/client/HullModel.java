@@ -49,9 +49,14 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
 
     private final List<BakedQuad>[][] faces;
     private final boolean staggered;
+    /** La chapa pintada de los techos, si es una cubierta. */
+    private final List<BakedQuad> @Nullable [][] ceiling;
+    /** Los cantos que dan a la chapa del casco, en un bit cada uno. */
+    private static final ModelProperty<Integer> EDGE = new ModelProperty<>();
 
-    private HullModel(BakedModel plain, List<BakedQuad>[][] faces, boolean staggered) {
+    private HullModel(BakedModel plain, List<BakedQuad>[][] faces, boolean staggered, List<BakedQuad> @Nullable [][] ceiling) {
         super(plain);
+        this.ceiling = ceiling;
         this.faces = faces;
         this.staggered = staggered;
     }
@@ -64,10 +69,11 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
         // Los techos de un barco van pintados de blanco, sea de lo que sea la cubierta por arriba.
         if (block.style.role == com.leorivdia.hundimiento.plate.Hulls.Role.STEEL_DECK) {
             List<BakedQuad>[][] deck = READY.computeIfAbsent(block.style.art, art -> bake(art, false, sprites)).clone();
-            deck[Direction.DOWN.get3DDataValue()] = READY.computeIfAbsent("techo", art -> bake("soldada", false, 1, sprites))[Direction.DOWN.get3DDataValue()];
-            return new HullModel(plain, deck, block.style.staggered);
+            List<BakedQuad>[][] white = READY.computeIfAbsent("techo", art -> bake("soldada", false, 1, sprites));
+            deck[Direction.DOWN.get3DDataValue()] = white[Direction.DOWN.get3DDataValue()];
+            return new HullModel(plain, deck, block.style.staggered, white);
         }
-        return new HullModel(plain, READY.computeIfAbsent(block.style.art, art -> bake(art, false, sprites)), block.style.staggered);
+        return new HullModel(plain, READY.computeIfAbsent(block.style.art, art -> bake(art, false, sprites)), block.style.staggered, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -139,6 +145,12 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
         com.leorivdia.hundimiento.core.Plates plates = Loft.plates(level, pos);
         float[] low = plates.hem(pos.getX(), pos.getY(), pos.getZ(), pos.getY()), high = plates.hem(pos.getX(), pos.getY() + 1, pos.getZ(), pos.getY());
         if (low != null || high != null) out.with(HEM, new float[][]{low, high});
+        // El canto de una cubierta que da a la chapa no se ve, salvo por alguna rendija de la curva: que por ahi asome pintura blanca, y no madera.
+        if (ceiling != null) {
+            int edge = 0;
+            for (Direction d : Direction.Plane.HORIZONTAL) if (SkinLook.at(level, pos.relative(d)).getBlock() instanceof HullBlock h && h.style.plated) edge |= 1 << d.get3DDataValue();
+            if (edge != 0) out.with(EDGE, edge);
+        }
         return out.build();
     }
 
@@ -146,7 +158,8 @@ final class HullModel extends BakedModelWrapper<BakedModel> {
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
         if (side == null) return List.of();
         BlockPos pos = data.get(WHERE);
-        List<BakedQuad> quads = faces[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, false)];
+        Integer edge = ceiling == null ? null : data.get(EDGE);
+        List<BakedQuad> quads = (edge != null && (edge >> side.get3DDataValue() & 1) != 0 ? ceiling : faces)[side.get3DDataValue()][pos == null ? 4 : piece(pos, side, staggered, false)];
         float[][] hem = side.getAxis() == Direction.Axis.Y ? data.get(HEM) : null;
         float[] h = hem == null ? null : hem[side == Direction.UP ? 1 : 0];
         if (h == null) return quads;

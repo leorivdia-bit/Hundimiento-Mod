@@ -18,3 +18,4 @@ toldilla 20 32 28 12 28 18 40
 babor-proa -30 24 196 3 21 200 60
 babor-popa -32 27 70 3 22 84 50
 foto-clasica -14 22 300 15 20 235 60
+techo-paseo 30 24.5 220 24 28.5 207 40
