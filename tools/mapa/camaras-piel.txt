@@ -18,3 +18,5 @@ codaste 10 14 -8 2 15 4 40
 cofa-cerca 4 42 236 0 40.5 228 30
 manguerote 13 32 214 8 30.5 208 30
 bitas 2 25 262 5 23 256 30
+popa-cerca 24 12 -6 15.5 13 4 40
+popa-debajo 15.5 11 -9 15.5 15 4 40

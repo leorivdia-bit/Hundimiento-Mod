@@ -458,7 +458,7 @@ final class Mire {
         moved += floor.silt.press(print, x0, z0, w, d, low, high, crown, way.x * lead, way.z * lead, KEEP, stoppedAt >= 0 || sunk > 0.3 && pace < 1 && Math.abs(way.y) < 1 && !sliding && hitAt >= 0 && age - hitAt > 80);
         stride = Math.max(1, (found + MOST - 1) / MOST);
         each = stride;
-        double sum = 0, into = 0, mx = 0, mz = 0, xx = 0, zz = 0, xz = 0, xh = 0, zh = 0;
+        double sum = 0, into = 0;
         for (int k = 0, n = 0; k < w * d; k++) {
             if (Float.isNaN(low[k]) || n++ % stride != 0) continue;
             int i = k % w, j = k / w;
@@ -466,13 +466,6 @@ final class Mire {
             if (known > first) first = known;
             if (low[k] > first) continue;
             sum += first;
-            mx += i;
-            mz += j;
-            xx += i * i;
-            zz += j * j;
-            xz += i * j;
-            xh += i * first;
-            zh += j * first;
             if (points == px.length) {
                 px = java.util.Arrays.copyOf(px, 2 * points);
                 py = java.util.Arrays.copyOf(py, 2 * points);
@@ -506,8 +499,25 @@ final class Mire {
         sunk = points == 0 ? 0 : into * stride / Math.max(points * stride, 0.8 * area);
         // Hacia donde cae el terreno que tiene debajo.
         slide.set(0, 0, 0);
-        if (points > 30) {
-            double n = points, a11 = xx - mx * mx / n, a22 = zz - mz * mz / n, a12 = xz - mx * mz / n, b1 = xh - mx * sum / n, b2 = zh - mz * sum / n, det = a11 * a22 - a12 * a12;
+        if (points > 0 && found > 30) {
+            // Toda su planta, y no solo donde toca: un casco que llega derecho a una cuesta apoya primero el canto de arriba, y con eso solo parecia que el fondo era llano.
+            double n = 0, sx0 = 0, sz0 = 0, sh = 0, sxx = 0, szz = 0, sxz = 0, sxh = 0, szh = 0;
+            for (int k = 0; k < 49; k++) {
+                double i = (w - 1) * (0.5 + k % 7) / 7, j = (d - 1) * (0.5 + k / 7) / 7, h = floor.silt.first(x0 + (int) i, z0 + (int) j);
+                if (Double.isNaN(h)) continue;
+                i = (int) i;
+                j = (int) j;
+                n++;
+                sx0 += i;
+                sz0 += j;
+                sh += h;
+                sxx += i * i;
+                szz += j * j;
+                sxz += i * j;
+                sxh += i * h;
+                szh += j * h;
+            }
+            double a11 = sxx - sx0 * sx0 / n, a22 = szz - sz0 * sz0 / n, a12 = sxz - sx0 * sz0 / n, b1 = sxh - sx0 * sh / n, b2 = szh - sz0 * sh / n, det = a11 * a22 - a12 * a12;
             if (det > 1e-3 * a11 * a22 && a11 > 0 && a22 > 0) {
                 double sx = (b1 * a22 - b2 * a12) / det, sz = (b2 * a11 - b1 * a12) / det, steep = Math.hypot(sx, sz);
                 // Con menos de unos veintitres grados no arranca; una vez que resbala, la arena removida lo frena mucho menos y no para hasta que la
