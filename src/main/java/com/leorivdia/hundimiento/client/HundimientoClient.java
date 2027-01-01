@@ -63,7 +63,11 @@ public final class HundimientoClient {
             java.util.Map<net.minecraft.resources.ResourceLocation, com.leorivdia.hundimiento.plate.ShapedPlate> shaped = new java.util.HashMap<>();
             for (var b : com.leorivdia.hundimiento.plate.Hulls.SHAPED.values()) shaped.put(b.getId(), b.get());
             java.util.Map<com.leorivdia.hundimiento.plate.ShapedPlate, ShapedModel> drawn = new java.util.HashMap<>();
+            java.util.Map<net.minecraft.resources.ResourceLocation, com.leorivdia.hundimiento.plate.TrimBlock> trim = new java.util.HashMap<>();
+            for (var b : com.leorivdia.hundimiento.plate.Hulls.TRIM) trim.put(b.getId(), b.get());
             event.getModels().replaceAll((id, model) -> {
+                var thin = trim.get(id.id());
+                if (thin != null) return new TrimModel(model, thin, event.getTextureGetter());
                 var plate = shaped.get(id.id());
                 if (plate != null) return "inventory".equals(id.getVariant()) ? model : drawn.computeIfAbsent(plate, b -> new ShapedModel(model, b, event.getTextureGetter()));
                 var block = hulls.get(id.id());

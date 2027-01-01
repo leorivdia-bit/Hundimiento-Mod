@@ -90,6 +90,15 @@
     "hundimiento:plancha_portillo_white",
     "hundimiento:plancha_conformada_filete",
     "hundimiento:plancha_conformada_portillo_black",
-    "hundimiento:plancha_conformada_portillo_white"
+    "hundimiento:plancha_conformada_portillo_white",
+    "hundimiento:regala_blanca",
+    "hundimiento:regala_negra",
+    "hundimiento:barandilla_blanca",
+    "hundimiento:palo_ocre",
+    "hundimiento:palo_ocre_fino",
+    "hundimiento:palo_blanco",
+    "hundimiento:palo_blanco_fino",
+    "hundimiento:ancla",
+    "hundimiento:ventana_blanca"
   ]
 }

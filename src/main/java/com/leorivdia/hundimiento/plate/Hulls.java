@@ -106,6 +106,11 @@ public final class Hulls {
         }
     }
 
+    /** Regalas, barandillas y palos. */
+    public static final List<DeferredBlock<TrimBlock>> TRIM = new ArrayList<>();
+    public static final DeferredBlock<net.minecraft.world.level.block.TransparentBlock> WINDOW;
+    public static final DeferredBlock<AnchorBlock> ANCHOR;
+
     public static final Map<Marked, DeferredBlock<ShapedPlate>> SHAPED = new EnumMap<>(Marked.class);
 
     private static BlockBehaviour.Properties plating(DyeColor dye) {
@@ -122,7 +127,7 @@ public final class Hulls {
             case ORANGE -> 0xC4622A;
             case MAGENTA -> 0x9C3E84;
             case LIGHT_BLUE -> 0x5E9CC4;
-            case YELLOW -> 0xDCA95E;
+            case YELLOW -> 0xC79A5C;
             case LIME -> 0x6FA23A;
             case PINK -> 0xD48C98;
             case GRAY -> 0x4C5054;
@@ -153,6 +158,16 @@ public final class Hulls {
             SHAPED.put(m, block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }
+        for (Object[] t : new Object[][]{{"regala_blanca", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.WHITE)}, {"regala_negra", TrimBlock.Kind.RAIL_CAP, paint(DyeColor.BLACK)}, {"barandilla_blanca", TrimBlock.Kind.RAILING, 0xF4F4F0},
+                {"palo_ocre", TrimBlock.Kind.MAST, 0xB9824A}, {"palo_ocre_fino", TrimBlock.Kind.TOPMAST, 0xB9824A}, {"palo_blanco", TrimBlock.Kind.MAST, 0xF0F0EC}, {"palo_blanco_fino", TrimBlock.Kind.TOPMAST, 0xF0F0EC}}) {
+            DeferredBlock<TrimBlock> block = BLOCKS.registerBlock((String) t[0], q -> new TrimBlock(q, (TrimBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(2, 5).noOcclusion().dynamicShape());
+            TRIM.add(block);
+            SHOWN.add(ITEMS.registerSimpleBlockItem(block));
+        }
+        WINDOW = BLOCKS.registerBlock("ventana_blanca", net.minecraft.world.level.block.TransparentBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).sound(SoundType.GLASS).strength(1, 2).noOcclusion());
+        SHOWN.add(ITEMS.registerSimpleBlockItem(WINDOW));
+        ANCHOR = BLOCKS.registerBlock("ancla", AnchorBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.ANVIL).strength(4, 8).noOcclusion());
+        SHOWN.add(ITEMS.registerSimpleBlockItem(ANCHOR));
         TABS.register("barcos", () -> CreativeModeTab.builder().title(Component.translatable("itemGroup.hundimiento")).icon(() -> HelmBlock.ITEM.get().getDefaultInstance()).displayItems((where, out) -> {
             out.accept(HelmBlock.ITEM.get());
             out.accept(HelmBlock.BOILER_ITEM.get());

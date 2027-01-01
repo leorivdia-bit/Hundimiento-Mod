@@ -323,5 +323,14 @@
   "block.hundimiento.plancha_conformada_filete": "Plancha conformada con filete dorado",
   "block.hundimiento.plancha_conformada_portillo_black": "Plancha conformada negra con portillo",
   "block.hundimiento.plancha_conformada_portillo_white": "Plancha conformada blanca con portillo",
-  "block.hundimiento.plancha_conformada_yellow": "Plancha conformada amarilla"
+  "block.hundimiento.plancha_conformada_yellow": "Plancha conformada amarilla",
+  "block.hundimiento.regala_blanca": "Regala blanca",
+  "block.hundimiento.regala_negra": "Regala negra",
+  "block.hundimiento.barandilla_blanca": "Barandilla de barco",
+  "block.hundimiento.palo_ocre": "Palo de barco",
+  "block.hundimiento.palo_ocre_fino": "Mastelero",
+  "block.hundimiento.ventana_blanca": "Ventana de barco blanca",
+  "block.hundimiento.palo_blanco": "Tubo blanco de barco",
+  "block.hundimiento.palo_blanco_fino": "Puntal blanco fino",
+  "block.hundimiento.ancla": "Ancla de barco"
 }

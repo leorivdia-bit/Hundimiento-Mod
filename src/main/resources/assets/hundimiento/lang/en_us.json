@@ -323,5 +323,14 @@
   "block.hundimiento.plancha_conformada_filete": "Gold-striped Shaped Hull Plate",
   "block.hundimiento.plancha_conformada_portillo_black": "Black Shaped Plate with Porthole",
   "block.hundimiento.plancha_conformada_portillo_white": "White Shaped Plate with Porthole",
-  "block.hundimiento.plancha_conformada_yellow": "Yellow Shaped Hull Plate"
+  "block.hundimiento.plancha_conformada_yellow": "Yellow Shaped Hull Plate",
+  "block.hundimiento.regala_blanca": "White Gunwale",
+  "block.hundimiento.regala_negra": "Black Gunwale",
+  "block.hundimiento.barandilla_blanca": "Ship Railing",
+  "block.hundimiento.palo_ocre": "Ship Mast",
+  "block.hundimiento.palo_ocre_fino": "Ship Topmast",
+  "block.hundimiento.ventana_blanca": "White Ship Window",
+  "block.hundimiento.palo_blanco": "White Ship Tube",
+  "block.hundimiento.palo_blanco_fino": "Thin White Stanchion",
+  "block.hundimiento.ancla": "Ship Anchor"
 }

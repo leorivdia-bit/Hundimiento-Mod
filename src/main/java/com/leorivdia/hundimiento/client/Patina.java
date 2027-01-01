@@ -428,8 +428,8 @@ public final class Patina {
         SoundType sound = state.getSoundType();
         String name = BuiltInRegistries.BLOCK.getKey(block).getPath();
         if (Toughness.isSoil(state) && !name.contains("snow") || name.contains("coral") || name.contains("kelp") || name.contains("seagrass") || name.contains("sediment") || sound == SoundType.GRASS || sound == SoundType.WET_GRASS) return NONE;
-        if (name.contains("gold") || name.contains("brass") || name.contains("rose_quartz")) return NONE;
-        if (block instanceof WeatheringCopper || name.contains("copper") || sound == SoundType.COPPER) return Tint.COPPER;
+        // Nada se libra: los dorados y el laton se cubren de una costra verdosa, como el cobre.
+        if (name.contains("gold") || name.contains("brass") || block instanceof WeatheringCopper || name.contains("copper") || sound == SoundType.COPPER) return Tint.COPPER;
         if (sound == SoundType.GLASS) return Tint.GLASS;
         if (name.contains("carpet") || state.is(BlockTags.BEDS) || state.is(BlockTags.BANNERS)) return Tint.CLOTH;
         if (state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS) || sound == SoundType.WOOD || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD || sound == SoundType.NETHER_WOOD) return Tint.WOOD;

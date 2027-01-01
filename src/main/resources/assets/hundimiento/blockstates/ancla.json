@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "hundimiento:block/ancla",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "hundimiento:block/ancla",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "hundimiento:block/ancla",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "hundimiento:block/ancla",
+      "y": 270
+    }
+  }
+}
