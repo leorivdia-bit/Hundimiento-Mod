@@ -156,6 +156,10 @@
     "hundimiento:teca_losa",
     "hundimiento:teca_escalera",
     "hundimiento:tingladillo_blanco_losa",
-    "hundimiento:tingladillo_blanco_escalera"
+    "hundimiento:tingladillo_blanco_escalera",
+    "hundimiento:plancha_conformada_gray",
+    "hundimiento:plancha_conformada_light_gray",
+    "hundimiento:plancha_conformada_blue",
+    "hundimiento:plancha_conformada_green"
   ]
 }

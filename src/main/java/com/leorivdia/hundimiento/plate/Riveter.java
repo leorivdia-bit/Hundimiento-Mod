@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.List;
 
-/** La remachadora: cambia la lana, el hormigon o la terracota de un casco por planchas del mismo color, sin tener que rehacer el barco. */
+/** La remachadora: alisa un casco hecho con bloques, de escalones a chapa en curva, y lo devuelve a bloques si se usa agachado. Tambien cambia la lana, el hormigon o la terracota de un casco por planchas del mismo color, sin tener que rehacer el barco. */
 public final class Riveter extends Item {
     public Riveter(Properties properties) {
         super(properties);
@@ -26,12 +26,25 @@ public final class Riveter extends Item {
     public InteractionResult useOn(UseOnContext context) {
         BlockPos pos = context.getClickedPos();
         BlockState state = context.getLevel().getBlockState(pos);
-        if (Refit.plate(state) == null) return InteractionResult.PASS;
+        boolean hull = state.getBlock() instanceof HullBlock h && Hulls.shaped(h) != null;
+        if (!hull && Refit.plate(state) == null) return InteractionResult.PASS;
         if (!(context.getLevel() instanceof ServerLevel level)) return InteractionResult.SUCCESS;
-        // Agachado, solo ese bloque; de pie, todo lo que haya pegado que sea de casco.
-        int done = Refit.convert(level, pos, context.isSecondaryUseActive() ? 1 : Refit.MOST);
+        boolean back = context.isSecondaryUseActive();
+        String said;
+        int done;
+        if (!hull) {
+            // Lana, hormigon o terracota: primero se cambia por chapa; con otro clic se alisa.
+            done = Refit.convert(level, pos, back ? 1 : Refit.MOST);
+            said = "hecho";
+        } else if (back) {
+            done = Refit.square(level, pos);
+            said = "recto";
+        } else {
+            done = Refit.smooth(level, pos);
+            said = done > 0 ? "alisado" : "nada";
+        }
         level.playSound(null, context.getClickLocation().x, context.getClickLocation().y, context.getClickLocation().z, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.6f, 1.5f);
-        if (context.getPlayer() != null && done > 1) context.getPlayer().displayClientMessage(Component.translatable("item.hundimiento.remachadora.hecho", done), true);
+        if (context.getPlayer() != null && (hull || done > 1)) context.getPlayer().displayClientMessage(Component.translatable("item.hundimiento.remachadora." + said, done), true);
         return InteractionResult.CONSUME;
     }
 

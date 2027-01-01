@@ -101,6 +101,12 @@ public class ShapedPlate extends HullBlock {
         return false;
     }
 
+    /** Estas planchas las hace la remachadora: en la mano se lleva el bloque recto del que salen. */
+    @Override
+    public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level, BlockPos pos, BlockState state) {
+        return new net.minecraft.world.item.ItemStack(Hulls.straight(this));
+    }
+
     /** Al ponerla mira que hay alrededor: cada esquina sale lo que la media de los bloques que la tocan. */
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {

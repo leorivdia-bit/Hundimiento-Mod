@@ -93,6 +93,7 @@ public final class Hulls {
     /** Planchas curvadas en frio, a la forma del casco. Cada una tiene mas de tres mil formas: solo en los colores de una obra viva y una obra muerta. */
     public enum Marked {
         BLACK("black", DyeColor.BLACK, HullBlock.Mark.NONE), WHITE("white", DyeColor.WHITE, HullBlock.Mark.NONE), RED("red", DyeColor.RED, HullBlock.Mark.NONE), YELLOW("yellow", DyeColor.YELLOW, HullBlock.Mark.NONE),
+        GRAY("gray", DyeColor.GRAY, HullBlock.Mark.NONE), LIGHT_GRAY("light_gray", DyeColor.LIGHT_GRAY, HullBlock.Mark.NONE), BLUE("blue", DyeColor.BLUE, HullBlock.Mark.NONE), GREEN("green", DyeColor.GREEN, HullBlock.Mark.NONE),
         STRIPE("filete", DyeColor.BLACK, HullBlock.Mark.STRIPE), PORT_BLACK("portillo_black", DyeColor.BLACK, HullBlock.Mark.PORT), PORT_WHITE("portillo_white", DyeColor.WHITE, HullBlock.Mark.PORT),
         /** Como un ojo de buey en todo, pero cuadrada: la ventana de un salon o de un puente. */
         WINDOW_WHITE("ventana_white", DyeColor.WHITE, HullBlock.Mark.PORT);
@@ -196,8 +197,44 @@ public final class Hulls {
             out.accept(HelmBlock.BOILER_ITEM.get());
             out.accept(HelmBlock.ENGINE_ITEM.get());
             out.accept(RIVETER.get());
-            for (DeferredItem<BlockItem> i : SHOWN) out.accept(i.get());
+            for (String id : Hulls.TAB) out.accept(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(Hundimiento.MOD_ID, id)));
         }).build());
+    }
+
+    /**
+     * Lo que se ensena en la pestana, en el orden en que se construye un barco. Lo demas sigue existiendo, para los mundos que lo tengan puesto, pero no estorba: eran variantes casi iguales, o
+     * piezas que ya pone sola la remachadora.
+     */
+    public static final List<String> TAB = List.of(
+            // El casco
+            "plancha_remachada_black", "plancha_remachada_white", "plancha_remachada_red", "plancha_remachada_gray", "plancha_remachada_light_gray", "plancha_remachada_blue", "plancha_remachada_green", "plancha_remachada_yellow", "plancha_filete",
+            "plancha_negra_losa", "plancha_negra_escalera", "plancha_blanca_losa", "plancha_blanca_escalera", "plancha_roja_losa", "plancha_roja_escalera", "plancha_gris_losa", "plancha_gris_escalera",
+            // Ojos de buey y ventanas
+            "plancha_portillo_black", "plancha_portillo_white", "plancha_ventana_white",
+            // Cubiertas y mamparos
+            "cubierta_teca", "cubierta_pino", "cubierta_acero", "cubierta_acero_roja", "cubierta_antideslizante_verde", "teca_losa", "teca_escalera", "mamparo", "doble_fondo",
+            // Barcos de madera y de vela
+            "tablazon_roble", "tablazon_embreada", "tablazon_blanca", "tingladillo_roble", "tingladillo_blanco", "tingladillo_blanco_losa", "tingladillo_blanco_escalera", "forro_cobre", "vela_white",
+            // Bordas, palos y gruas
+            "barandilla_blanca", "amurada_blanca", "regala_blanca", "palo_ocre", "palo_ocre_fino", "palo_blanco", "palo_blanco_fino", "pluma_blanca",
+            // Chimeneas
+            "chimenea_ocre", "chimenea_negra", "chimenea_roja", "chimenea_blanca",
+            // Pertrechos
+            "ancla", "cadena_ancla", "molinete_negro", "cabrestante_negro", "bita_negra", "manguerote_blanco", "cofa_ocre", "helice_tres", "helice_cuatro", "contenedor_red", "contenedor_blue", "contenedor_orange");
+
+    /** La plancha en curva de ese color y esa clase, o null si no la hay. */
+    public static @Nullable ShapedPlate shaped(HullBlock flat) {
+        if (flat instanceof ShapedPlate s) return s;
+        if (flat.style != Style.REMACHADA || flat instanceof FunnelBlock) return null;
+        for (Map.Entry<Marked, DeferredBlock<ShapedPlate>> e : SHAPED.entrySet()) if (e.getKey().dye == flat.dye && e.getKey().mark == flat.mark && (e.getKey() == Marked.WINDOW_WHITE) == flat.square()) return e.getValue().get();
+        return null;
+    }
+
+    /** El bloque recto del que sale una plancha en curva. */
+    public static HullBlock straight(ShapedPlate plate) {
+        if (plate.mark == HullBlock.Mark.NONE) return get(Style.REMACHADA, plate.dye);
+        for (DeferredBlock<HullBlock> b : ALL) if (b.get().mark == plate.mark && b.get().dye == plate.dye && b.get().square() == plate.square()) return b.get();
+        return get(Style.REMACHADA, plate.dye);
     }
 
     private Hulls() {

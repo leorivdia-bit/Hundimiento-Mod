@@ -43,6 +43,8 @@ final class SkinLook {
             if (k.getBlock() instanceof ShapedPlate)
                 return Skin.plate(k.getValue(ShapedPlate.FACING).ordinal(), k.getValue(ShapedPlate.A), k.getValue(ShapedPlate.B), k.getValue(ShapedPlate.C), k.getValue(ShapedPlate.D));
 if (k.getBlock() instanceof HullBlock h && h.style.plated) return Skin.CUBE;
+            // Una ventana es pared: la chapa de al lado sigue por detras de su marco, no se cierra como si ahi acabase el barco.
+            if (k.is(com.leorivdia.hundimiento.plate.Hulls.WINDOW.get())) return com.leorivdia.hundimiento.core.Corners.SOLID;
             return k.canOcclude() && net.minecraft.world.level.block.Block.isShapeFullBlock(k.getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) ? com.leorivdia.hundimiento.core.Corners.SOLID : Skin.EMPTY;
         });
     }

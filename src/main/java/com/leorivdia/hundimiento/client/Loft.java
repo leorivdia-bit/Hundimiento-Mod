@@ -52,6 +52,13 @@ public final class Loft {
             if (c == -1) cells.put(key, c = SkinLook.code(SkinLook.at(near, at.set(x, y, z))));
             return c;
         }
+
+        int whole(int x, int y, int z) {
+            int c = cell(x, y, z);
+            if (c != Skin.EMPTY || GONE.isEmpty()) return c;
+            Integer g = GONE.get(BlockPos.asLong(x, y, z));
+            return g == null ? c : g;
+        }
     }
 
     private static final ThreadLocal<Memo> MEMO = ThreadLocal.withInitial(() -> {
@@ -68,9 +75,38 @@ public final class Loft {
     }
 
     /** Un bloque de casco ha cambiado. */
-    public static void changed(BlockState before, BlockState after) {
+    public static void changed(BlockPos pos, BlockState before, BlockState after) {
+        remember(pos, before, after);
         CHANGES.incrementAndGet();
         if (stripe(before) || stripe(after)) STRIPES.incrementAndGet();
+    }
+
+    /** La chapa que se ha perdido, con la forma que tenia, y la que se acaba de poner, con su hora. */
+    private static final Map<Long, Integer> GONE = new ConcurrentHashMap<>();
+    private static final Map<Long, Long> FRESH = new ConcurrentHashMap<>();
+
+    /** Un hueco no cambia la forma de lo que queda en pie. En cuanto cerca se pone chapa nueva, o la que habia cambia de sitio porque el casco se dobla, lo que habia antes deja de contar. */
+    private static void remember(BlockPos pos, BlockState before, BlockState after) {
+        boolean had = Corners.hull(SkinLook.code(before)), has = Corners.hull(SkinLook.code(after));
+        if (had == has) return;
+        long now = System.nanoTime();
+        if (has) {
+            if (FRESH.size() > 50_000) FRESH.clear();
+            FRESH.put(pos.asLong(), now);
+            if (!GONE.isEmpty()) for (BlockPos q : BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))) GONE.remove(q.asLong());
+            return;
+        }
+        if (!FRESH.isEmpty()) for (BlockPos q : BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))) {
+            Long born = FRESH.get(q.asLong());
+            if (born != null && now - born < 3_000_000_000L) return;
+        }
+        if (GONE.size() > 200_000) GONE.clear();
+        GONE.put(pos.asLong(), SkinLook.code(before));
+    }
+
+    /** Si ahi habia chapa y se ha perdido. */
+    static boolean gone(BlockPos pos) {
+        return !GONE.isEmpty() && GONE.containsKey(pos.asLong());
     }
 
     private static boolean stripe(BlockState s) {
@@ -123,7 +159,7 @@ public final class Loft {
             m.born = clock;
             m.hull = hull;
             m.cells.clear();
-            m.plates = new Plates(m::cell, hull.rise, com.leorivdia.hundimiento.Config.CASCO_CURVO.get());
+            m.plates = new Plates(m::cell, m::whole, hull.rise, com.leorivdia.hundimiento.Config.CASCO_CURVO.get());
         }
         m.near = near;
         return m;

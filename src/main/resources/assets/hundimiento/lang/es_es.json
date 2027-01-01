@@ -313,8 +313,8 @@
   "block.hundimiento.vela_black": "Lona de vela negra",
   "itemGroup.hundimiento": "Hundimiento: barcos",
   "item.hundimiento.remachadora": "Remachadora",
-  "item.hundimiento.remachadora.uso": "Clic en un casco de lana, hormigón o terracota: lo cambia por planchas del mismo color",
-  "item.hundimiento.remachadora.agachado": "Agachado: solo ese bloque",
+  "item.hundimiento.remachadora.uso": "Clic en el casco: lo alisa entero, de escalones a curva. También cambia la lana, el hormigón y la terracota por chapa",
+  "item.hundimiento.remachadora.agachado": "Agachado: vuelve a bloques rectos, para seguir construyendo",
   "item.hundimiento.remachadora.hecho": "%s planchas colocadas",
   "block.hundimiento.plancha_conformada_black": "Plancha conformada negra",
   "block.hundimiento.plancha_conformada_white": "Plancha conformada blanca",
@@ -365,5 +365,12 @@
   "block.hundimiento.teca_losa": "Losa de teca",
   "block.hundimiento.teca_escalera": "Escalera de teca",
   "block.hundimiento.tingladillo_blanco_losa": "Losa de tingladillo blanco",
-  "block.hundimiento.tingladillo_blanco_escalera": "Escalera de tingladillo blanco"
+  "block.hundimiento.tingladillo_blanco_escalera": "Escalera de tingladillo blanco",
+  "block.hundimiento.plancha_conformada_gray": "Plancha conformada gris",
+  "block.hundimiento.plancha_conformada_light_gray": "Plancha conformada gris claro",
+  "block.hundimiento.plancha_conformada_blue": "Plancha conformada azul marino",
+  "block.hundimiento.plancha_conformada_green": "Plancha conformada verde",
+  "item.hundimiento.remachadora.alisado": "Casco alisado: %s planchas en curva",
+  "item.hundimiento.remachadora.recto": "De vuelta a bloques: %s planchas",
+  "item.hundimiento.remachadora.nada": "Este casco no tiene escalones que alisar"
 }

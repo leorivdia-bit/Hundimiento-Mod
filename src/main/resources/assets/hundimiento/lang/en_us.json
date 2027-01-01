@@ -313,8 +313,8 @@
   "block.hundimiento.vela_black": "Black Sailcloth",
   "itemGroup.hundimiento": "Hundimiento: Ships",
   "item.hundimiento.remachadora": "Rivet Gun",
-  "item.hundimiento.remachadora.uso": "Click a wool, concrete or terracotta hull to turn it into plating of the same colour",
-  "item.hundimiento.remachadora.agachado": "Sneaking: only that block",
+  "item.hundimiento.remachadora.uso": "Click a hull to smooth it, from steps to curves. Also turns wool, concrete and terracotta into plating",
+  "item.hundimiento.remachadora.agachado": "Sneaking: back to straight blocks, to keep building",
   "item.hundimiento.remachadora.hecho": "%s plates riveted",
   "block.hundimiento.plancha_conformada_black": "Black Shaped Hull Plate",
   "block.hundimiento.plancha_conformada_white": "White Shaped Hull Plate",
@@ -365,5 +365,12 @@
   "block.hundimiento.teca_losa": "Teak slab",
   "block.hundimiento.teca_escalera": "Teak stairs",
   "block.hundimiento.tingladillo_blanco_losa": "White clinker slab",
-  "block.hundimiento.tingladillo_blanco_escalera": "White clinker stairs"
+  "block.hundimiento.tingladillo_blanco_escalera": "White clinker stairs",
+  "block.hundimiento.plancha_conformada_gray": "Gray Shaped Hull Plate",
+  "block.hundimiento.plancha_conformada_light_gray": "Light Gray Shaped Hull Plate",
+  "block.hundimiento.plancha_conformada_blue": "Navy Blue Shaped Hull Plate",
+  "block.hundimiento.plancha_conformada_green": "Green Shaped Hull Plate",
+  "item.hundimiento.remachadora.alisado": "Hull smoothed: %s curved plates",
+  "item.hundimiento.remachadora.recto": "Back to blocks: %s plates",
+  "item.hundimiento.remachadora.nada": "This hull has no steps to smooth"
 }

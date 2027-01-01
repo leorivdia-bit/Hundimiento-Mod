@@ -3989,10 +3989,23 @@ public final class Ship {
         return jets.length == 0 ? Vec3.ZERO : ShipWater.current(sim.layout, body.logicalPose(), jets, x, y, z);
     }
 
+    /** Lo que no es de ninguna sala es la mar, salvo que haya un bloque: detras de una puerta que da a una pared, a un mueble o a otra puerta no hay agua que empuje. */
+    public static boolean walled(net.minecraft.world.level.BlockGetter level, BlockPos block) {
+        BlockState s = level.getBlockState(block);
+        return !s.isAir() && !s.getCollisionShape(level, block).isEmpty();
+    }
+
+    /** Lo mismo, pero solo el agua, sin el aire apretado: lo que nota quien intenta abrir una puerta a mano. */
+    double waterAt(BlockPos block, double x, double y, double z) {
+        int room = roomAt(block);
+        return room == 0 ? headAt(block, x, y, z) : sim.water[room] < 0.5 ? 0 : Math.max(0, sim.headAt(room, y) - sim.gauge[room]);
+    }
+
     /** Presion en metros de agua junto a un bloque, para saber si aguanta una puerta. */
     double headAt(BlockPos block, double x, double y, double z) {
         int room = roomAt(block);
         if (room != 0) return sim.headAt(room, y);
+        if (walled(level, block)) return 0;
         BoundingBox3dc box = body.boundingBox();
         return Math.max(0, sea.at(level, x, z, box.minY(), box.maxY(), level.getGameTime()).height - y);
     }

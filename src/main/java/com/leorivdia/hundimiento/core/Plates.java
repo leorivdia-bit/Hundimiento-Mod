@@ -8,6 +8,8 @@ public final class Plates {
     public static final float LAP = 0.055f;
 
     private final Skin.Cells cells;
+    /** El casco como estaba antes de romperse: la curva se ajusta con el, para que al faltar un bloque no salten los de al lado. */
+    private final Skin.Cells whole;
     private final Rise rise;
     /** Si la chapa va en curva, o con los bloques a la vista. */
     private final boolean curved;
@@ -19,7 +21,12 @@ public final class Plates {
     }
 
     public Plates(Skin.Cells cells, Rise rise, boolean curved) {
+        this(cells, cells, rise, curved);
+    }
+
+    public Plates(Skin.Cells cells, Skin.Cells whole, Rise rise, boolean curved) {
         this.cells = cells;
+        this.whole = whole;
         this.rise = curved ? rise : null;
         this.curved = curved;
     }
@@ -44,7 +51,7 @@ public final class Plates {
         float[] v = known.get(key);
         if (v == null) {
             double up = lift(x, y, z, cx, cz);
-            v = Corners.at(cells, x, y, z, up);
+            v = Corners.at(whole, x, y, z, up);
             if (v == null) v = up == 0 ? STILL : new float[]{0, (float) up, 0, 0, 0, 0};
             known.put(key, v);
         }
@@ -60,7 +67,7 @@ public final class Plates {
             boolean bare = false;
             int hulls = 0;
             for (int i = 0; i < 4; i++) {
-                int c = cells.at(vx - 1 + (i & 1), floor, vz - 1 + (i >> 1));
+                int c = whole.at(vx - 1 + (i & 1), floor, vz - 1 + (i >> 1));
                 bare |= c == Skin.EMPTY;
                 if (Corners.hull(c)) hulls++;
             }

@@ -296,7 +296,7 @@ public final class ClientShips {
             ClientShip ship = owner(world, cell);
             if (ship == null) return Double.NaN;
             int room = ship.layout.roomAtBlock(cell.getX(), cell.getY(), cell.getZ());
-            double top = room == 0 ? ship.sea : ship.sim.water[room] < 0.01 ? -1e9 : ship.sim.level[room];
+            double top = room == 0 ? com.leorivdia.hundimiento.ship.Ship.walled(world, cell) ? -1e9 : ship.sea : ship.sim.water[room] < 0.5 ? -1e9 : ship.sim.level[room];
             return Math.max(0, top - y);
         }
 

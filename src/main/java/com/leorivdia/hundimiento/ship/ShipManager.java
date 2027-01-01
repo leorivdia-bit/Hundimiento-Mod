@@ -390,7 +390,7 @@ public final class ShipManager {
         @Override
         public double headAt(Level level, BlockPos cell, double x, double y, double z) {
             Ship ship = level instanceof ServerLevel server ? at(server, cell) : null;
-            return ship == null || ship.sim() == null ? Double.NaN : ship.headAt(cell, x, y, z);
+            return ship == null || ship.sim() == null ? Double.NaN : ship.waterAt(cell, x, y, z);
         }
 
         @Override

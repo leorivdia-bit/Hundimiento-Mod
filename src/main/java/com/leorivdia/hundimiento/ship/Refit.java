@@ -1,6 +1,12 @@
 package com.leorivdia.hundimiento.ship;
 
+import com.leorivdia.hundimiento.core.Corners;
+import com.leorivdia.hundimiento.core.Fair;
+import com.leorivdia.hundimiento.core.Skin;
+import com.leorivdia.hundimiento.plate.HullBlock;
 import com.leorivdia.hundimiento.plate.Hulls;
+import com.leorivdia.hundimiento.plate.PortBlock;
+import com.leorivdia.hundimiento.plate.ShapedPlate;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
@@ -82,5 +88,145 @@ public final class Refit {
             });
         }
         return all.size();
+    }
+
+    /** Lo que es un bloque para el trazado del casco: chapa, otra cosa maciza o nada. */
+    private static int code(ServerLevel level, BlockPos p) {
+        BlockState s = level.getBlockState(p);
+        if (s.isAir()) return Skin.EMPTY;
+        if (s.getBlock() instanceof HullBlock h && h.style.plated) return Skin.CUBE;
+        return s.canOcclude() && s.isCollisionShapeFullBlock(level, p) ? Corners.SOLID : Skin.EMPTY;
+    }
+
+    private static boolean plating(BlockState s) {
+        return s.getBlock() instanceof HullBlock h && h.style.plated && Hulls.shaped(h) != null;
+    }
+
+    /** Toda la chapa remachada que va unida a ese bloque. */
+    private static java.util.List<BlockPos> plating(ServerLevel level, BlockPos from, int most) {
+        LongOpenHashSet seen = new LongOpenHashSet();
+        LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
+        java.util.List<BlockPos> all = new java.util.ArrayList<>();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(), next = new BlockPos.MutableBlockPos();
+        seen.add(from.asLong());
+        queue.enqueue(from.asLong());
+        while (!queue.isEmpty() && all.size() < most) {
+            at.set(queue.dequeueLong());
+            all.add(at.immutable());
+            for (int n = 0; n < 27; n++) {
+                next.setWithOffset(at, n % 3 - 1, n / 9 - 1, n / 3 % 3 - 1);
+                if (seen.contains(next.asLong()) || !level.isLoaded(next) || !plating(level.getBlockState(next))) continue;
+                seen.add(next.asLong());
+                queue.enqueue(next.asLong());
+            }
+        }
+        return all;
+    }
+
+    /** La forma que le toca a cada bloque de esa lista: en curva, o recto donde la pared es plana. */
+    private static Map<BlockPos, BlockState> shapes(ServerLevel level, java.util.List<BlockPos> all, int far) {
+        it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap known = new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
+        known.defaultReturnValue((byte) -1);
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        Fair fair = new Fair((x, y, z) -> {
+            long key = BlockPos.asLong(x, y, z);
+            byte c = known.get(key);
+            if (c < 0) known.put(key, c = (byte) code(level, at.set(x, y, z)));
+            return c;
+        }, far);
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        for (BlockPos p : all) {
+            BlockState was = level.getBlockState(p);
+            HullBlock block = (HullBlock) was.getBlock();
+            int plate = fair.plate(p.getX(), p.getY(), p.getZ());
+            BlockState to;
+            if (plate == 0) to = straight(was);
+            else {
+                to = Hulls.shaped(block).defaultBlockState().setValue(ShapedPlate.FACING, net.minecraft.core.Direction.from3DDataValue(plate >> 2 & 7)).setValue(ShapedPlate.A, plate >> 5 & 7).setValue(ShapedPlate.B, plate >> 8 & 7)
+                        .setValue(ShapedPlate.C, plate >> 11 & 7).setValue(ShapedPlate.D, plate >> 14 & 7);
+                if (was.hasProperty(PortBlock.PANE) && to.hasProperty(PortBlock.PANE)) to = to.setValue(PortBlock.PANE, was.getValue(PortBlock.PANE));
+            }
+            if (to != was) out.put(p, to);
+        }
+        return out;
+    }
+
+    private static BlockState straight(BlockState was) {
+        if (!(was.getBlock() instanceof ShapedPlate plate)) return was;
+        BlockState to = Hulls.straight(plate).defaultBlockState();
+        if (to.hasProperty(PortBlock.PANE) && was.hasProperty(PortBlock.PANE)) {
+            net.minecraft.core.Direction face = was.getValue(ShapedPlate.FACING);
+            to = to.setValue(PortBlock.PANE, was.getValue(PortBlock.PANE));
+            if (face.getAxis().isHorizontal()) to = to.setValue(PortBlock.FACING, face);
+        }
+        return to;
+    }
+
+    private static void put(ServerLevel level, BlockPos from, Map<BlockPos, BlockState> what) {
+        if (what.isEmpty()) return;
+        Runnable work = () -> what.forEach((p, s) -> level.setBlock(p, s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE));
+        Ship ship = Sable.HELPER.getContaining(level, from) instanceof ServerSubLevel body ? ShipManager.get(level, body) : null;
+        if (ship == null) {
+            work.run();
+            return;
+        }
+        boolean before = ship.moving;
+        Splitting.bulk(level, ship.body, () -> {
+            ship.moving = true;
+            try {
+                work.run();
+            } finally {
+                ship.moving = before;
+            }
+        });
+    }
+
+    /** Alisa el casco entero: los escalones pasan a chapa en curva. Devuelve las planchas que han quedado en curva. */
+    public static int smooth(ServerLevel level, BlockPos from) {
+        if (!plating(level.getBlockState(from))) return -1;
+        java.util.List<BlockPos> all = plating(level, from, MOST);
+        int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y0 = x0, y1 = x1, z0 = x0, z1 = x1;
+        for (BlockPos p : all) {
+            x0 = Math.min(x0, p.getX());
+            x1 = Math.max(x1, p.getX());
+            y0 = Math.min(y0, p.getY());
+            y1 = Math.max(y1, p.getY());
+            z0 = Math.min(z0, p.getZ());
+            z1 = Math.max(z1, p.getZ());
+        }
+        put(level, from, shapes(level, all, Math.min(128, Math.max(y1 - y0, Math.min(x1 - x0, z1 - z0)) + 1)));
+        int curved = 0;
+        for (BlockPos p : all) if (level.getBlockState(p).getBlock() instanceof ShapedPlate) curved++;
+        return curved;
+    }
+
+    /** El camino de vuelta: todo el casco a bloques rectos. */
+    public static int square(ServerLevel level, BlockPos from) {
+        if (!plating(level.getBlockState(from))) return -1;
+        Map<BlockPos, BlockState> what = new HashMap<>();
+        for (BlockPos p : plating(level, from, MOST)) {
+            BlockState was = level.getBlockState(p), to = straight(was);
+            if (to != was) what.put(p, to);
+        }
+        put(level, from, what);
+        return what.size();
+    }
+
+    /** Al poner chapa en un casco ya alisado, el trozo de alrededor se vuelve a alisar solo. */
+    public static void onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !plating(event.getPlacedBlock()) || !(event.getEntity() instanceof net.minecraft.world.entity.player.Player)) return;
+        BlockPos pos = event.getPos().immutable();
+        boolean curved = false;
+        java.util.List<BlockPos> near = new java.util.ArrayList<>();
+        for (BlockPos q : BlockPos.betweenClosed(pos.offset(-3, -3, -3), pos.offset(3, 3, 3))) {
+            BlockState s = level.getBlockState(q);
+            if (!plating(s)) continue;
+            near.add(q.immutable());
+            curved |= s.getBlock() instanceof ShapedPlate && Math.max(Math.abs(q.getX() - pos.getX()), Math.max(Math.abs(q.getY() - pos.getY()), Math.abs(q.getZ() - pos.getZ()))) <= 1;
+        }
+        if (curved) level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), () -> {
+            near.removeIf(q -> !plating(level.getBlockState(q)));
+            put(level, pos, shapes(level, near, 64));
+        }));
     }
 }

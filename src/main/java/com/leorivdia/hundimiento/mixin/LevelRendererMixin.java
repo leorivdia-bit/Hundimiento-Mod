@@ -53,7 +53,7 @@ public abstract class LevelRendererMixin {
     private void hundimiento$bedChanged(net.minecraft.world.level.BlockGetter level, BlockPos pos, BlockState before, BlockState after, int flags, CallbackInfo ci) {
         if (com.leorivdia.hundimiento.client.Loft.concerns(before) || com.leorivdia.hundimiento.client.Loft.concerns(after)) {
             // La chapa sigue una curva que mira cuatro bloques a la redonda.
-            com.leorivdia.hundimiento.client.Loft.changed(before, after);
+            com.leorivdia.hundimiento.client.Loft.changed(pos, before, after);
             for (int x = pos.getX() - 5 >> 4; x <= pos.getX() + 5 >> 4; x++) for (int y = pos.getY() - 5 >> 4; y <= pos.getY() + 5 >> 4; y++) for (int z = pos.getZ() - 5 >> 4; z <= pos.getZ() + 5 >> 4; z++) setSectionDirty(x, y, z);
         }
         if (!com.leorivdia.hundimiento.client.BedModel.soil(before) && !com.leorivdia.hundimiento.client.BedModel.soil(after)) return;

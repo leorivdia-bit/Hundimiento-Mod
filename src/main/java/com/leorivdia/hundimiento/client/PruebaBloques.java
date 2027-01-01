@@ -1,0 +1,179 @@
+package com.leorivdia.hundimiento.client;
+
+import com.leorivdia.hundimiento.Hundimiento;
+import com.leorivdia.hundimiento.plate.Hulls;
+import com.leorivdia.hundimiento.prueba.Prueba;
+import com.leorivdia.hundimiento.ship.Refit;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3d;
+
+import static com.leorivdia.hundimiento.client.PruebaCliente.aim;
+import static com.leorivdia.hundimiento.client.PruebaCliente.server;
+import static com.leorivdia.hundimiento.client.PruebaCliente.shot;
+
+/** Los bloques de la pestana, uno a uno y puestos como los pondria un jugador; y un barco hecho a mano, antes y despues de la remachadora. */
+final class PruebaBloques {
+    private static final int Y = 120, LZ = 46;
+    private static final BlockPos SHIP = new BlockPos(100, Y + 6, 0);
+    private static volatile Vector3d eye, look;
+    private static volatile Prueba.Hull hull;
+
+    private PruebaBloques() {
+    }
+
+    static BlockState of(String id) {
+        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(Hundimiento.MOD_ID, id)).defaultBlockState();
+    }
+
+    /** Medio ancho del casco, como lo haria alguien a ojo: proa afilada, popa redonda y fondo curvo. */
+    private static int half(int y, int z) {
+        double bow = (LZ - 1 - z + 0.35 * y) / 17.0, stern = (z + 1 + 0.9 * y) / 13.0;
+        double plan = Math.min(1, bow < 1 ? 1 - Math.pow(1 - Math.max(0, bow), 1.8) : 1) * Math.min(1, stern < 1 ? Math.sqrt(1 - Math.pow(1 - Math.max(0, stern), 2)) : 1);
+        double deep = y >= 4 ? 1 : Math.sqrt(1 - Math.pow((4 - y) / 4.6, 2));
+        return (int) Math.floor(6.5 * plan * deep + 0.3);
+    }
+
+    static BlockState shape(int x, int y, int z) {
+        int off = Math.abs(x - 7), w = half(y, z);
+        boolean keel = z >= LZ - 1 + (y - 6) / 3 || z < (4 - y);
+        if (y < 9) {
+            if (off > w || keel) return null;
+            boolean rim = y == 0 || off == w || off > half(y, Math.max(0, z - 1)) || off > half(y, Math.min(LZ - 1, z + 1)) || off > half(y - 1, z) || z + 1 >= LZ - 1 + (y - 6) / 3 || z - 1 < (4 - y) || z == 0 || z == LZ - 1;
+            if (rim) return y == 5 && z % 4 == 1 && z > 8 && z < 38 && off == w ? of("plancha_portillo_black").setValue(com.leorivdia.hundimiento.plate.PortBlock.FACING, x < 7 ? net.minecraft.core.Direction.WEST : net.minecraft.core.Direction.EAST) : of(y < 3 ? "plancha_remachada_red" : y == 7 ? "plancha_filete" : y == 8 ? "plancha_remachada_white" : "plancha_remachada_black");
+            return y == 8 ? of("cubierta_teca") : null;
+        }
+        if (y == 9 && off == half(8, z) && !keel && off > 0) return of("barandilla_blanca");
+        if (z > 14 && z < 30 && off <= 3) {
+            if (y < 11) return off == 3 || z == 15 || z == 29 ? of(y == 10 && z % 2 == 0 && off == 3 ? "plancha_ventana_white" : "plancha_remachada_white") : null;
+            return y == 11 ? of("cubierta_pino") : null;
+        }
+        if (off == 0 && z == 22 && y > 11 && y < 18) return of(y > 15 ? "chimenea_negra" : "chimenea_ocre");
+        if (off == 0 && z == 36 && y >= 9 && y < 24) return of(y < 18 ? "palo_ocre" : "palo_ocre_fino");
+        return null;
+    }
+
+    private static void view(double ex, double ey, double ez, double lx, double ly, double lz) {
+        eye = new Vector3d(ex, ey, ez);
+        look = new Vector3d(lx, ly, lz);
+    }
+
+    private static void floor(ServerLevel level, int x0, int x1, int z0, int z1) {
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) level.setBlock(new BlockPos(x, Y - 1, z), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    static boolean tick(Minecraft mc, int tick) {
+        double sx = SHIP.getX(), sy = SHIP.getY();
+        if (tick == 20) server(level -> {
+            level.setDayTime(4000);
+            level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT).set(false, level.getServer());
+            floor(level, -2, 30, -2, 30);
+            int k = 0;
+            for (String id : Hulls.TAB) {
+                BlockPos p = new BlockPos(2 * (k % 11), Y, 3 * (k / 11));
+                level.setBlock(p, of(id), Block.UPDATE_ALL);
+                if (of(id).isAir()) Hundimiento.LOG.error("[prueba] no existe {}", id);
+                k++;
+            }
+            // Montoncitos como los de quien prueba: tres en ele, una pila, dos por dos y una fila.
+            floor(level, 40, 66, -2, 14);
+            String[] kinds = {"plancha_remachada_white", "plancha_remachada_black", "plancha_portillo_white", "amurada_blanca", "barandilla_blanca", "pluma_blanca"};
+            for (int i = 0; i < kinds.length; i++) {
+                BlockState s = of(kinds[i]);
+                int x = 41 + 4 * i;
+                for (int[] q : new int[][]{{0, 0, 0}, {1, 0, 0}, {0, 0, 1}, {0, 1, 0}, {0, 0, 5}, {1, 0, 5}, {0, 0, 6}, {1, 0, 6}, {0, 0, 9}, {1, 0, 9}, {2, 0, 9}}) level.setBlock(new BlockPos(x + q[0], Y + q[1], q[2]), s, Block.UPDATE_ALL);
+            }
+            for (int y = 0; y < 26; y++) for (int z = 0; z < LZ; z++) for (int x = 0; x < 15; x++) {
+                BlockState s = shape(x, y, z);
+                if (s != null) level.setBlock(SHIP.offset(x, y, z), s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            }
+            view(10, Y + 15, 29, 10, Y, 8);
+        });
+        if (eye == null) return false;
+        if (tick % 2 == 0) server(level -> aim(level, eye, look));
+        if (tick == 160) {
+            shot(mc, "b0-todos");
+            view(4, Y + 4, 8, 4, Y, 2);
+        }
+        if (tick == 200) {
+            shot(mc, "b1-cerca-casco");
+            view(15, Y + 4, 8, 15, Y, 2);
+        }
+        if (tick == 240) {
+            shot(mc, "b2-cerca-casco");
+            view(4, Y + 5, 20, 4, Y, 12);
+        }
+        if (tick == 280) {
+            shot(mc, "b3-cerca-bordas");
+            view(15, Y + 5, 20, 15, Y, 12);
+        }
+        if (tick == 320) {
+            shot(mc, "b4-cerca-bordas");
+            view(52, Y + 9, 18, 52, Y, 4);
+        }
+        if (tick == 360) {
+            shot(mc, "b5-montones");
+            view(45, Y + 3, 5, 43, Y + 0.5, 0);
+        }
+        if (tick == 400) {
+            shot(mc, "b6-monton-cerca");
+            view(sx + 30, sy + 10, 62, sx + 7, sy + 5, 30);
+        }
+        if (tick == 460) {
+            shot(mc, "c0-proa-cubos");
+            view(sx + 30, sy + 8, -14, sx + 7, sy + 5, 12);
+        }
+        if (tick == 500) {
+            shot(mc, "c1-popa-cubos");
+            server(level -> {
+                long t = System.nanoTime();
+                int n = Refit.smooth(level, SHIP.offset(7, 0, 20));
+                Hundimiento.LOG.info("[prueba] alisado: {} planchas en {} ms", n, (System.nanoTime() - t) / 1_000_000);
+            });
+        }
+        if (tick == 560) {
+            shot(mc, "c2-popa-alisada");
+            view(sx + 30, sy + 10, 62, sx + 7, sy + 5, 30);
+        }
+        if (tick == 600) {
+            shot(mc, "c3-proa-alisada");
+            view(sx + 19, sy + 3, 52, sx + 8, sy + 3, 40);
+        }
+        if (tick == 640) {
+            shot(mc, "c4-proa-cerca");
+            view(sx + 7, sy + 13, 44, sx + 7, sy + 9, 30);
+        }
+        if (tick == 680) {
+            shot(mc, "c5-cubierta");
+            view(sx + 7, sy + 5, 14, sx + 8, sy + 4, 36);
+        }
+        if (tick == 720) {
+            shot(mc, "c6-por-dentro");
+            view(sx + 20, sy + 7, 24, sx + 13, sy + 5, 20);
+        }
+        if (tick == 760) {
+            shot(mc, "c7-costado");
+            server(level -> {
+                for (int z = 24; z < 27; z++) for (int y = 3; y < 5; y++) level.setBlock(SHIP.offset(7 + half(y, z), y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                level.setBlock(SHIP.offset(7 + half(5, 40), 5, 40), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            });
+            view(sx + 24, sy + 5, 34, sx + 13, sy + 4, 30);
+        }
+        if (tick == 810) {
+            shot(mc, "c8-huecos");
+            server(level -> {
+                int n = Refit.square(level, SHIP.offset(7, 0, 20));
+                Hundimiento.LOG.info("[prueba] a bloques: {}", n);
+            });
+            view(sx + 30, sy + 10, 62, sx + 7, sy + 5, 30);
+        }
+        if (tick == 870) shot(mc, "c9-de-vuelta");
+        return tick > 880;
+    }
+}

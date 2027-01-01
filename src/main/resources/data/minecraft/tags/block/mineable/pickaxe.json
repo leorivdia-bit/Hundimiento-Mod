@@ -126,6 +126,10 @@
     "hundimiento:plancha_gris_losa",
     "hundimiento:plancha_gris_escalera",
     "hundimiento:plancha_crema_losa",
-    "hundimiento:plancha_crema_escalera"
+    "hundimiento:plancha_crema_escalera",
+    "hundimiento:plancha_conformada_gray",
+    "hundimiento:plancha_conformada_light_gray",
+    "hundimiento:plancha_conformada_blue",
+    "hundimiento:plancha_conformada_green"
   ]
 }

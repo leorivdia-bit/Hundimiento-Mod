@@ -228,10 +228,19 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                     float nx = e[6 * k + 3], nz = e[6 * k + 5], l = (float) Math.sqrt(nx * nx + nz * nz);
                     nx = l < 0.3f ? d.getStepX() : nx / l;
                     nz = l < 0.3f ? d.getStepZ() : nz / l;
-                    arm[2 * end] = new float[]{e[6 * k] - INSET * nx, e[6 * k + 1] - 1, e[6 * k + 2] - INSET * nz};
+                    arm[2 * end] = new float[]{e[6 * k] - INSET * nx, e[6 * k + 1] - 1, e[6 * k + 2] - INSET * nz, nx, nz};
                 }
                 if (Math.abs(arm[0][0] - arm[2][0]) + Math.abs(arm[0][2] - arm[2][2]) < 0.02f) continue;
-                arm[1] = new float[]{(arm[0][0] + arm[2][0]) / 2, (arm[0][1] + arm[2][1]) / 2, (arm[0][2] + arm[2][2]) / 2};
+                // Donde la borda muere contra una pared, entra un poco en ella: si no, queda una rendija.
+                for (int end = 0; end < 2; end++) {
+                    Direction on = Direction.fromAxisAndDirection(d.getAxis() == Direction.Axis.Z ? Direction.Axis.X : Direction.Axis.Z, end == 1 ? Direction.AxisDirection.POSITIVE : Direction.AxisDirection.NEGATIVE);
+                    BlockState next = SkinLook.at(level, pos.relative(on));
+                    if (next.isAir() || next.getBlock() instanceof TrimBlock || !next.canOcclude()) continue;
+                    arm[2 * end][0] += 0.14f * on.getStepX();
+                    arm[2 * end][2] += 0.14f * on.getStepZ();
+                }
+                float mx = arm[0][3] + arm[2][3], mz = arm[0][4] + arm[2][4], ml = Math.max(1e-3f, (float) Math.sqrt(mx * mx + mz * mz));
+                arm[1] = new float[]{(arm[0][0] + arm[2][0]) / 2, (arm[0][1] + arm[2][1]) / 2, (arm[0][2] + arm[2][2]) / 2, mx / ml, mz / ml};
                 arms.add(arm);
                 sea.add(new float[][]{{d.getStepX(), d.getStepZ()}});
                 // Un poste en una esquina si y otra no; la cuenta es de la esquina, asi que da igual quien la dibuje.
@@ -521,7 +530,9 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             if (Math.abs(sea) < 1e-3f) sea = side.x + 0.7f * side.z;
             if (sea < 0) side.negate();
             float outer = banded ? INSET + 0.05f : block.kind == TrimBlock.Kind.BULWARK ? INSET : INSET + 0.03f, inner = block.kind == TrimBlock.Kind.BULWARK ? -0.10f : -0.17f;
-            Vector3f ao = new Vector3f(side).mul(outer).add(a), bo = new Vector3f(side).mul(outer).add(b), ai = new Vector3f(side).mul(inner).add(a), bi = new Vector3f(side).mul(inner).add(b);
+            // Cada punta se aparta por donde mira la chapa en esa esquina, que es la misma para los dos tramos que se juntan en ella: si cada uno tirase por su lado quedaria una rendija.
+            Vector3f sa = facing(arm[s], side), sb = facing(arm[s + 1], side);
+            Vector3f ao = new Vector3f(sa).mul(outer).add(a), bo = new Vector3f(sb).mul(outer).add(b), ai = new Vector3f(sa).mul(inner).add(a), bi = new Vector3f(sb).mul(inner).add(b);
             float foot = -0.03f;
             Vector3f in = new Vector3f(side).negate();
             if (banded) {
@@ -533,13 +544,18 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             wall(out, raised2(ai, foot), raised2(bi, foot), raised2(bi, CAP), raised2(ai, CAP), in, s, plate, paint);
             // El pasamanos, que asoma un poco por cada lado: de teca en la borda del casco, y pintado en los antepechos de arriba.
             int TEAK = TrimModel.TEAK;
-            Vector3f to = new Vector3f(side).mul(0.05f), ti = new Vector3f(side).mul(-0.05f);
-            Vector3f a0 = raised2(ao, CAP).add(to), b0 = raised2(bo, CAP).add(to), a1 = raised2(ai, CAP).add(ti), b1 = raised2(bi, CAP).add(ti), h = new Vector3f(0, 0.05f, 0);
+            Vector3f to = new Vector3f(sa).mul(0.05f), ti = new Vector3f(sa).mul(-0.05f), uo = new Vector3f(sb).mul(0.05f), ui = new Vector3f(sb).mul(-0.05f);
+            Vector3f a0 = raised2(ao, CAP).add(to), b0 = raised2(bo, CAP).add(uo), a1 = raised2(ai, CAP).add(ti), b1 = raised2(bi, CAP).add(ui), h = new Vector3f(0, 0.05f, 0);
             face(out, new Vector3f(a0).add(h), new Vector3f(b0).add(h), new Vector3f(b1).add(h), new Vector3f(a1).add(h), new Vector3f(0, 1, 0), TEAK);
             face(out, new Vector3f(a0), new Vector3f(b0), new Vector3f(b1), new Vector3f(a1), new Vector3f(0, -1, 0), TEAK);
             face(out, new Vector3f(a0), new Vector3f(b0), new Vector3f(b0).add(h), new Vector3f(a0).add(h), new Vector3f(side), TEAK);
             face(out, new Vector3f(a1), new Vector3f(b1), new Vector3f(b1).add(h), new Vector3f(a1).add(h), in, TEAK);
         }
+    }
+
+    private static Vector3f facing(float[] p, Vector3f side) {
+        if (p.length < 5 || p[3] * side.x + p[4] * side.z < 0.5f) return side;
+        return new Vector3f(p[3], 0, p[4]);
     }
 
     private static Vector3f raised2(Vector3f p, float h) {
