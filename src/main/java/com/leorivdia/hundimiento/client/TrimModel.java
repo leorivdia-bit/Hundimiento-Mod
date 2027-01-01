@@ -156,6 +156,8 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
                 if (e == null || (inner >> d.get3DDataValue() & 1) != 0) continue;
                 // El escalon de la cubierta, donde sube el arrufo, no es un canto: la borda pasa por encima y sigue.
                 if (SkinLook.at(level, q.relative(d).below()).getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock) continue;
+                // Un mamparo que pasa por debajo de la cubierta no es un canto: el canto es el que da a la calle tambien a la altura del suelo.
+                if (down == 2 && !SkinLook.at(level, q.relative(d).above()).isAir()) continue;
                 float[][] arm = new float[3][];
                 for (int end = 0; end < 2; end++) {
                     int k = end == 0 ? 3 : 2;
@@ -270,7 +272,6 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         List<BlockPos> near = beside(level, pos);
         boolean boom = block.kind == TrimBlock.Kind.BOOM, capped = block.kind != TrimBlock.Kind.RAIL_CAP && SkinLook.at(level, pos.below()).getBlock() instanceof TrimBlock t && (boom ? t.kind != TrimBlock.Kind.BOOM : t.kind == TrimBlock.Kind.RAIL_CAP);
         Run rim = boom ? null : rim(level, pos, capped);
-        if (rim != null && block.kind == TrimBlock.Kind.BULWARK) com.leorivdia.hundimiento.Hundimiento.LOG.info("[prueba] borda con canto {} {}", pos.immutable(), java.util.Arrays.deepToString(rim.arms));
         if (rim != null) return data.derive().with(RUN, rim).build();
         // Uno de relleno por dentro del canto: por ahi ya pasan los de al lado.
         if (!boom) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
@@ -278,7 +279,6 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             if ((dx | dz) != 0 && follows(level, q) && rim(level, q, capped) != null) return data.derive().with(RUN, new Run(new float[0][][], null, capped, new boolean[0])).build();
         }
         Spot here = spot(level, pos);
-        if (!boom) com.leorivdia.hundimiento.Hundimiento.LOG.info("[prueba] borda {} {} cerca {} aqui {}", block.kind, pos.immutable(), near, here);
         List<float[][]> arms = new ArrayList<>();
         float[] c = {here.x, here.y, here.z};
         if (boom) near.removeIf(q -> Math.abs(q.getX() - pos.getX()) + Math.abs(q.getZ() - pos.getZ()) != 1);
@@ -291,7 +291,7 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
             }
             Spot there = spot(level, q);
             // Hasta la mitad del camino: la otra mitad la pone el de al lado, desde el mismo punto.
-            float[] m = {(c[0] + there.x + q.getX() - pos.getX()) / 2, (c[1] + there.y + q.getY() - pos.getY()) / 2, (c[2] + there.z + q.getZ() - pos.getZ()) / 2};
+            float[] m = {(c[0] + there.x + (q.getX() - pos.getX())) / 2, (c[1] + there.y + (q.getY() - pos.getY())) / 2, (c[2] + there.z + (q.getZ() - pos.getZ())) / 2};
             arms.add(new float[][]{c, {(c[0] + m[0]) / 2, (c[1] + m[1]) / 2, (c[2] + m[2]) / 2}, m});
         }
         // La punta de una pluma llega hasta lo que tenga detras: la caseta de la grua, el puntal del pescante.
