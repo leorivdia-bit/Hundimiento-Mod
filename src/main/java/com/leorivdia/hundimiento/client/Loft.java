@@ -89,6 +89,8 @@ public final class Loft {
     private static void remember(BlockPos pos, BlockState before, BlockState after) {
         boolean had = Corners.hull(SkinLook.code(before)), has = Corners.hull(SkinLook.code(after));
         if (had == has) return;
+        // En tierra no se pierde chapa, se quita: quien construye y se equivoca quiere ver el casco como si ese bloque no hubiera estado.
+        if (!has && ClientShips.owner(net.minecraft.client.Minecraft.getInstance().level, pos) == null) return;
         long now = System.nanoTime();
         if (has) {
             if (FRESH.size() > 50_000) FRESH.clear();

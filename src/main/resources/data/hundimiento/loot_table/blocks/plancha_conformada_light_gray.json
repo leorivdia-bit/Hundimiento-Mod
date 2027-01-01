@@ -6,7 +6,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "hundimiento:plancha_remachada_light_gray"
+          "name": "hundimiento:plancha_conformada_light_gray"
         }
       ],
       "conditions": [

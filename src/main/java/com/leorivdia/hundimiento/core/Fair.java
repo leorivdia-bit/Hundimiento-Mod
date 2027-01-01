@@ -16,6 +16,9 @@ public final class Fair {
     /** Lo ya contestado de cada cara: 1 si da a la calle, 2 si no. */
     private final java.util.HashMap<Long, Byte> known = new java.util.HashMap<>();
 
+    /** El centro de lo que hay construido, o null. En un casco a medio hacer las dos caras de la pared dan al aire, y la de fuera es la que queda mas lejos de el. */
+    public double[] middle;
+
     public Fair(Skin.Cells cells, int far) {
         this.cells = cells;
         this.far = far;
@@ -51,6 +54,12 @@ public final class Fair {
             many++;
         }
         if (many == 0) return -1;
+        if (middle != null) for (int a = 2; a < 6; a += 2) if (open[a] && open[a + 1]) {
+            double off = a == 4 ? x + 0.5 - middle[0] : z + 0.5 - middle[2];
+            // La punta de una fila de un bloque de ancho es la roda, y esa si da a los dos lados.
+            if (Math.abs(off) < 0.75) continue;
+            open[off > 0 ? a : a + 1] = false;
+        }
         // La roda: una fila de un bloque de ancho, con mar a los dos lados, mira hacia delante y se cierra en canto.
         for (int a = 2; a < 5; a += 2) for (int b = 0; b < 2; b++) if (open[a] && open[a + 1] && open[(a ^ 6) + b] && !open[(a ^ 6) + 1 - b]) return (a ^ 6) + b;
         // Una esquina viva, con una pared larga a cada lado, no es una curva: manda la mas larga, que es la del costado, para que sus filas de abajo arriba sigan seguidas.

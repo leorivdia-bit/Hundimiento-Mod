@@ -68,6 +68,9 @@ public final class Hundimiento {
         NeoForge.EVENT_BUS.addListener(Repairs::onUse);
         NeoForge.EVENT_BUS.addListener(Doors::onUse);
         NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Refit::onPlace);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Refit::onBreak);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Refit::onTick);
+        NeoForge.EVENT_BUS.addListener(com.leorivdia.hundimiento.ship.Refit::onServerTick);
         NeoForge.EVENT_BUS.addListener(Stale::onBreathe);
         NeoForge.EVENT_BUS.addListener(Blasts::onExplosion);
         NeoForge.EVENT_BUS.addListener(Blasts::onLevelTick);

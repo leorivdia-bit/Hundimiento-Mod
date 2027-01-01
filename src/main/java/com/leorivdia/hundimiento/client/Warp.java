@@ -160,35 +160,70 @@ public final class Warp {
             }
             break;
         }
-        java.util.ArrayList<BlockPos> ring = new java.util.ArrayList<>();
-        ring.add(at.immutable());
-        double cx = 0, cz = 0;
-        for (int i = 0; i < ring.size() && ring.size() < 64; i++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
-            if (funnel(to.setWithOffset(ring.get(i), dx, 0, dz)) && !ring.contains(to)) ring.add(to.immutable());
-        for (BlockPos q : ring) {
-            cx += (q.getX() + 0.5) / ring.size();
-            cz += (q.getZ() + 0.5) / ring.size();
+        // El pie sigue la cubierta y no es plano: se cogen siempre los mismos tres metros de abajo, se llegue por donde se llegue. Con un aro distinto por cada lado, lo poco que cambiaba la
+        // cuenta eran metros en la boca.
+        if (!feet.contains(at.asLong()) || System.nanoTime() - measured > 50_000_000L) measure(at);
+        if (base == null) return null;
+        return new double[]{base[0], base[1], base[2], base[3], base[4], base[5] - pos.getX(), base[6] - pos.getY(), base[7] - pos.getZ()};
+    }
+
+    /** El pie de la ultima chimenea que se ha mirado, y como se mueve, en coordenadas de la parcela. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet feet = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private double @org.jetbrains.annotations.Nullable [] base;
+    private long measured;
+
+    private void measure(BlockPos from) {
+        measured = System.nanoTime();
+        base = null;
+        java.util.List<BlockPos> foot = slab(from);
+        int low = Integer.MAX_VALUE;
+        for (BlockPos q : foot) low = Math.min(low, q.getY());
+        if (low < from.getY()) for (BlockPos q : foot) if (q.getY() == low) {
+            foot = slab(q);
+            break;
+        }
+        feet.clear();
+        double cx = 0, cy = 0, cz = 0;
+        int n = foot.size();
+        for (BlockPos q : foot) {
+            feet.add(q.asLong());
+            cx += (q.getX() + 0.5) / n;
+            cy += (q.getY() + 0.5) / n;
+            cz += (q.getZ() + 0.5) / n;
         }
         float[] m = new float[3];
         Strain.Probe mine = new Strain.Probe();
         double x = 0, y = 0, z = 0, xx = 0.5, zz = 0.5, xy = 0, zy = 0;
-        for (BlockPos q : ring) {
-            if (!middle(q, m, mine)) continue;
+        for (BlockPos q : foot) {
             double rx = q.getX() + 0.5 - cx, rz = q.getZ() + 0.5 - cz;
+            xx += rx * rx;
+            zz += rz * rz;
+            if (!middle(q, m, mine)) continue;
             x += m[0];
             y += m[1];
             z += m[2];
             xy += rx * m[1];
             zy += rz * m[1];
         }
-        for (BlockPos q : ring) {
-            xx += Math.pow(q.getX() + 0.5 - cx, 2);
-            zz += Math.pow(q.getZ() + 0.5 - cz, 2);
-        }
-        int n = ring.size();
         double bx = Math.max(-0.4, Math.min(0.4, xy / xx)), bz = Math.max(-0.4, Math.min(0.4, zy / zz));
-        if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 0.004 * n && Math.abs(bx) + Math.abs(bz) < 0.002) return null;
-        return new double[]{x / n, y / n, z / n, bx, bz, cx - pos.getX(), at.getY() - pos.getY(), cz - pos.getZ()};
+        if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 0.004 * n && Math.abs(bx) + Math.abs(bz) < 0.002) return;
+        base = new double[]{x / n, y / n, z / n, bx, bz, cx, cy, cz};
+    }
+
+    /** Los bloques de chimenea unidos a ese que no quedan mas de dos por encima. */
+    private java.util.List<BlockPos> slab(BlockPos from) {
+        java.util.ArrayList<BlockPos> out = new java.util.ArrayList<>();
+        it.unimi.dsi.fastutil.longs.LongOpenHashSet seen = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        BlockPos.MutableBlockPos to = new BlockPos.MutableBlockPos();
+        out.add(from.immutable());
+        seen.add(from.asLong());
+        for (int i = 0; i < out.size() && out.size() < 400; i++) for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+            to.setWithOffset(out.get(i), dx, dy, dz);
+            if (to.getY() > from.getY() + 2 || seen.contains(to.asLong()) || !funnel(to)) continue;
+            seen.add(to.asLong());
+            out.add(to.immutable());
+        }
+        return out;
     }
 
     private static final int[][] BELOW = {{0, 0}, {0, 1}, {0, -1}, {1, 0}, {-1, 0}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};

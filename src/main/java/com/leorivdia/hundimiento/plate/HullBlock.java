@@ -35,6 +35,11 @@ public class HullBlock extends Block {
         this.paint = paint;
     }
 
+    @Override
+    public void appendHoverText(net.minecraft.world.item.ItemStack stack, net.minecraft.world.item.Item.TooltipContext context, java.util.List<net.minecraft.network.chat.Component> lines, net.minecraft.world.item.TooltipFlag flag) {
+        if (style == Hulls.Style.REMACHADA && !(this instanceof FunnelBlock)) lines.add(net.minecraft.network.chat.Component.translatable("block.hundimiento.chapa.plana").withStyle(net.minecraft.ChatFormatting.GRAY));
+    }
+
     /** La pintura oscura brilla mas de lo que su color da: lleva un dibujo aparte, mas apagado de base y con sitio para los reflejos. */
     public boolean dark() {
         return style.plated && 0.3 * (paint >> 16 & 255) + 0.59 * (paint >> 8 & 255) + 0.11 * (paint & 255) < 80;

@@ -206,11 +206,13 @@ public final class Hulls {
      * piezas que ya pone sola la remachadora.
      */
     public static final List<String> TAB = List.of(
-            // El casco
-            "plancha_remachada_black", "plancha_remachada_white", "plancha_remachada_red", "plancha_remachada_gray", "plancha_remachada_light_gray", "plancha_remachada_blue", "plancha_remachada_green", "plancha_remachada_yellow", "plancha_filete",
-            "plancha_negra_losa", "plancha_negra_escalera", "plancha_blanca_losa", "plancha_blanca_escalera", "plancha_roja_losa", "plancha_roja_escalera", "plancha_gris_losa", "plancha_gris_escalera",
-            // Ojos de buey y ventanas
-            "plancha_portillo_black", "plancha_portillo_white", "plancha_ventana_white",
+            // El casco: se curva solo al ponerlo
+            "plancha_conformada_black", "plancha_conformada_white", "plancha_conformada_red", "plancha_conformada_gray", "plancha_conformada_light_gray", "plancha_conformada_blue", "plancha_conformada_green", "plancha_conformada_yellow",
+            "plancha_conformada_filete", "plancha_conformada_portillo_black", "plancha_conformada_portillo_white", "plancha_conformada_ventana_white",
+            // Casetas y paredes: chapa que no se curva nunca
+            "plancha_remachada_white", "plancha_remachada_black", "plancha_remachada_red", "plancha_remachada_gray", "plancha_remachada_light_gray", "plancha_remachada_blue", "plancha_remachada_green", "plancha_remachada_yellow",
+            "plancha_portillo_white", "plancha_portillo_black", "plancha_ventana_white",
+            "plancha_blanca_losa", "plancha_blanca_escalera", "plancha_negra_losa", "plancha_negra_escalera", "plancha_roja_losa", "plancha_roja_escalera", "plancha_gris_losa", "plancha_gris_escalera",
             // Cubiertas y mamparos
             "cubierta_teca", "cubierta_pino", "cubierta_acero", "cubierta_acero_roja", "cubierta_antideslizante_verde", "teca_losa", "teca_escalera", "mamparo", "doble_fondo",
             // Barcos de madera y de vela

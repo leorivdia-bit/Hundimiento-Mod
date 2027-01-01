@@ -222,21 +222,125 @@ public final class Refit {
         return what.size();
     }
 
-    /** Al poner chapa en un casco ya alisado, el trozo de alrededor se vuelve a alisar solo. */
+    // ---------------------------------------------------------------- chapa que se curva al ponerla
+
+    /** Cuanta chapa se recorre para saber hacia donde queda el centro del barco, y cuanta se repasa entera al dejar de construir. */
+    private static final int WALK = 5000, WHOLE = 30_000;
+
     public static void onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || !plating(event.getPlacedBlock()) || !(event.getEntity() instanceof net.minecraft.world.entity.player.Player)) return;
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getPlacedBlock().getBlock() instanceof ShapedPlate) || !(event.getEntity() instanceof net.minecraft.world.entity.player.Player)) return;
         BlockPos pos = event.getPos().immutable();
-        boolean curved = false;
-        java.util.List<BlockPos> near = new java.util.ArrayList<>();
-        for (BlockPos q : BlockPos.betweenClosed(pos.offset(-3, -3, -3), pos.offset(3, 3, 3))) {
-            BlockState s = level.getBlockState(q);
-            if (!plating(s)) continue;
-            near.add(q.immutable());
-            curved |= s.getBlock() instanceof ShapedPlate && Math.max(Math.abs(q.getX() - pos.getX()), Math.max(Math.abs(q.getY() - pos.getY()), Math.abs(q.getZ() - pos.getZ()))) <= 1;
-        }
-        if (curved) level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), () -> {
-            near.removeIf(q -> !plating(level.getBlockState(q)));
-            put(level, pos, shapes(level, near, 64));
+        live(level, pos);
+    }
+
+    public static void onBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getState().getBlock() instanceof ShapedPlate)) return;
+        BlockPos pos = event.getPos().immutable();
+        level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), () -> {
+            for (BlockPos q : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) if (curved(level.getBlockState(q))) {
+                live(level, q.immutable());
+                return;
+            }
         }));
+    }
+
+    /** Una chapa que sigue la curva de las demas: ni la plana, ni la que va trazada. */
+    private static boolean curved(BlockState s) {
+        return s.getBlock() instanceof ShapedPlate && !drawn(s);
+    }
+
+    /** Las chapas de casco unidas a esa. */
+    private static java.util.List<BlockPos> curved(ServerLevel level, BlockPos from, int most) {
+        LongOpenHashSet seen = new LongOpenHashSet();
+        LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
+        java.util.List<BlockPos> all = new java.util.ArrayList<>();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(), next = new BlockPos.MutableBlockPos();
+        seen.add(from.asLong());
+        queue.enqueue(from.asLong());
+        while (!queue.isEmpty() && all.size() < most) {
+            at.set(queue.dequeueLong());
+            all.add(at.immutable());
+            for (int n = 0; n < 27; n++) {
+                next.setWithOffset(at, n % 3 - 1, n / 9 - 1, n / 3 % 3 - 1);
+                if (!seen.add(next.asLong()) || !level.isLoaded(next) || !curved(level.getBlockState(next))) continue;
+                queue.enqueue(next.asLong());
+            }
+        }
+        return all;
+    }
+
+    private static double[] middle(java.util.List<BlockPos> all) {
+        double[] out = new double[3];
+        for (BlockPos p : all) {
+            out[0] += (p.getX() + 0.5) / all.size();
+            out[1] += (p.getY() + 0.5) / all.size();
+            out[2] += (p.getZ() + 0.5) / all.size();
+        }
+        return out;
+    }
+
+    /** Hacia donde mira y como va cada una de esas chapas, sin convertir ninguna en otra cosa. */
+    private static Map<BlockPos, BlockState> turned(ServerLevel level, java.util.List<BlockPos> some, double[] middle, int far) {
+        it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap known = new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
+        known.defaultReturnValue((byte) -1);
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        Fair fair = new Fair((x, y, z) -> {
+            long key = BlockPos.asLong(x, y, z);
+            byte c = known.get(key);
+            if (c < 0) known.put(key, c = (byte) code(level, at.set(x, y, z)));
+            return c;
+        }, far);
+        fair.middle = middle;
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        for (BlockPos p : some) {
+            BlockState was = level.getBlockState(p);
+            if (!curved(was)) continue;
+            int plate = fair.plate(p.getX(), p.getY(), p.getZ());
+            if (plate == 0) continue;
+            BlockState to = was.setValue(ShapedPlate.FACING, net.minecraft.core.Direction.from3DDataValue(plate >> 2 & 7)).setValue(ShapedPlate.A, plate >> 5 & 7).setValue(ShapedPlate.B, plate >> 8 & 7).setValue(ShapedPlate.C, plate >> 11 & 7).setValue(ShapedPlate.D, plate >> 14 & 7);
+            if (to != was) out.put(p, to);
+        }
+        return out;
+    }
+
+    private record Pending(ServerLevel level, BlockPos pos, long when) {
+    }
+
+    private static @Nullable Pending pending;
+
+    /** Al poner o quitar una chapa: las de alrededor, en el acto; y el casco entero, un segundo despues de la ultima, por si con ella se ha cerrado y lo que era aire ahora es bodega. */
+    public static void live(ServerLevel level, BlockPos pos) {
+        java.util.List<BlockPos> all = curved(level, pos, WALK), near = new java.util.ArrayList<>();
+        for (BlockPos q : all) if (Math.max(Math.abs(q.getX() - pos.getX()), Math.max(Math.abs(q.getY() - pos.getY()), Math.abs(q.getZ() - pos.getZ()))) <= 4) near.add(q);
+        put(level, pos, turned(level, near, middle(all), 48));
+        pending = new Pending(level, pos, level.getGameTime() + 20);
+    }
+
+    /** El repaso de despues. Hasta donde llega en unos milisegundos por tick. */
+    public static void onTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+        Pending p = pending;
+        if (p == null || event.getLevel() != p.level || p.level.getGameTime() < p.when) return;
+        pending = null;
+        if (curved(p.level.getBlockState(p.pos))) settle(p.level, p.pos);
+    }
+
+    public static int settle(ServerLevel level, BlockPos pos) {
+        java.util.List<BlockPos> all = curved(level, pos, WHOLE);
+        double[] middle = middle(all);
+        // Uno enorme va a trozos, para que no se note.
+        int step = 1500;
+        for (int from = 0, turn = 0; from < all.size(); from += step, turn++) {
+            java.util.List<BlockPos> part = all.subList(from, Math.min(all.size(), from + step));
+            if (turn == 0) put(level, pos, turned(level, part, middle, 96));
+            else LATER.add(() -> put(level, pos, turned(level, part, middle, 96)));
+        }
+        return all.size();
+    }
+
+    private static final java.util.ArrayDeque<Runnable> LATER = new java.util.ArrayDeque<>();
+
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        Runnable next = LATER.poll();
+        if (next != null) next.run();
     }
 }

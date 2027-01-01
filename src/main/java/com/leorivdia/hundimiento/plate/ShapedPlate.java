@@ -57,6 +57,8 @@ public class ShapedPlate extends HullBlock {
 
     @Override
     protected VoxelShape getShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) {
+        // Con un bloque en la mano se construye sobre cubos, aunque se vea la curva: asi el siguiente cae donde uno espera.
+        if (faired(s) && context instanceof net.minecraft.world.phys.shapes.EntityCollisionContext e && e.getEntity() instanceof net.minecraft.world.entity.player.Player p && p.getMainHandItem().getItem() instanceof net.minecraft.world.item.BlockItem) return Shapes.block();
         VoxelShape seen = Outline.of(s, level, pos);
         return seen != null ? seen : getCollisionShape(s, level, pos, context);
     }
@@ -67,7 +69,7 @@ public class ShapedPlate extends HullBlock {
     @Override
     protected VoxelShape getCollisionShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) {
         // La de un casco alisado a mano se pisa como el cubo que era.
-        if (s.getValue(A) == 0 && s.getValue(B) == 4 && s.getValue(C) == 0 && s.getValue(D) == 4) return Shapes.block();
+        if (faired(s)) return Shapes.block();
         Direction face = s.getValue(FACING);
         int key = face.ordinal() * 625 + s.getValue(A) * 125 + s.getValue(B) * 25 + s.getValue(C) * 5 + s.getValue(D);
         return SHAPES.computeIfAbsent(key, k -> {
@@ -109,18 +111,32 @@ public class ShapedPlate extends HullBlock {
         return false;
     }
 
-    /** Estas planchas las hace la remachadora: en la mano se lleva el bloque recto del que salen. */
-    @Override
-    public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level, BlockPos pos, BlockState state) {
-        return new net.minecraft.world.item.ItemStack(Hulls.straight(this));
+    /** Si su curva sale de las chapas de alrededor, como la de todo lo que se construye a mano, y no va trazada en la propia plancha, como la del Titanic. */
+    public static boolean faired(BlockState s) {
+        return s.getValue(A) == 0 && s.getValue(B) == 4 && s.getValue(C) == 0 && s.getValue(D) == 4;
     }
 
-    /** Al ponerla mira que hay alrededor: cada esquina sale lo que la media de los bloques que la tocan. */
+    /** La misma plancha, para que siga la curva de las de alrededor. */
+    public static BlockState fair(BlockState s, Direction face) {
+        return s.setValue(FACING, face).setValue(A, 0).setValue(B, 4).setValue(C, 0).setValue(D, 4);
+    }
+
+    /** Nada mas ponerla sigue la curva de las demas: hacia donde le queda la mar lo afina Refit en ese mismo instante. */
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
         Direction face = context.getClickedFace();
+        // Pegada a otra, mira a donde miraba esa.
+        for (Direction d : Direction.values()) {
+            BlockState near = context.getLevel().getBlockState(context.getClickedPos().relative(d));
+            if (near.getBlock() instanceof ShapedPlate) return fair(defaultBlockState(), near.getValue(FACING));
+        }
         if (face == Direction.UP) face = context.getHorizontalDirection().getOpposite();
-        return fit(context.getLevel(), context.getClickedPos(), face);
+        return fair(defaultBlockState(), face);
+    }
+
+    @Override
+    public void appendHoverText(net.minecraft.world.item.ItemStack stack, net.minecraft.world.item.Item.TooltipContext context, java.util.List<net.minecraft.network.chat.Component> lines, net.minecraft.world.item.TooltipFlag flag) {
+        lines.add(net.minecraft.network.chat.Component.translatable("block.hundimiento.chapa.uso").withStyle(net.minecraft.ChatFormatting.GRAY));
     }
 
     /** Cada esquina sale lo que de media salen los bloques que la tocan: en una escalera de cubos, la cuesta pasa por el medio de los escalones. */

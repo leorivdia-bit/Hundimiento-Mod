@@ -46,7 +46,7 @@ final class PruebaBloques {
         if (y < 9) {
             if (off > w || keel) return null;
             boolean rim = y == 0 || off == w || off > half(y, Math.max(0, z - 1)) || off > half(y, Math.min(LZ - 1, z + 1)) || off > half(y - 1, z) || z + 1 >= LZ - 1 + (y - 6) / 3 || z - 1 < (4 - y) || z == 0 || z == LZ - 1;
-            if (rim) return y == 5 && z % 4 == 1 && z > 8 && z < 38 && off == w ? of("plancha_portillo_black").setValue(com.leorivdia.hundimiento.plate.PortBlock.FACING, x < 7 ? net.minecraft.core.Direction.WEST : net.minecraft.core.Direction.EAST) : of(y < 3 ? "plancha_remachada_red" : y == 7 ? "plancha_filete" : y == 8 ? "plancha_remachada_white" : "plancha_remachada_black");
+            if (rim) return y == 5 && z % 4 == 1 && z > 8 && z < 38 && off == w ? of("plancha_conformada_portillo_black") : of(y < 3 ? "plancha_conformada_red" : y == 7 ? "plancha_conformada_filete" : y == 8 ? "plancha_conformada_white" : "plancha_conformada_black");
             return y == 8 ? of("cubierta_teca") : null;
         }
         if (y == 9 && off == half(8, z) && !keel && off > 0) return of("barandilla_blanca");
@@ -66,6 +66,25 @@ final class PruebaBloques {
 
     private static void floor(ServerLevel level, int x0, int x1, int z0, int z1) {
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) level.setBlock(new BlockPos(x, Y - 1, z), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    /** Bloque a bloque, de abajo arriba, como lo pondria un jugador: cada chapa curva las de al lado segun se pone. */
+    private static void build(ServerLevel level, int from, int to) {
+        long t = System.nanoTime(), worst = 0;
+        int n = 0;
+        for (int y = from; y < to; y++) for (int z = 0; z < LZ; z++) for (int x = 0; x < 15; x++) {
+            BlockState s = shape(x, y, z);
+            if (s == null) continue;
+            BlockPos p = SHIP.offset(x, y, z);
+            if (s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate) s = com.leorivdia.hundimiento.plate.ShapedPlate.fair(s, net.minecraft.core.Direction.SOUTH);
+            level.setBlock(p, s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            if (!(s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate)) continue;
+            long one = System.nanoTime();
+            Refit.live(level, p);
+            worst = Math.max(worst, System.nanoTime() - one);
+            n++;
+        }
+        Hundimiento.LOG.info("[prueba] {} chapas puestas de una en una en {} ms, la peor {} ms", n, (System.nanoTime() - t) / 1_000_000, worst / 1_000_000);
     }
 
     static boolean tick(Minecraft mc, int tick) {
@@ -121,12 +140,7 @@ final class PruebaBloques {
             shot(mc, "b6-monton-cerca");
             view(sx + 30, sy + 10, 62, sx + 7, sy + 5, 30);
         }
-        if (tick == 420) server(level -> {
-            for (int y = 0; y < 26; y++) for (int z = 0; z < LZ; z++) for (int x = 0; x < 15; x++) {
-                BlockState s = shape(x, y, z);
-                if (s != null) level.setBlock(SHIP.offset(x, y, z), s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            }
-        });
+        if (tick == 420) server(level -> build(level, 0, 4));
         if (tick == 460) {
             shot(mc, "c0-proa-cubos");
             view(sx + 30, sy + 8, -14, sx + 7, sy + 5, 12);
@@ -134,9 +148,7 @@ final class PruebaBloques {
         if (tick == 500) {
             shot(mc, "c1-popa-cubos");
             server(level -> {
-                long t = System.nanoTime();
-                int n = Refit.smooth(level, SHIP.offset(7, 0, 20));
-                Hundimiento.LOG.info("[prueba] alisado: {} planchas en {} ms", n, (System.nanoTime() - t) / 1_000_000);
+                build(level, 4, 26);
             });
         }
         if (tick == 560) {
@@ -170,8 +182,8 @@ final class PruebaBloques {
         if (tick == 810) {
             shot(mc, "c8-huecos");
             server(level -> {
-                int n = Refit.square(level, SHIP.offset(7, 0, 20));
-                Hundimiento.LOG.info("[prueba] a bloques: {}", n);
+                int n = Refit.settle(level, SHIP.offset(7, 0, 20));
+                Hundimiento.LOG.info("[prueba] repasadas: {}", n);
             });
             view(sx + 30, sy + 10, 62, sx + 7, sy + 5, 30);
         }

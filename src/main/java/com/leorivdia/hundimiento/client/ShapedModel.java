@@ -106,7 +106,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (laps(level, plates, pos.below(), plane) ? 0 : 1) | (laps(level, plates, pos.above(), plane) ? 0 : 2) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.WEST : Direction.NORTH), plane - 1) ? 0 : 4) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.EAST : Direction.SOUTH), plane + 1) ? 0 : 8), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos) : 0)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (((torn & 64) != 0 ? plates.outer(pos.getY() - 1, plane) : laps(level, plates, pos.below(), plane)) ? 0 : 1) | (laps(level, plates, pos.above(), plane) ? 0 : 2) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.WEST : Direction.NORTH), plane - 1) ? 0 : 4) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.EAST : Direction.SOUTH), plane + 1) ? 0 : 8), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos) : 0)).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -142,7 +142,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             int from = quads.size();
             draw(quads, place, d, c, pane != null && d.getAxis() == facing(state).getAxis());
             // Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna: lleva la de la calle.
-            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d, place.through));
+            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d, flush(quads.get(k), d, (place.torn & 64) != 0) ? 0 : place.through));
             if (place.cabin != null && place.cabin[d.get3DDataValue()] != null && pane == null) quads.add(lit(lining(place, d, c), place.cabin[d.get3DDataValue()], NO_SHADE, d, 0));
         }
         return quads;
@@ -175,6 +175,12 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
                 o[6 * k + 1] = p.y;
                 o[6 * k + 2] = p.z;
             }
+        }
+        // En la mano, la que se curva se distingue de la plana: mas estrecha por abajo, como un trozo de amura.
+        if (s == null && block instanceof ShapedPlate) for (float[] o : c) for (int k = 0; k < 4; k++) {
+            float in = 1 - 0.34f * (1 - o[6 * k + 1]);
+            o[6 * k] = 0.5f + (o[6 * k] - 0.5f) * in;
+            o[6 * k + 2] = 0.5f + (o[6 * k + 2] - 0.5f) * in;
         }
         return new Place(BlockPos.ZERO, c, 0, false, true, 0, 0, false, null, null, null, null, 0, 0);
     }
@@ -235,6 +241,15 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     private static float bright(int light) {
         float a = Math.min(1, (light & 0xFFFF) / 240f), b = Math.min(1, (light >> 16 & 0xFFFF) / 240f);
         return 0.06f + 0.94f * Math.max(a / (4 - 3 * a), b / (4 - 3 * b));
+    }
+
+    /** Si el juego ilumina esa cara con la celda de delante y no con la suya: las paralelas al bloque que llegan a su borde, y todas las paralelas si el bloque choca como un cubo entero. */
+    private static boolean flush(BakedQuad q, Direction d, boolean full) {
+        int[] v = q.getVertices();
+        int axis = d.getAxis() == Direction.Axis.X ? 0 : d.getAxis() == Direction.Axis.Y ? 1 : 2, stride = v.length / 4;
+        float a = Float.intBitsToFloat(v[axis]);
+        for (int k = 1; k < 4; k++) if (Float.intBitsToFloat(v[k * stride + axis]) != a) return false;
+        return full || (d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? a > 0.9999f : a < 1.0E-4f);
     }
 
     /** through, la luz que pasa por el hueco de un ojo de buey: el juego no deja que su bloque tenga menos que esa, asi que lo que sobra se le quita al color. */
@@ -356,7 +371,9 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             paint = dark[piece];
             color = TORN;
         }
-        boolean out = !inner && !level && place.outer && !torn;
+        // En un casco curvo el fondo de un escalon es costado como lo demas: si queda en mitad de una hilada que monta por fuera, monta con ella.
+        boolean under = faired && d == Direction.DOWN && (place.rims & 1) == 0;
+        boolean out = !inner && (!level || under) && place.outer && !torn;
         Vector3f[] q = new Vector3f[4];
         for (int k = 0; k < 4; k++) q[k] = out ? new Vector3f(p[k]).add(abeam(place, way(c, k, n)).mul(Plates.LAP)) : new Vector3f(p[k]);
         if (!inner && !level && block instanceof ShapedPlate) swell(q);
@@ -373,7 +390,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             band(quads, d, q, n, lit, LINE1, 1, light[piece], white, 0);
             band(quads, d, q, n, lit, LINE0, LINE1, blank, GOLD, 0.02f);
         } else quads.add(quad(q, uv, d, paint, 0, color, -1, n, lit));
-        if (!out) return;
+        if (!out || under) return;
         // Y el de los lados, donde la hilada se acaba o sube un bloque con el arrufo: sin el, por ese canto se veia el otro costado por dentro.
         if (place.alongX == (d.getAxis() == Direction.Axis.Z)) for (int far = 0; far < 2; far++) {
             if ((place.rims >> 2 + far & 1) == 0) continue;
