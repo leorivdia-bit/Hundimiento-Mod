@@ -44,7 +44,10 @@ public final class Corners {
      * verdad, que lo dicen las planchas en cuartos de bloque, y por esos puntos se ajusta una superficie curva. up, lo que sube la esquina por el arrufo antes de buscar la chapa.
      */
     public static float[] at(Skin.Cells cells, int x, int y, int z, double up) {
-        if (!near(cells, x, y, z)) return null;
+        // Un cubo que no toca ninguna plancha conformada es un cubo: la pared de una caseta no se tuerce porque el costado ande cerca.
+        boolean plated = false;
+        for (int k = 0; k < 8 && !plated; k++) plated = (cells.at(x - 1 + (k & 1), y - 1 + (k >> 1 & 1), z - 1 + (k >> 2)) & 3) == 2;
+        if (!plated) return null;
         double[] pts = new double[7 * 512];
         int count = gather(cells, x, y, z, pts);
         // Hacia donde miran las planchas de alrededor: una cara de cubo que mire a otro lado es de dentro del barco, o el frente de un escalon.
@@ -114,11 +117,6 @@ public final class Corners {
         for (int k = 0; k < 3; k++) out[3 + k] = (float) n[k];
         sharpen(cells, x, y, z, out);
         return out;
-    }
-
-    private static boolean near(Skin.Cells cells, int x, int y, int z) {
-        for (int dz = -3; dz < 3; dz++) for (int dy = -2; dy < 2; dy++) for (int dx = -3; dx < 3; dx++) if ((cells.at(x + dx, y + dy, z + dz) & 3) == 2) return true;
-        return false;
     }
 
     /** Los puntos por los que pasa la chapa alrededor de la esquina, contados desde ella, y la cara por la que se ven: x, y, z, nx, ny, nz y lo que pesa. */
