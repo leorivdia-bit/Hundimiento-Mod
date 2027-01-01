@@ -146,7 +146,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         }
         float[][] c = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
         float[] in = new float[4];
-        for (int k = 0; k < 4; k++) in[k] = Math.max(0, place.beyond ? Math.min(1, o[k]) : o[k]);
+        // Un pelo mas cortos que la chapa: si llegaran justo a ras, asomarian por la junta como un hilo claro.
+        for (int k = 0; k < 4; k++) in[k] = Math.max(0, (place.beyond ? Math.min(1, o[k]) : o[k]) - 0.03f);
         int[][] ends = {{0, 3}, {1, 2}, {0, 1}, {3, 2}};
         for (int k = 0; k < 4; k++) {
             int a = ends[k][0], b = ends[k][1];
@@ -282,14 +283,16 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         boolean back = normal != null ? n.dot(normal) < 0 : n.dot(look.getStepX(), look.getStepY(), look.getStepZ()) < 0;
         if (normal != null) n.set(normal);
         else n.normalize(back ? -1 : 1);
-        if (normal != null) {
+        // Con shaders la luz la pone el paquete: si ademas la llevara puesta, estas chapas saldrian mas oscuras que los cubos de al lado.
+        boolean lit = normal != null && Shaders.on();
+        if (normal != null && !lit) {
             int r = Math.round((color >> 16 & 255) * light), g = Math.round((color >> 8 & 255) * light), b = Math.round((color & 255) * light);
             color = color & 0xFF000000 | r << 16 | g << 8 | b;
         }
         QuadBakingVertexConsumer out = new QuadBakingVertexConsumer();
         out.setSprite(sprite);
         out.setDirection(look);
-        out.setShade(normal == null);
+        out.setShade(normal == null || lit);
         out.setTintIndex(tint);
         out.setHasAmbientOcclusion(normal == null);
         for (int k = 0; k < 4; k++) {

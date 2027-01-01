@@ -33,8 +33,8 @@ public final class Silt {
     private static final float OPEN = 1e9f;
 
     private static final class Tile {
-        /** Altura de ahora, la que tenia al principio, hasta donde baja lo blando, lo mas que cabe debajo de un casco, lo que hay encima de uno enterrado, y la altura que ya se ve en el mundo. */
-        final float[] now = new float[256], first = new float[256], firm = new float[256], cap = new float[256], deck = new float[256], under = new float[256], inner = new float[256], shown = new float[256];
+        /** Altura de ahora, la que tenia al principio, hasta donde baja lo blando, lo mas que cabe debajo de un casco, lo que hay encima de uno enterrado, la altura que ya se ve en el mundo, y lo mas alto del casco si la arena podria taparlo. */
+        final float[] now = new float[256], first = new float[256], firm = new float[256], cap = new float[256], deck = new float[256], under = new float[256], inner = new float[256], shown = new float[256], crown = new float[256];
         final byte[] state = new byte[256];
         long used;
     }
@@ -83,8 +83,15 @@ public final class Silt {
         t.cap[i] = OPEN;
         t.deck[i] = -OPEN;
         t.under[i] = OPEN;
+        t.crown[i] = OPEN;
         t.state[i] |= KNOWN;
         return true;
+    }
+
+    /** Si en esa columna hay casco con arena por encima. Se puede preguntar desde varios hilos mientras nadie lo cambie. */
+    public boolean covers(int x, int z) {
+        Tile t = tiles.get(tileKey(x, z));
+        return t != null && t.deck[slot(x, z)] > -OPEN;
     }
 
     /** Altura del fondo ahora, o NaN. */
@@ -160,10 +167,10 @@ public final class Silt {
 
     /**
      * El casco esta aqui. low es su punto mas bajo en cada columna de un rectangulo, NaN donde no llega a la arena; high, el mas alto si la arena lo cubre
-     * por encima, NaN si asoma. El rectangulo debe tener un borde libre. Lo que ocupa el casco sale por el borde mas cercano, y algo mas hacia donde se
+     * por encima, NaN si asoma; crown, lo mas alto del casco aunque no haya arena encima, NaN si sobresale del fondo. El rectangulo debe tener un borde libre. Lo que ocupa el casco sale por el borde mas cercano, y algo mas hacia donde se
      * mueve. keep es la parte que no se queda apretada debajo. Devuelve el volumen apartado.
      */
-    public double press(Print print, int x0, int z0, int w, int d, float[] low, float[] high, double moveX, double moveZ, double keep) {
+    public double press(Print print, int x0, int z0, int w, int d, float[] low, float[] high, float[] crown, double moveX, double moveZ, double keep) {
         LongOpenHashSet fresh = print.fresh;
         fresh.clear();
         int n = w * d, tail = 0;
@@ -212,6 +219,7 @@ public final class Silt {
             }
         }
         double moved = 0;
+        part = (float) keep;
         for (int k = 0; k < n; k++) {
             if (Float.isNaN(low[k])) continue;
             int x = x0 + k % w, z = z0 + k / w;
@@ -229,7 +237,9 @@ public final class Silt {
                 if (Math.abs(t.deck[i] - high[k]) + Math.abs(t.under[i] - low[k]) > 0.2f) stain(t, i, x, z);
                 t.deck[i] = high[k];
                 t.under[i] = low[k];
+                t.crown[i] = OPEN;
             } else {
+                t.crown[i] = Float.isNaN(crown[k]) ? OPEN : crown[k];
                 t.now[i] -= t.inner[i];
                 t.inner[i] = 0;
                 t.deck[i] = -OPEN;
@@ -266,8 +276,23 @@ public final class Silt {
         if (t.under[i] < OPEN) stain(t, i, x, z);
         t.deck[i] = -OPEN;
         t.under[i] = OPEN;
+        t.crown[i] = OPEN;
         touch(t, i, x, z);
         around(x, z);
+    }
+
+    /** Lo que de verdad aparta un casco enterrado, contando lo que se aprieta. */
+    private float part = 1;
+
+    /** La arena de al lado ha pasado por encima del casco: esa columna deja de ser una pared y pasa a tener arena arriba. */
+    private void bury(Tile o, int j) {
+        float low = o.cap[j], top = o.crown[j];
+        o.inner[j] = Math.max(0, top - low) * part;
+        o.cap[j] = OPEN;
+        o.deck[j] = top;
+        o.under[j] = low;
+        o.crown[j] = OPEN;
+        o.now[j] = top;
     }
 
     /** El casco ya no esta. */
@@ -324,6 +349,8 @@ public final class Silt {
                 Tile o = tile(nx, nz);
                 int j = slot(nx, nz);
                 if (!known(o, j, nx, nz)) continue;
+                // Junto a un casco mas bajo que ella, la arena no se queda de pie como una pared: se derrumba sobre la cubierta.
+                if (o.crown[j] < OPEN && o.cap[j] < OPEN && here > o.crown[j] + limit + 0.1f) bury(o, j);
                 float over = here - o.now[j] - Math.max(limit, t.first[i] - o.first[j]);
                 if (over < 0.03f) continue;
                 float flow = Math.min(Math.min(over * 0.3f, here - least), o.cap[j] - o.now[j]);

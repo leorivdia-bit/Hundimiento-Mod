@@ -19,6 +19,9 @@ uniform bool hasSkylight;
 uniform float viewWidth;
 uniform float viewHeight;
 uniform float far;
+#ifdef DISTANT_HORIZONS
+uniform sampler2D dhDepthTex0;
+#endif
 in vec2 uv;
 
 /* RENDERTARGETS: 0,4 */
@@ -56,7 +59,13 @@ void main() {
     vec4 c = texture(colortex0, uv);
     float d = texture(depthtex0, uv).r;
     vec3 v = aVista(uv, d);
-    if (d >= 1.0) {
+#ifdef DISTANT_HORIZONS
+    // Donde solo hay terreno lejano no va cielo.
+    bool vacio = d >= 1.0 && texture(dhDepthTex0, uv).r >= 1.0;
+#else
+    bool vacio = d >= 1.0;
+#endif
+    if (vacio) {
         vec3 dir = normalize(v);
         if (hasSkylight) {
             float h = altoSol(), alto = dot(dir, normalize(upPosition));
@@ -67,7 +76,7 @@ void main() {
         } else c.rgb = max(c.rgb, 0.8 * fogColor);
     }
 #if OCLUSION > 0
-    else if (d > 0.56 && -v.z < 90.0) c.rgb *= mix(1.0, rincones(v, uv), 0.75 * smoothstep(90.0, 40.0, -v.z));
+    else if (d < 1.0 && d > 0.56 && -v.z < 90.0) c.rgb *= mix(1.0, rincones(v, uv), 0.75 * smoothstep(90.0, 40.0, -v.z));
 #endif
     salida = vec4(max(c.rgb, 0.0), 1.0);
     copia = salida;

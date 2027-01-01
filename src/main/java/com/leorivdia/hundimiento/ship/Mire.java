@@ -322,6 +322,7 @@ final class Mire {
     }
 
     private float[] low = new float[0], high = new float[0];
+    private float[] crown = new float[0];
     /** Las columnas que pueden cortar el casco, y de cada una desde donde, hasta donde y a que altura tiene la arena. */
     private int[] column = new int[0];
     private double[] span = new double[0];
@@ -353,6 +354,7 @@ final class Mire {
         if (low.length < w * d) {
             low = new float[w * d];
             high = new float[w * d];
+            crown = new float[w * d];
         }
         java.util.Arrays.fill(low, 0, w * d, Float.NaN);
         java.util.Arrays.fill(high, 0, w * d, Float.NaN);
@@ -400,7 +402,8 @@ final class Mire {
             double top = floor.silt.top(x0 + i, z0 + j);
             if (Double.isNaN(top) || y0 > top + 3) continue;
             span[3 * cells] = y0;
-            span[3 * cells + 1] = Math.min(y1, top + 0.8);
+            // Hasta por encima del fondo que habia: si el casco se queda por debajo, la arena de los lados le caera encima.
+            span[3 * cells + 1] = Math.min(y1, Math.max(top + 0.8, floor.silt.first(x0 + i, z0 + j) + 5));
             span[3 * cells + 2] = top;
             column[cells++] = k;
         }
@@ -417,7 +420,8 @@ final class Mire {
             while (n1 > n0 && !inside(g, l, sx + ux * (y0 + 0.25 * n1), sy + uy * (y0 + 0.25 * n1), sz + uz * (y0 + 0.25 * n1))) n1--;
             low[k] = (float) (y0 + 0.25 * n0 - 0.12);
             double to = y0 + 0.25 * n1;
-            if (to < top - 0.45) high[k] = (float) (to + 0.12);
+            if (to < top - 0.45 || to < top && floor.silt.covers(x0 + i, z0 + j)) high[k] = (float) (to + 0.12);
+            crown[k] = to < end - 0.5 ? (float) (to + 0.12) : Float.NaN;
         });
         // Los restos sueltos que hay debajo se apartan por turnos: mirarlos todos en cada tick se nota.
         int turn = cells > 2000 ? 4 : 1;
@@ -433,7 +437,7 @@ final class Mire {
         }
         Vector3d way = ship.motion();
         double pace = Math.hypot(way.x, way.z), lead = pace < 0.2 ? 0 : Math.min(1.2, 0.4 * pace) / pace;
-        moved += floor.silt.press(print, x0, z0, w, d, low, high, way.x * lead, way.z * lead, KEEP);
+        moved += floor.silt.press(print, x0, z0, w, d, low, high, crown, way.x * lead, way.z * lead, KEEP);
         stride = Math.max(1, (found + MOST - 1) / MOST);
         each = stride;
         double sum = 0, into = 0, mx = 0, mz = 0, xx = 0, zz = 0, xz = 0, xh = 0, zh = 0;

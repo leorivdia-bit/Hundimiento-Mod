@@ -296,6 +296,19 @@ final class Plating {
         keep(all);
     }
 
+    /** El borde de un hueco recien abierto: ver Edges. way, hacia donde iba lo que lo ha abierto. */
+    void edges(List<BlockPos> gone, Vector3d way, double depth) {
+        if (off() || gone.isEmpty()) return;
+        List<int[]> cells = new ArrayList<>(gone.size());
+        for (BlockPos p : gone) cells.add(new int[]{p.getX(), p.getY(), p.getZ()});
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        Strain.Cast made = com.leorivdia.hundimiento.core.Edges.around((x, y, z) -> {
+            var s = ship.level().getBlockState(at.set(x, y, z));
+            return s.isAir() ? 0 : s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate ? 2 : ship.isWall(at) ? 1 : 0;
+        }, cells, new double[]{way.x, way.y, way.z}, Math.min(1.6, depth), ship.level().random.nextInt());
+        if (made != null) keep(List.of(made.press()));
+    }
+
     /** Un hueco con los bordes doblados hacia way: hacia fuera si ha reventado, hacia dentro si algo lo ha atravesado. */
     void hole(double x, double y, double z, Vector3d way, double long_, double tall, double depth) {
         if (off() || way.lengthSquared() < 1e-6) return;

@@ -332,5 +332,6 @@
   "block.hundimiento.ventana_blanca": "White Ship Window",
   "block.hundimiento.palo_blanco": "White Ship Tube",
   "block.hundimiento.palo_blanco_fino": "Thin White Stanchion",
-  "block.hundimiento.ancla": "Ship Anchor"
+  "block.hundimiento.ancla": "Ship Anchor",
+  "block.hundimiento.pluma_blanca": "White Crane Boom"
 }

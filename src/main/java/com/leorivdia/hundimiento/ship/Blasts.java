@@ -222,7 +222,7 @@ public final class Blasts {
         if (way.length() < 0.3) return;
         Direction d = Direction.getNearest(way.x, way.y, way.z);
         way.set(d.getStepX(), d.getStepY(), d.getStepZ());
-        ship.plating().hole(at.x, at.y, at.z, way, radius, radius, 0.6 + 0.12 * power);
+        ship.plating().edges(emptied, way, 0.7 + 0.14 * power);
         ship.plating().push(at.x, at.y, at.z, way, Math.min(10, 2.2 * radius), 0.3 + 0.1 * power);
     }
 

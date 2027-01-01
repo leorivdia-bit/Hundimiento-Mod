@@ -20,7 +20,11 @@ public class TrimBlock extends Block {
         /** Barandilla de tres barras. */
         RAILING(Shapes.box(0.4, 0, 0.4, 0.6, 1.05, 0.6)),
         /** Palo redondo, y su punta, mas fina. */
-        MAST(Shapes.box(0.12, 0, 0.12, 0.88, 1, 0.88)), TOPMAST(Shapes.box(0.3, 0, 0.3, 0.7, 1, 0.7));
+        MAST(Shapes.box(0.12, 0, 0.12, 0.88, 1, 0.88)), TOPMAST(Shapes.box(0.3, 0, 0.3, 0.7, 1, 0.7)),
+        /** Puntal o pescante: un tubo fino. */
+        STANCHION(Shapes.box(0.4, 0, 0.4, 0.6, 1, 0.6)),
+        /** Pluma de grua: un tubo que va de un bloque al siguiente, tambien en cuesta. */
+        BOOM(Shapes.box(0.3, 0.3, 0.3, 0.7, 0.7, 0.7));
 
         final VoxelShape shape;
 

@@ -14,6 +14,11 @@ uniform float nightVision;
 uniform bool hasSkylight;
 uniform int isEyeInWater;
 uniform ivec2 eyeBrightnessSmooth;
+#ifdef DISTANT_HORIZONS
+uniform sampler2D dhDepthTex0;
+uniform mat4 dhProjectionInverse;
+uniform int dhRenderDistance;
+#endif
 in vec2 uv;
 
 /* RENDERTARGETS: 0 */
@@ -23,6 +28,16 @@ void main() {
     vec4 c = texture(colortex0, uv);
     float d = texture(depthtex0, uv).r;
     vec4 p = gbufferProjectionInverse * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);
+    float confin = far;
+#ifdef DISTANT_HORIZONS
+    // Con terreno lejano, el mundo se funde con el cielo donde acaba el, no donde acaba lo cargado; y su distancia sale de su propia profundidad.
+    confin = max(far, float(dhRenderDistance));
+    float dd = texture(dhDepthTex0, uv).r;
+    if (d >= 1.0 && dd < 1.0) {
+        p = dhProjectionInverse * vec4(vec3(uv, dd) * 2.0 - 1.0, 1.0);
+        d = 0.9999;
+    }
+#endif
     vec3 v = p.xyz / p.w, dir = normalize(v), pie = mat3(gbufferModelViewInverse) * v;
     float lejos = length(v);
     vec3 l = luz(c.rgb);
@@ -46,7 +61,7 @@ void main() {
                 float alto = dot(dir, normalize(upPosition));
                 vec3 s = cielo(dir, haciaSol(), max(alto, 0.0), h);
                 // Una calima azul muy ligera, y al borde de lo cargado todo se funde con el cielo.
-                float calima = (1.0 - exp(-pow(lejos * (0.0016 + 0.006 * rainStrength) * NEBLINA, 1.35))) * mix(0.25, 1.0, fuera), borde = smoothstep(0.70, 0.98, length(pie.xz) / far);
+                float calima = (1.0 - exp(-pow(lejos * (0.0016 * min(1.0, 320.0 / confin) + 0.006 * rainStrength) * NEBLINA, 1.35))) * mix(0.25, 1.0, fuera), borde = smoothstep(0.70, 0.98, length(pie.xz) / confin);
                 l = mix(l, s, max(0.75 * calima, borde * mix(0.3, 1.0, fuera)));
             }
         } else if (d < 1.0) l = mix(l, luz(fogColor) * 1.7 + 0.004, smoothstep(0.1, 1.0, lejos / min(far, 170.0)) * 0.8);
