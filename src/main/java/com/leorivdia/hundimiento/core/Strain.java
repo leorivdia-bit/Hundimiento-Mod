@@ -157,6 +157,18 @@ public final class Strain {
      * Un aplastamiento de Crumple. Los bloques de cada columna se han movido un numero entero; field es lo que de verdad habia que
      * moverlos. La diferencia se le da al dibujo, y la quilla o la cubierta quedan en curva y no a escalones.
      */
+    /** Sin los labios que se levantan de costado: a un suelo no lo dobla hacia fuera lo que revienta la chapa de al lado. Con el, sus cubos asomaban por el agujero. */
+    public static Entry[] flat(Entry[] entries) {
+        int n = 0;
+        for (Entry e : entries) if (e instanceof Dent d && d.kind == CURL && Math.abs(d.ny) < 0.6) n++;
+        if (n == 0) return entries;
+        if (n == entries.length) return null;
+        Entry[] out = new Entry[entries.length - n];
+        n = 0;
+        for (Entry e : entries) if (!(e instanceof Dent d && d.kind == CURL && Math.abs(d.ny) < 0.6)) out[n++] = e;
+        return out;
+    }
+
     public static final class Fold implements Entry {
         private static final int MARK = -1;
         /** Filas por encima del pliegue que se estiran un poco para que no quede un corte. */

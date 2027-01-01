@@ -20,10 +20,10 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class ModelBlockRendererMixin {
     @WrapMethod(method = "putQuadData")
     private void hundimiento$bend(BlockAndTintGetter level, BlockState state, BlockPos pos, VertexConsumer out, PoseStack.Pose pose, BakedQuad quad, float b0, float b1, float b2, float b3, int l0, int l1, int l2, int l3, int overlay, Operation<Void> original) {
-        quad = com.leorivdia.hundimiento.client.Loft.raise(state, pos, quad);
+        // El arrufo se le da al final a cada pedazo: lo que decide que caras se ven y como se trocean cuenta con el bloque en su sitio.
         Warp warp = Warp.get();
         if (!warp.active()) {
-            original.call(level, state, pos, out, pose, quad, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
+            original.call(level, state, pos, out, pose, com.leorivdia.hundimiento.client.Loft.raise(state, pos, quad), b0, b1, b2, b3, l0, l1, l2, l3, overlay);
             return;
         }
         if (warp.skip(quad)) return;
@@ -39,13 +39,13 @@ public abstract class ModelBlockRendererMixin {
         if (fringe != null) {
             for (int i = 0; i < fringe.size(); i++) {
                 float k = warp.fringeGlow(i);
-                original.call(level, state, pos, out, pose, fringe.get(i), Math.min(1, b0 * k), Math.min(1, b1 * k), Math.min(1, b2 * k), Math.min(1, b3 * k), l0, l1, l2, l3, overlay);
+                original.call(level, state, pos, out, pose, com.leorivdia.hundimiento.client.Loft.raise(state, pos, fringe.get(i)), Math.min(1, b0 * k), Math.min(1, b1 * k), Math.min(1, b2 * k), Math.min(1, b3 * k), l0, l1, l2, l3, overlay);
             }
             VertexConsumer over = warp.over();
-            if (over != null) for (BakedQuad q : warp.fringeOver()) original.call(level, state, pos, over, pose, q, b0, b1, b2, b3, l0, l1, l2, l3, overlay);
+            if (over != null) for (BakedQuad q : warp.fringeOver()) original.call(level, state, pos, over, pose, com.leorivdia.hundimiento.client.Loft.raise(state, pos, q), b0, b1, b2, b3, l0, l1, l2, l3, overlay);
         }
         if (!warp.carved()) {
-            hundimiento$put(warp, level, state, pos, out, pose, quad, b0, b1, b2, b3, l0, l1, l2, l3, overlay, original);
+            hundimiento$put(warp, level, state, pos, out, pose, com.leorivdia.hundimiento.client.Loft.raise(state, pos, quad), b0, b1, b2, b3, l0, l1, l2, l3, overlay, original);
             return;
         }
         BakedQuad[] pieces = warp.cut(quad);
@@ -53,7 +53,7 @@ public abstract class ModelBlockRendererMixin {
             warp.depth(warp.depthOf(i));
             // A cada trozo, la parte que le toca de la sombra de la cara entera.
             float[] s = warp.share(quad, pieces[i]);
-            hundimiento$put(warp, level, state, pos, out, pose, pieces[i], hundimiento$mix(s, 0, b0, b1, b2, b3), hundimiento$mix(s, 4, b0, b1, b2, b3), hundimiento$mix(s, 8, b0, b1, b2, b3), hundimiento$mix(s, 12, b0, b1, b2, b3),
+            hundimiento$put(warp, level, state, pos, out, pose, com.leorivdia.hundimiento.client.Loft.raise(state, pos, pieces[i]), hundimiento$mix(s, 0, b0, b1, b2, b3), hundimiento$mix(s, 4, b0, b1, b2, b3), hundimiento$mix(s, 8, b0, b1, b2, b3), hundimiento$mix(s, 12, b0, b1, b2, b3),
                     hundimiento$light(s, 0, l0, l1, l2, l3), hundimiento$light(s, 4, l0, l1, l2, l3), hundimiento$light(s, 8, l0, l1, l2, l3), hundimiento$light(s, 12, l0, l1, l2, l3), overlay, original);
         }
         warp.depth(0);

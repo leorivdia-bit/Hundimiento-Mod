@@ -320,8 +320,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         float[] g = Plates.normal(c);
         if (g == null) return;
         int f = d.get3DDataValue();
-        // El fondo de una plancha negra es negro aunque quede por dentro: por el costado asoma un canto, y blanco pareceria una rendija.
-        boolean inner = (place.inner >> f & 1) != 0 && !(d == Direction.DOWN && (block.dark() || block.mark == HullBlock.Mark.STRIPE)), level = d.getAxis() == Direction.Axis.Y;
+        // El fondo de una plancha es de su color aunque quede por dentro: por el costado asoma un canto, y blanco pareceria una rendija. Y los frentes de los escalones, que se quedan en una tira, tambien.
+        boolean inner = (place.inner >> f & 1) != 0 && !(d == Direction.DOWN && (block.dark() || block.mark == HullBlock.Mark.STRIPE || block instanceof ShapedPlate)) && !(block instanceof ShapedPlate && g[3] < 0.15f), level = d.getAxis() == Direction.Axis.Y;
         Vector3f n = inner ? new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()) : look(c, d);
         // El frente de un escalon (donde acaba el castillo o la toldilla) hace esquina con el costado y lleva sus mismas puntas, pero mira a otro lado: con la del costado saldria del reves y no se veria.
         boolean faired = (place.torn & 64) != 0 && !inner;

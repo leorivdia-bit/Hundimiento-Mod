@@ -197,6 +197,13 @@ public final class Warp {
         return SkinLook.at(Minecraft.getInstance().level, p).getBlock() instanceof com.leorivdia.hundimiento.plate.FunnelBlock;
     }
 
+    private static boolean floor(BlockState state) {
+        return state.getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock h && !h.style.plated && switch (h.style.role) {
+            case STEEL_DECK, DOUBLE_BOTTOM, TIMBER -> true;
+            default -> false;
+        };
+    }
+
     private void shape(BlockGetter level, BlockState state, BlockPos pos, boolean hurts) {
         relief = null;
         stand = null;
@@ -221,6 +228,7 @@ public final class Warp {
         edges = List.of();
         fringed = 0;
         Strain.Entry[] entries = Strains.near(pos);
+        if (entries != null && floor(state)) entries = Strain.flat(entries);
         Curve curve = Bends.at(pos.getX(), pos.getZ());
         if (entries == null && curve == null && !hurts) return;
         if (hurts) for (int c = 0; c < 8; c++) {
@@ -640,8 +648,8 @@ public final class Warp {
     /** Las caritas en las que se queda una cara del bloque, con lo hondo que esta cada una en depths. */
     public BakedQuad[] cut(BakedQuad quad) {
         int side = quad.getDirection().get3DDataValue(), axis = side < 2 ? 1 : side < 4 ? 2 : 0, ua = axis == 0 ? 1 : 0, va = axis == 2 ? 1 : 2;
-        if (!outer(quad)) return NOTHING;
         int[] data = quad.getVertices();
+        boolean plain_ = outer(quad);
         int stride = data.length / 4;
         // Que esquina de la cara es cada una. Lo que no ocupa la cara entera es un adorno, y se queda sin dibujar.
         int c00 = -1, c10 = -1, c01 = -1;
@@ -650,11 +658,13 @@ public final class Warp {
             float u = Float.intBitsToFloat(data[i * stride + ua]), v = Float.intBitsToFloat(data[i * stride + va]);
             a[i] = Math.round(u);
             b[i] = Math.round(v);
-            if (Math.abs(u - a[i]) > 0.02f || Math.abs(v - b[i]) > 0.02f) return NOTHING;
+            plain_ &= Math.abs(u - a[i]) <= 0.02f && Math.abs(v - b[i]) <= 0.02f;
             if (a[i] == 0 && b[i] == 0) c00 = i;
             if (a[i] == 1 && b[i] == 0) c10 = i;
             if (a[i] == 0 && b[i] == 1) c01 = i;
         }
+        // Una cara que no llena justo la del bloque (el borde de una cubierta que sigue el costado, un palo) se trocea por sus propias esquinas. Antes se tiraba, y quedaba un hueco.
+        if (!plain_) return patch(quad, side, ua, va);
         if (c00 < 0 || c10 < 0 || c01 < 0) return NOTHING;
         float u0 = Float.intBitsToFloat(data[c00 * stride + 4]), v0 = Float.intBitsToFloat(data[c00 * stride + 5]), uu = Float.intBitsToFloat(data[c10 * stride + 4]) - u0, uv = Float.intBitsToFloat(data[c10 * stride + 5]) - v0,
                 vu = Float.intBitsToFloat(data[c01 * stride + 4]) - u0, vv = Float.intBitsToFloat(data[c01 * stride + 5]) - v0;
@@ -701,6 +711,50 @@ public final class Warp {
                     : new BakedQuad(cell, -1, quad.getDirection(), torn, quad.isShade(), quad.hasAmbientOcclusion());
         }
         return n == out.length ? out : Arrays.copyOf(out, n);
+    }
+
+    private BakedQuad[] patch(BakedQuad quad, int side, int ua, int va) {
+        boolean smooth = cells == Wear.WHOLE;
+        int[] data = quad.getVertices();
+        int stride = data.length / 4;
+        float low0 = 9, low1 = 9, high0 = -9, high1 = -9;
+        for (int i = 0; i < 4; i++) {
+            float u = Float.intBitsToFloat(data[i * stride + ua]), v = Float.intBitsToFloat(data[i * stride + va]);
+            low0 = Math.min(low0, u);
+            high0 = Math.max(high0, u);
+            low1 = Math.min(low1, v);
+            high1 = Math.max(high1, v);
+        }
+        // En un bloque mordido los adornos sueltos se quedan sin dibujar: no se sabe a que trozo van.
+        if (!smooth && (high0 - low0 < 0.5f || high1 - low1 < 0.5f)) return NOTHING;
+        if (high0 - low0 < 0.26f && high1 - low1 < 0.26f) {
+            depths[0] = 0;
+            return new BakedQuad[]{quad};
+        }
+        boolean[] kept = new boolean[16];
+        for (int f : Wear.faces(cells, side)) if ((f & 3) == 0) kept[(f >> 2 & 3) + 4 * (f >> 4)] = true;
+        BakedQuad[] out = new BakedQuad[16];
+        int n = 0;
+        // Por las esquinas de la cara, en su orden: de la primera a la segunda, y de la primera a la ultima.
+        for (int q = 0; q < 4; q++) for (int p = 0; p < 4; p++) {
+            int[] cell = data.clone();
+            float mu = 0, mv = 0;
+            for (int i = 0; i < 4; i++) {
+                float s = (p + (i == 1 || i == 2 ? 1 : 0)) / 4f, t = (q + (i >= 2 ? 1 : 0)) / 4f;
+                for (int k = 0; k < 6; k++) {
+                    if (k == 3) continue;
+                    float x = (1 - t) * ((1 - s) * Float.intBitsToFloat(data[k]) + s * Float.intBitsToFloat(data[stride + k])) + t * ((1 - s) * Float.intBitsToFloat(data[3 * stride + k]) + s * Float.intBitsToFloat(data[2 * stride + k]));
+                    cell[i * stride + k] = Float.floatToRawIntBits(x);
+                    if (k == ua) mu += x / 4;
+                    if (k == va) mv += x / 4;
+                }
+            }
+            int fa = Math.max(0, Math.min(3, (int) (4 * mu))), fb = Math.max(0, Math.min(3, (int) (4 * mv)));
+            if (!smooth && !kept[fa + 4 * fb]) continue;
+            depths[n] = 0;
+            out[n++] = new BakedQuad(cell, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
+        }
+        return n == 16 ? out : Arrays.copyOf(out, n);
     }
 
     private boolean relief() {
