@@ -406,9 +406,10 @@ final class RoomWater {
             pool.lost[r] = Math.abs(gap) > 0.3 * wanted + 1.5 ? pool.lost[r] + 1 : 0;
             pool.missing[r] = gap * (pool.lost[r] > 60 ? 0.12 : 0.04);
             if (gap > 0 && pool.have[r] < 0.02 + 0.04 * gap) {
-                // Todavia esta seca y ya deberia tener agua: aparece como un charco en lo mas bajo.
+                // Todavia esta seca y ya deberia tener agua: aparece como un charco en lo mas bajo. Cuanta mas falta, mas deprisa crece: si no, lo que se va por
+                // un hueco del suelo se lo lleva antes de que llegue a correr, y una sala con medio metro de agua se ve seca.
                 pool.missing[r] = 0;
-                if (pool.lost[r] > 30 || gap < 1.5) f.fill(r, Math.min(gap, 0.4 + pool.have[r]));
+                if (pool.lost[r] > 8 || gap < 1.5) f.fill(r, Math.min(wanted, pool.have[r] + Math.max(0.4, 0.06 * gap)));
             }
         }
         if (!busy) {

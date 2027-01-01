@@ -51,6 +51,12 @@ public final class Backbone {
      */
     private double tired;
     private static final double WEARS = 1500;
+    /**
+     * Y mucho mas que el rato cuenta lo que se mueve la carga: cada tanto de agua que entra con el casco casi al limite dobla otras costuras, y las que ya resbalaron no vuelven. Esta es la parte
+     * del barco que hay que llenar en ese estado para gastar un punto. Un barco tocado que se queda quieto, aguanta; uno que se sigue hundiendo, no.
+     */
+    private static final double FLOODS = 0.07;
+    private double filled = -1;
 
     /** Esfuerzo actual comparado con el que aguanta el casco. */
     public double ratio() {
@@ -87,7 +93,9 @@ public final class Backbone {
         boolean hit = up != null || side != null;
         ratio = b.ratio() / Config.RESISTENCIA.get();
         if (!hit) {
-            tired = Math.min(1.5, tired + seconds * Math.max(0, Math.min(1.5, (ratio - 0.85) / 0.1)) / WEARS);
+            double now = sim.totalWater() / Math.max(1, sim.layout.totalRoomCells()), more = filled < 0 ? 0 : Math.max(0, Math.min(0.02, now - filled));
+            filled = now;
+            tired = Math.min(1.5, tired + Math.max(0, Math.min(1.5, (ratio - 0.85) / 0.1)) * (seconds / WEARS + more / FLOODS));
             ratio *= 1 + 0.1 * tired;
         }
         // Partirse no puede esperar a las cuentas: cuando se ve venir, se van haciendo.
