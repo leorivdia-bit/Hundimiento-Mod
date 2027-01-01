@@ -65,6 +65,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         BlockPos behind = pos.relative(face.getOpposite());
         BlockState back = level.getBlockState(behind);
         if (!back.isSolidRender(level, behind) && !(back.getBlock() instanceof ShapedPlate)) bare |= 16;
+        // Detras hay una plancha que mira a otro lado, como en la esquina de una popa redonda: por ahi se ve esta por la espalda.
+        boolean turned = back.getBlock() instanceof ShapedPlate && back.getValue(ShapedPlate.FACING) != face;
         double[] skin = SkinLook.skin(level, pos, face);
         float[] o = new float[4];
         Vector3f normal;
@@ -80,6 +82,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             }
             normal = normal(face, (float) du, (float) dv);
         }
+        // Y de un canto de dos dedos, por la espalda, solo se veia una raya en el aire.
+        if (turned) for (int k = 0; k < 4; k++) if (Math.max(o[ENDS[k][0]], o[ENDS[k][1]]) < 0.25f) bare &= ~(1 << k);
         boolean within = back.getBlock() instanceof ShapedPlate && back.getValue(ShapedPlate.FACING) == face;
         BlockState out = level.getBlockState(pos.relative(face));
         boolean beyond = out.getBlock() instanceof ShapedPlate && out.getValue(ShapedPlate.FACING) == face;
@@ -134,6 +138,9 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         };
     }
 
+    /** Las dos esquinas de cada canto. */
+    private static final int[][] ENDS = {{0, 3}, {1, 2}, {0, 1}, {3, 2}};
+
     private void draw(List<BakedQuad> quads, Direction face, Place place) {
         float[] o = place.o;
         TextureAtlasSprite[] sprites = {art[HullModel.piece(place.pos, face, true, true)], art[HullModel.piece(place.pos, Direction.DOWN, true, true)], art[HullModel.piece(place.pos, ahead(face), true, true)]};
@@ -148,9 +155,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         float[] in = new float[4];
         // Un pelo mas cortos que la chapa: si llegaran justo a ras, asomarian por la junta como un hilo claro.
         for (int k = 0; k < 4; k++) in[k] = Math.max(0, (place.beyond ? Math.min(1, o[k]) : o[k]) - 0.03f);
-        int[][] ends = {{0, 3}, {1, 2}, {0, 1}, {3, 2}};
         for (int k = 0; k < 4; k++) {
-            int a = ends[k][0], b = ends[k][1];
+            int a = ENDS[k][0], b = ENDS[k][1];
             if ((place.bare >> k & 1) == 0 || in[a] + in[b] == 0) continue;
             Vector3f[] p = {at(face, c[a][0], c[a][1], 0), at(face, c[b][0], c[b][1], 0), at(face, c[b][0], c[b][1], in[b]), at(face, c[a][0], c[a][1], in[a])};
             quads.add(quad(p, new float[][]{{0, 0}, {1, 0}, {1, Math.min(1, in[b])}, {0, Math.min(1, in[a])}}, edge(face, k), sprites[0], 0));
@@ -222,7 +228,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             area += a[0] * b[1] - a[1] * b[0];
             for (float[] p : poly) far = Math.max(far, Math.abs(p[0] - a[0]) + Math.abs(p[1] - a[1]));
         }
-        return Math.abs(area) < 0.14f * far;
+        return Math.abs(area) < 0.02f * far;
     }
 
     /** Se queda con lo que esta a ese lado de la altura: por encima si sign es 1. */

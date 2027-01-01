@@ -387,7 +387,8 @@ public final class Warp {
             return new BakedQuad(data, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
         }
         int own = mark == 0 ? 0 : hue(quad.getSprite());
-        if (dead) for (int i = 0; i < 4; i++) data[i * stride + 3] = times(data[i * stride + 3], 0x596B9A);
+        // Sin corriente se ve el cristal lechoso del aplique, apagado: ni azul ni negro.
+        if (dead) for (int i = 0; i < 4; i++) data[i * stride + 3] = times(data[i * stride + 3], 0x8E8B88);
         if (sooty) for (int i = 0; i < 4; i++) data[i * stride + 3] = times(data[i * stride + 3], Wear.smoke(0xFFFFFF, sootAt(i)));
         if (tide != null && leaf == 0) dirty(quad, data);
         if (leaf == 0 && mark != 0 && (!aged || look.ripe() < 0.6)) scar(quad, data, own);
