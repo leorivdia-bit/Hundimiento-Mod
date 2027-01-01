@@ -345,5 +345,6 @@
   "block.hundimiento.helice_tres": "Three-Bladed Bronze Propeller",
   "block.hundimiento.helice_cuatro": "Four-Bladed Bronze Propeller",
   "block.hundimiento.cabrestante_negro": "Capstan",
-  "block.hundimiento.molinete_negro": "Anchor Windlass"
+  "block.hundimiento.molinete_negro": "Anchor Windlass",
+  "block.hundimiento.cadena_ancla": "Anchor Cable"
 }

@@ -22,6 +22,8 @@ public class FittingBlock extends HorizontalDirectionalBlock {
         BOLLARD(Shapes.box(0.08, 0, 0.3, 0.92, 0.75, 0.7)),
         /** Cabrestante, y el tambor grande por el que corre la cadena del ancla. */
         CAPSTAN(Shapes.box(0.1, 0, 0.1, 0.9, 1, 0.9)), WINDLASS(Shapes.box(0, 0, 0, 1, 0.9, 1)),
+        /** La cadena del ancla, tendida por la cubierta. */
+        CABLE(Shapes.box(0.3, 0, 0, 0.7, 0.22, 1)),
         /** La cofa del vigia, colgada de la cara del palo. */
         NEST(Shapes.or(Shapes.box(0, 0, 0, 1, 0.1, 1), Shapes.box(0, 0, 0, 1, 1, 0.12))),
         /** Helices de bronce, de tres palas y de cuatro. */
@@ -57,13 +59,14 @@ public class FittingBlock extends HorizontalDirectionalBlock {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         Direction d = context.getClickedFace();
-        return defaultBlockState().setValue(FACING, d.getAxis().isHorizontal() && kind != Kind.COWL && kind != Kind.BOLLARD && kind != Kind.CAPSTAN && kind != Kind.WINDLASS ? d : context.getHorizontalDirection().getOpposite());
+        return defaultBlockState().setValue(FACING, d.getAxis().isHorizontal() && kind != Kind.COWL && kind != Kind.BOLLARD && kind != Kind.CAPSTAN && kind != Kind.WINDLASS && kind != Kind.CABLE ? d : context.getHorizontalDirection().getOpposite());
     }
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         if (kind == Kind.COWL || kind == Kind.CAPSTAN || kind == Kind.WINDLASS || kind == Kind.BOLLARD && state.getValue(FACING).getAxis() == Direction.Axis.Z) return kind.shape;
         if (kind == Kind.BOLLARD) return Shapes.box(0.3, 0, 0.08, 0.7, 0.75, 0.92);
+        if (kind == Kind.CABLE) return state.getValue(FACING).getAxis() == Direction.Axis.Z ? kind.shape : Shapes.box(0, 0, 0.3, 1, 0.22, 0.7);
         return kind == Kind.NEST ? Shapes.box(0, 0, 0, 1, 0.9, 1) : Shapes.box(0.1, 0.1, 0.1, 0.9, 0.9, 0.9);
     }
 

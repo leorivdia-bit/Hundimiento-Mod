@@ -175,7 +175,7 @@ public final class Hulls {
             FUNNEL.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));
         }
-        for (Object[] t : new Object[][]{{"manguerote_blanco", FittingBlock.Kind.COWL, 0xF0F0EC}, {"bita_negra", FittingBlock.Kind.BOLLARD, 0x26262A}, {"cabrestante_negro", FittingBlock.Kind.CAPSTAN, 0x2C2C30}, {"molinete_negro", FittingBlock.Kind.WINDLASS, 0x2C2C30}, {"cofa_ocre", FittingBlock.Kind.NEST, paint(DyeColor.YELLOW)}, {"helice_tres", FittingBlock.Kind.SCREW_3, 0xB08A48}, {"helice_cuatro", FittingBlock.Kind.SCREW_4, 0xB08A48}}) {
+        for (Object[] t : new Object[][]{{"manguerote_blanco", FittingBlock.Kind.COWL, 0xF0F0EC}, {"bita_negra", FittingBlock.Kind.BOLLARD, 0x26262A}, {"cabrestante_negro", FittingBlock.Kind.CAPSTAN, 0x2C2C30}, {"cadena_ancla", FittingBlock.Kind.CABLE, 0x35322F}, {"molinete_negro", FittingBlock.Kind.WINDLASS, 0x2C2C30}, {"cofa_ocre", FittingBlock.Kind.NEST, paint(DyeColor.YELLOW)}, {"helice_tres", FittingBlock.Kind.SCREW_3, 0xB08A48}, {"helice_cuatro", FittingBlock.Kind.SCREW_4, 0xB08A48}}) {
             DeferredBlock<FittingBlock> block = BLOCKS.registerBlock((String) t[0], q -> new FittingBlock(q, (FittingBlock.Kind) t[1], (Integer) t[2]), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).strength(3, 6).noOcclusion());
             FITTING.add(block);
             SHOWN.add(ITEMS.registerSimpleBlockItem(block));

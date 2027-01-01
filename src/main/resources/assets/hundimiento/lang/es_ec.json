@@ -345,5 +345,6 @@
   "block.hundimiento.helice_tres": "Hélice de bronce de tres palas",
   "block.hundimiento.helice_cuatro": "Hélice de bronce de cuatro palas",
   "block.hundimiento.cabrestante_negro": "Cabrestante",
-  "block.hundimiento.molinete_negro": "Molinete del ancla"
+  "block.hundimiento.molinete_negro": "Molinete del ancla",
+  "block.hundimiento.cadena_ancla": "Cadena del ancla"
 }

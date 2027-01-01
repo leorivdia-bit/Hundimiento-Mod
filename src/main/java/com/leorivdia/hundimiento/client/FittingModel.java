@@ -33,6 +33,7 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
             switch (block.kind) {
                 case COWL -> cowl(s, block.paint);
                 case BOLLARD -> bollard(s, block.paint);
+                case CABLE -> cable(s, block.paint);
                 case CAPSTAN -> capstan(s, block.paint);
                 case WINDLASS -> windlass(s, block.paint);
                 case NEST -> nest(s, block.paint);
@@ -104,6 +105,24 @@ final class FittingModel extends BakedModelWrapper<BakedModel> {
         s.disc(at(0.5, 1.0, 0.5), at(0, 1, 0), 0.36f, 20, paint);
         s.tube(new Vector3f[]{at(0.5, 1.0, 0.5), at(0.5, 1.03, 0.5)}, new float[]{0.24f, 0.22f}, 16, BRASS, false);
         s.disc(at(0.5, 1.03, 0.5), at(0, 1, 0), 0.22f, 16, BRASS);
+    }
+
+    /** Eslabones con contrete, uno tumbado y otro de canto. */
+    private static void cable(Shape3 s, int paint) {
+        int links = 4, n = 10;
+        for (int k = 0; k < links; k++) {
+            boolean flat = k % 2 == 0;
+            double z = (k + 0.5) / links, y = flat ? 0.05 : 0.11;
+            Vector3f[] ring = new Vector3f[n + 1];
+            float[] r = new float[n + 1];
+            for (int i = 0; i <= n; i++) {
+                double a = 2 * Math.PI * i / n, across = 0.105 * Math.sin(a), along = 0.165 * Math.cos(a);
+                ring[i] = flat ? at(0.5 + across, y, z + along) : at(0.5, y + across, z + along);
+                r[i] = 0.038f;
+            }
+            s.tube(ring, r, 5, paint, false);
+            s.tube(new Vector3f[]{flat ? at(0.4, y, z) : at(0.5, y - 0.1, z), flat ? at(0.6, y, z) : at(0.5, y + 0.1, z)}, new float[]{0.03f, 0.03f}, 5, paint, false);
+        }
     }
 
     /** El barboten: ancho y bajo, con la garganta en la que encajan los eslabones y el freno alrededor. */
