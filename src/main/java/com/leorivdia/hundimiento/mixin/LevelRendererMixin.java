@@ -44,4 +44,20 @@ public abstract class LevelRendererMixin {
         Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (level.getFluidState(BlockPos.containing(eye.x, level.effects().getCloudHeight(), eye.z)).is(FluidTags.WATER)) ci.cancel();
     }
+
+    @Shadow
+    public abstract void setSectionDirty(int x, int y, int z);
+
+    /** La superficie del fondo mira tres bloques a la redonda: al cambiar uno, el trozo de al lado tambien hay que volver a montarlo. */
+    @Inject(method = "blockChanged", at = @At("HEAD"), require = 0)
+    private void hundimiento$bedChanged(net.minecraft.world.level.BlockGetter level, BlockPos pos, BlockState before, BlockState after, int flags, CallbackInfo ci) {
+        if (!com.leorivdia.hundimiento.client.BedModel.soil(before) && !com.leorivdia.hundimiento.client.BedModel.soil(after)) return;
+        com.leorivdia.hundimiento.client.BedModel.changed();
+        int y = pos.getY() >> 4;
+        for (int x = pos.getX() - 4 >> 4; x <= pos.getX() + 4 >> 4; x++) for (int z = pos.getZ() - 4 >> 4; z <= pos.getZ() + 4 >> 4; z++) {
+            setSectionDirty(x, y, z);
+            if ((pos.getY() & 15) < 3) setSectionDirty(x, y - 1, z);
+            else if ((pos.getY() & 15) > 12) setSectionDirty(x, y + 1, z);
+        }
+    }
 }

@@ -51,6 +51,12 @@ public final class HundimientoClient {
         });
         modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) -> event.register(WheelRenderer.WHEEL));
         modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult event) -> event.getModels().replaceAll((id, model) -> id.id().equals(com.leorivdia.hundimiento.wreck.Scrap.BLOCK.getId()) ? new ScrapModel(model) : model));
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult event) -> {
+            java.util.Set<net.minecraft.resources.ResourceLocation> bed = new java.util.HashSet<>();
+            for (net.minecraft.world.level.block.Block soil : BedModel.SOILS) bed.add(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(soil));
+            bed.add(com.leorivdia.hundimiento.wreck.Sediment.BLOCK.getId());
+            event.getModels().replaceAll((id, model) -> bed.contains(id.id()) && !id.variant().equals("inventory") ? new BedModel(model) : model);
+        });
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Block event) -> event.register((state, level, pos, index) -> {
             net.minecraft.world.level.block.state.BlockState origin = level == null || pos == null ? state : com.leorivdia.hundimiento.wreck.Scrap.origin(level, pos, state);
             return origin == state ? -1 : event.getBlockColors().getColor(origin, level, pos, index);

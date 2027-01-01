@@ -10,7 +10,7 @@ public final class Config {
             NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS, POLVORA, RESTOS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
-    public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, PROFUNDIDAD, MAR_CLARO, SONIDO, ESTELA, PARTICULAS, TEMBLOR;
+    public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, FONDO_LISO, CHORROS, PROFUNDIDAD, MAR_CLARO, SONIDO, ESTELA, PARTICULAS, TEMBLOR;
     public static final ModConfigSpec.DoubleValue VOLUMEN;
     public static final ModConfigSpec.IntValue DISTANCIA;
 
@@ -93,6 +93,7 @@ public final class Config {
 
         b = new ModConfigSpec.Builder();
         SUPERFICIE = b.comment("Dibujar el agua dentro del barco.").define("aguaInterior", true);
+        FONDO_LISO = b.comment("El fondo del mar se ve como una superficie seguida, sin escalones. Los bloques son los de siempre.").define("fondoLiso", true);
         OCULTAR_MAR = b.comment("No dibujar el mar dentro de las salas secas.").define("ocultarMar", true);
         CHORROS = b.comment("Dibujar los chorros de agua que entran por los huecos.").define("chorros", true);
         MAR_CLARO = b.comment("Mar transparente: bajo el agua se ve lejos y con luz a cualquier profundidad, para poder mirar bien los barcos. Quitado, el mar es como el de verdad: turbio y negro en el fondo.").define("marTransparente", false);
