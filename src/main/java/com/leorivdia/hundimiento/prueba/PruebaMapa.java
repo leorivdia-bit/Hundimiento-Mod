@@ -210,7 +210,7 @@ public final class PruebaMapa {
             for (int y = 5; y <= 6; y++) {
                 int x = 0;
                 while (x < lx && cells[x + lx * (y + ly * z)] == 0) x++;
-                for (int depth = 0; depth < 2 && x + depth < lx / 2; depth++) {
+                for (int depth = 0; depth < 5 && x + depth < lx / 2 && cells[x + depth + lx * (y + ly * z)] != 0; depth++) {
                     BlockPos p = hull.inPlot(x + depth, y, z);
                     String order = "setblock " + p.getX() + " " + p.getY() + " " + p.getZ() + " minecraft:air destroy";
                     if (k == 1 && y == 5) small.add(order);
@@ -226,7 +226,7 @@ public final class PruebaMapa {
                 int x = 0;
                 while (x < lx && cells[x + lx * (y + ly * z)] == 0) x++;
                 if ((y == 4 || y == 8) && (z * 7 + y) % 3 != 0) continue;
-                for (int depth = 0; depth < 3 && x + depth < lx / 2; depth++) {
+                for (int depth = 0; depth < 5 && x + depth < lx / 2 && (depth < 2 || cells[x + depth + lx * (y + ly * z)] != 0); depth++) {
                     BlockPos p = hull.inPlot(x + depth, y, z);
                     blast.add("setblock " + p.getX() + " " + p.getY() + " " + p.getZ() + " minecraft:air" + ((z * 5 + y) % 9 == 0 ? " destroy" : ""));
                 }
