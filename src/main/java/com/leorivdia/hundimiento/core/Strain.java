@@ -388,10 +388,18 @@ public final class Strain {
 
     // ---------------------------------------------------------------- lo que ha salido del armazon
 
-    /** Si alguna de esas deformaciones ha tumbado ese bloque. */
+    /** Si entre todas esas deformaciones han tumbado ese bloque. */
     public static boolean laid(Entry[] entries, int bx, int by, int bz) {
-        if (entries != null) for (Entry e : entries) if (e instanceof Cast c && c.laid(bx, by, bz)) return true;
-        return false;
+        boolean any = false;
+        if (entries != null) for (Entry e : entries) any |= e instanceof Cast c && c.find(bx, by, bz) >= 0;
+        if (!any) return false;
+        // Puede haberse tumbado en varias veces, cada una apuntada aparte: cuenta donde acaban su pie y su punta.
+        Probe p = new Probe().at(bx, by, bz, bx + 0.5, by, bz + 0.5);
+        apply(entries, p);
+        double x = p.dx, z = p.dz;
+        p.at(bx, by, bz, bx + 0.5, by + 1, bz + 0.5);
+        apply(entries, p);
+        return Math.abs(p.dx - x) + Math.abs(p.dz - z) > 0.25;
     }
 
     /**
@@ -482,19 +490,6 @@ public final class Strain {
                 h = h + 1 & table.length - 1;
             }
             return -1;
-        }
-
-        /** Si ese bloque ha quedado tumbado: lo que era su eje de abajo arriba ya no apunta arriba. */
-        boolean laid(int bx, int by, int bz) {
-            int i = find(bx, by, bz);
-            if (i < 0) return false;
-            double ax = 0, az = 0;
-            for (int c = 0; c < 8; c++) {
-                int s = (c & 2) == 0 ? -1 : 1;
-                ax += s * this.by[24 * i + 3 * c];
-                az += s * this.by[24 * i + 3 * c + 2];
-            }
-            return Math.abs(ax) + Math.abs(az) > 0.25 * 4 * PARTS;
         }
 
         @Override

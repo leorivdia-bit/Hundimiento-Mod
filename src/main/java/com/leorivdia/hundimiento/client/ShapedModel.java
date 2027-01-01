@@ -143,8 +143,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             int from = quads.size();
             draw(quads, place, d, c, pane != null && d.getAxis() == facing(state).getAxis());
             // Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna: lleva la de la calle.
-            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d, flush(quads.get(k), d, (place.torn & 128) != 0) ? 0 : place.through));
-            if (place.cabin != null && place.cabin[d.get3DDataValue()] != null && pane == null) quads.add(lit(lining(place, d, c), place.cabin[d.get3DDataValue()], NO_SHADE, d, 0));
+            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(place.through == 0 ? quads.get(k) : level(quads.get(k), d), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d, flush(quads.get(k), d, (place.torn & 128) != 0) ? 0 : place.through));
+            if (place.cabin != null && place.cabin[d.get3DDataValue()] != null && pane == null && wide(c)) quads.add(lit(lining(place, d, c), place.cabin[d.get3DDataValue()], NO_SHADE, d, 0));
         }
         return quads;
     }
@@ -258,9 +258,21 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         return Math.round(v);
     }
 
+    /** Lo que alumbra esa luz en la pantalla, con el brillo que tenga puesto el jugador, igual que lo cuenta el juego. */
     private static float bright(int light) {
-        float a = Math.min(1, (light & 0xFFFF) / 240f), b = Math.min(1, (light >> 16 & 0xFFFF) / 240f);
-        return 0.06f + 0.94f * Math.max(a / (4 - 3 * a), b / (4 - 3 * b));
+        float a = Math.min(1, (light & 0xFFFF) / 240f), b = Math.min(1, (light >> 16 & 0xFFFF) / 240f), x = Math.max(a / (4 - 3 * a), b / (4 - 3 * b)), up = 1 - (1 - x) * (1 - x) * (1 - x) * (1 - x);
+        return 0.03f + 0.96f * (x + (up - x) * net.minecraft.client.Minecraft.getInstance().options.gamma().get().floatValue());
+    }
+
+    /** Una cara casi paralela al bloque, del todo: con una diezmilesima de menos el juego la ilumina con la luz que pasa por el ojo de buey y no con la de su lado. */
+    private static BakedQuad level(BakedQuad q, Direction d) {
+        int[] v = q.getVertices();
+        int axis = d.getAxis() == Direction.Axis.X ? 0 : d.getAxis() == Direction.Axis.Y ? 1 : 2, stride = v.length / 4;
+        float a = Float.intBitsToFloat(v[axis]);
+        for (int k = 1; k < 4; k++) if (Math.abs(Float.intBitsToFloat(v[k * stride + axis]) - a) > 0.004f) return q;
+        v = v.clone();
+        for (int k = 1; k < 4; k++) v[k * stride + axis] = v[axis];
+        return new BakedQuad(v, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), q.hasAmbientOcclusion());
     }
 
     /** Si el juego ilumina esa cara con la celda de delante y no con la suya: las paralelas al bloque que llegan a su borde, y todas las paralelas si el bloque choca como un cubo entero. */
@@ -339,10 +351,18 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     private static final float[] NO_SHADE = {1, 1, 1, 1};
 
     /** La cara de dentro de la chapa de fuera. Entre el costado, que va en curva, y los suelos y mamparos, que van a cuadros, quedan rendijas: por ellas se ve chapa, y no el cielo. */
+    /** Las tiras que quedan entre dos escalones no llevan forro: por dentro las tapan las de al lado. */
+    private static boolean wide(float[] c) {
+        float[] g = Plates.normal(c);
+        return g != null && g[3] > 0.15f;
+    }
+
     private BakedQuad lining(Place place, Direction d, float[] c) {
         float[] g = Plates.normal(c);
-        Vector3f n = g == null ? new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()) : new Vector3f(g[0], g[1], g[2]);
-        if (n.x * d.getStepX() + n.y * d.getStepY() + n.z * d.getStepZ() < 0) n.negate();
+        // Hacia dentro de verdad: en un escalon la tira de fondo puede mirar a popa, y con lo que mira ella sola el forro asomaba por fuera del casco como una raya blanca.
+        Vector3f sea = look(c, d), n = g == null ? new Vector3f(sea) : new Vector3f(g[0], g[1], g[2]);
+        if (n.dot(sea) < 0) n.negate();
+        if (n.dot(sea) < 0.7f) n.set(sea);
         Vector3f[] p = new Vector3f[4];
         Vector3f mid = new Vector3f();
         for (int k = 0; k < 4; k++) mid.add(p[k] = corner(c, k));

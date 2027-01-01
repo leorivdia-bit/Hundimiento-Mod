@@ -68,6 +68,35 @@ final class PruebaBloques {
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) level.setBlock(new BlockPos(x, Y - 1, z), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
     }
 
+    /** Todas las caras que dibuja el juego en el barco, con su color y su luz, para mirarlas despues una a una. */
+    private static void faces(Minecraft mc) {
+        java.io.File to = new java.io.File(mc.gameDirectory, "screenshots/caras.txt");
+        try (java.io.PrintWriter out = new java.io.PrintWriter(to, java.nio.charset.StandardCharsets.UTF_8)) {
+            net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create(1);
+            for (int x = -1; x < 16; x++) for (int y = -1; y < 12; y++) for (int z = -1; z <= LZ; z++) {
+                BlockPos p = SHIP.offset(x, y, z);
+                BlockState s = mc.level.getBlockState(p);
+                if (!(s.getBlock() instanceof com.leorivdia.hundimiento.plate.HullBlock)) continue;
+                net.minecraft.client.resources.model.BakedModel m = mc.getBlockRenderer().getBlockModel(s);
+                net.neoforged.neoforge.client.model.data.ModelData data = m.getModelData(mc.level, p, s, net.neoforged.neoforge.client.model.data.ModelData.EMPTY);
+                out.println("B " + x + " " + y + " " + z + " " + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath() + " " + s.getValues().values() + " luz " + Integer.toHexString(net.minecraft.client.renderer.LevelRenderer.getLightColor(mc.level, p)) + " lleno " + s.isCollisionShapeFullBlock(mc.level, p));
+                for (int d = -1; d < 6; d++) {
+                    net.minecraft.core.Direction side = d < 0 ? null : net.minecraft.core.Direction.from3DDataValue(d);
+                    if (side != null && !Block.shouldRenderFace(s, mc.level, p, side, p.relative(side))) continue;
+                    for (net.minecraft.client.renderer.block.model.BakedQuad q : m.getQuads(s, side, random, data, net.minecraft.client.renderer.RenderType.solid())) {
+                        int[] v = q.getVertices();
+                        int w = v.length / 4;
+                        StringBuilder b = new StringBuilder("Q " + q.getDirection().get3DDataValue() + " " + d + " " + q.getSprite().contents().name().getPath());
+                        for (int k = 0; k < 4; k++) b.append(String.format(java.util.Locale.ROOT, " %.4f %.4f %.4f %08x %x", x + Float.intBitsToFloat(v[k * w]), y + Float.intBitsToFloat(v[k * w + 1]), z + Float.intBitsToFloat(v[k * w + 2]), v[k * w + 3], v[k * w + 6]));
+                        out.println(b);
+                    }
+                }
+            }
+        } catch (java.io.IOException e) {
+            Hundimiento.LOG.warn("No se pueden guardar las caras", e);
+        }
+    }
+
     /** Bloque a bloque, de abajo arriba, como lo pondria un jugador: cada chapa curva las de al lado segun se pone. */
     private static void build(ServerLevel level, int from, int to) {
         long t = System.nanoTime(), worst = 0;
@@ -77,9 +106,22 @@ final class PruebaBloques {
             if (s == null) continue;
             BlockPos p = SHIP.offset(x, y, z);
             if (s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate) s = com.leorivdia.hundimiento.plate.ShapedPlate.fair(s, net.minecraft.core.Direction.SOUTH);
-            level.setBlock(p, s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            if (!(s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate)) continue;
+            boolean plate = s.getBlock() instanceof com.leorivdia.hundimiento.plate.ShapedPlate;
             long one = System.nanoTime();
+            if (plate && y > 4 && y < 8 && !level.players().isEmpty()) {
+                // Como lo hace un jugador: con el bloque en la mano y un clic en la cara de arriba del de debajo.
+                var player = level.players().getFirst();
+                var stack = new net.minecraft.world.item.ItemStack(s.getBlock());
+                var hit = new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(p.getX() + 0.5, p.getY(), p.getZ() + 0.5), net.minecraft.core.Direction.UP, level.getBlockState(p.below()).isAir() ? p : p.below(), false);
+                var done = ((net.minecraft.world.item.BlockItem) stack.getItem()).place(new net.minecraft.world.item.context.BlockPlaceContext(level, player, net.minecraft.world.InteractionHand.MAIN_HAND, stack, hit) {
+                });
+                if (!done.consumesAction() || !level.getBlockState(p).is(s.getBlock())) Hundimiento.LOG.error("[prueba] FALLO: a mano no se pone {} en {} {} {}: {}", s.getBlock(), x, y, z, done);
+                worst = Math.max(worst, System.nanoTime() - one);
+                n++;
+                continue;
+            }
+            level.setBlock(p, s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            if (!plate) continue;
             Refit.live(level, p);
             worst = Math.max(worst, System.nanoTime() - one);
             n++;
@@ -169,6 +211,7 @@ final class PruebaBloques {
         }
         if (tick == 720) {
             shot(mc, "c6-por-dentro");
+            faces(mc);
             view(sx + 20, sy + 7, 24, sx + 13, sy + 5, 20);
         }
         if (tick == 760) {
