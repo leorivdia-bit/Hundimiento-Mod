@@ -106,7 +106,7 @@ public final class PruebaMapa {
             com.leorivdia.hundimiento.ship.Vigil.always = true;
             com.leorivdia.hundimiento.Config.VEJEZ.set(0.03);
         }
-        if (tick == 1300) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "function mapa:" + ("torpedo".equals(System.getenv("MAPA_HUNDIR")) ? "torpedo" : "iceberg_grande"));
+        if (tick == 1300) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "function mapa:" + ("torpedo".equals(System.getenv("MAPA_HUNDIR")) ? "torpedo" : "iceberg"));
         if (tick > 1300) {
             Ship s = ShipManager.get(level, hull.body());
             if (tick % 600 == 0 && s != null && s.sim() != null) Hundimiento.LOG.info("[prueba] hundiendose {} s: proa {} popa {}, cabeceo {}, escora {}, agua {} de {}, chimeneas caidas {}, {}, mod {} ms, tick {} ms", (tick - 1300) / 20, hull.world(15, 25, 268).y - SEA,
@@ -120,7 +120,7 @@ public final class PruebaMapa {
                 }
                 lastWater = now;
             }
-            if (tick == 1301) server.tickRateManager().requestGameToSprint(50000);
+            if (tick == 1301) server.tickRateManager().requestGameToSprint(400000);
             if (REAL) pace(server, level);
             boolean cut = System.getenv("MAPA_PARTIR") != null && !System.getenv("MAPA_PARTIR").isEmpty();
             if (cut && s != null && !split && s.sim() != null && s.sim().totalWater() > 0.45 * s.sim().layout.totalRoomCells()) {
@@ -162,7 +162,7 @@ public final class PruebaMapa {
                 buried = Math.min(buried, 450);
                 calm = Math.min(calm, 9000);
             }
-            return tick > 52000 || buried > 600 || calm > 11000;
+            return tick > 300000 || buried > 600 || calm > 11000;
         }
         return false;
     }
@@ -197,7 +197,7 @@ public final class PruebaMapa {
         if (falling == slowed) return;
         slowed = falling;
         if (falling) server.tickRateManager().stopSprinting();
-        else server.tickRateManager().requestGameToSprint(50000);
+        else server.tickRateManager().requestGameToSprint(400000);
         Hundimiento.LOG.info("[prueba] a velocidad {}", falling ? "real" : "rapida");
     }
 

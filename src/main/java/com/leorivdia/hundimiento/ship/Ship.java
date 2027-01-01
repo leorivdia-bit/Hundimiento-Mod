@@ -3047,14 +3047,15 @@ public final class Ship {
         if (sign < 0) flats.remove(key);
         else if (deck) flats.add(key);
         timber.addTo(state, sign);
-        girder.add(pos.getX(), pos.getY(), pos.getZ(), mass, deck || !panel(state) ? hold(state) : PANEL * hold(state), deck, sign);
+        girder.add(pos.getX(), pos.getY(), pos.getZ(), mass, hold(state, deck), deck, sign);
     }
 
     /** Los tabiques de madera de un barco de acero son carpinteria: separan camarotes, pero no aguantan el casco. */
     private static final double PANEL = 0.03;
 
-    private boolean panel(BlockState state) {
-        return !wooden && Scantling.steel(Moulding.material(state)) == com.leorivdia.hundimiento.core.Steel.WOOD;
+    private double hold(BlockState state, boolean deck) {
+        boolean panel = !deck && !wooden && Scantling.steel(Moulding.material(state)) == com.leorivdia.hundimiento.core.Steel.WOOD;
+        return panel ? PANEL * hold(state) : hold(state);
     }
 
     /** Bloques que hacen de cubierta y no de pared. Se decide al ponerlos y se recuerda, para restar luego lo mismo que se sumo. */
@@ -3115,7 +3116,7 @@ public final class Ship {
         if (i < 0 || grid.solid[i] == 0) return;
         long key = pos.asLong();
         float old = wounds.put(key, value);
-        girder.weaken(pos.getX(), pos.getY(), pos.getZ(), hold(level.getBlockState(pos)), flats.contains(key), value - old);
+        girder.weaken(pos.getX(), pos.getY(), pos.getZ(), hold(level.getBlockState(pos), flats.contains(key)), flats.contains(key), value - old);
         if (!traces.containsKey(key)) traces.put(key, Traces.pack(inward(pos), 0, 0, 0, level.getGameTime()));
         changedWounds.add(key);
         woundsChanged = true;
@@ -3227,7 +3228,7 @@ public final class Ship {
         }
         if (wounds.isEmpty() || !wounds.containsKey(pos.asLong())) return;
         changedWounds.add(pos.asLong());
-        girder.weaken(pos.getX(), pos.getY(), pos.getZ(), hold(state), flats.contains(pos.asLong()), -wounds.remove(pos.asLong()));
+        girder.weaken(pos.getX(), pos.getY(), pos.getZ(), hold(state, flats.contains(pos.asLong())), flats.contains(pos.asLong()), -wounds.remove(pos.asLong()));
         woundsChanged = true;
         int i = grid.indexOfBlock(pos.getX(), pos.getY(), pos.getZ());
         if (i >= 0 && grid.cracks.remove(i) != null) dirty = true;
@@ -3724,7 +3725,7 @@ public final class Ship {
         splitting = null;
     }
 
-    boolean isSplitting() {
+    public boolean isSplitting() {
         return splitting != null;
     }
 

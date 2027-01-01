@@ -26,6 +26,9 @@ final class PruebaMapaVista {
     private static final List<View> VIEWS = new ArrayList<>();
     private static volatile Prueba.Hull hull;
     private static int next, since;
+    private static volatile double until;
+    private static float pace;
+    private static int hurry;
 
     private PruebaMapaVista() {
     }
@@ -82,6 +85,16 @@ final class PruebaMapaVista {
             PruebaCaja.write(mc, "caja");
             return true;
         }
+        if (until > 0 && ++hurry % 2 == 0) PruebaCliente.server(level -> {
+            var ship = com.leorivdia.hundimiento.ship.ShipManager.get(level, hull.body());
+            if (until <= 0 || ship == null || ship.sim() == null) return;
+            double now = ship.backbone().ratio();
+            if (now < until && !ship.backbone().breaking() && !ship.isSplitting() && level.getServer().tickRateManager().isSprinting()) return;
+            Hundimiento.LOG.info("[prueba] a punto: esfuerzo {}, cabeceo {}, agua {}", now, hull.trim(), ship.sim().totalWater());
+            until = 0;
+            level.getServer().tickRateManager().stopSprinting();
+            level.getServer().tickRateManager().setTickRate(pace);
+        });
         View v = VIEWS.get(next);
         if (since == 0 && v.order != null) PruebaCliente.server(level -> order(level, v.order));
         if (v.name.startsWith("mundo")) {
@@ -137,6 +150,13 @@ final class PruebaMapaVista {
         String[] p = text.split(" ");
         if (p[0].equals("sprint")) {
             level.getServer().tickRateManager().requestGameToSprint(Integer.parseInt(p[1]));
+            return;
+        }
+        if (p[0].equals("hasta")) {
+            // Deprisa hasta que el casco este a punto de partirse; luego, al ritmo que se diga, en ticks por segundo.
+            until = Double.parseDouble(p[1]);
+            pace = Float.parseFloat(p[2]);
+            level.getServer().tickRateManager().requestGameToSprint(400_000);
             return;
         }
         if (p[0].equals("parte")) {
