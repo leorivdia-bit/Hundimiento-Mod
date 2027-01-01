@@ -114,7 +114,7 @@ public final class PruebaMapa {
             if (tick % 2400 == 0 && s != null && s.sim() != null && s.landings() == 0) {
                 rooms(s);
                 double now = s.sim().totalWater();
-                if (now > 500 && now < 60000 && Math.abs(now - lastWater) < 60) {
+                if (now > 500 && now < 60000 && Math.abs(now - lastWater) < 1) {
                     Hundimiento.LOG.info("[prueba] se queda a flote con {} m3", now);
                     return true;
                 }
