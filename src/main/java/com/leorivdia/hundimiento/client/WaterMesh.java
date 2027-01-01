@@ -313,11 +313,14 @@ final class WaterMesh {
                     }
                     VL[k] = light(mc, body, l, X, Y, Z);
                 }
+                BufferBuilder kept = pack;
+                if (curtain) pack = null;
                 if (near) for (int k = 1; k + 1 < n; k++) {
                     vertex(out, 0);
                     vertex(out, k);
                     vertex(out, k + 1);
                 }
+                pack = kept;
                 level();
             }
         });
@@ -434,24 +437,47 @@ final class WaterMesh {
             pose.orientation().transform(TMP2.set(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0));
             boolean flat = Math.abs(TMP2.y) > 0.6;
             double hx = -TMP2.z, hz = TMP2.x, size = Math.max(1e-6, Math.hypot(hx, hz));
-            int rough = (int) (255 * Math.min(1, 0.25 + 0.25 * Math.min(3, high - low))) << 24 | STILL;
+            int rough = (int) (255 * Math.min(1, 0.55 + 0.25 * Math.min(2, high - low))) << 24 | STILL;
             double baseX = Math.floor(camera.x / 256) * 256, baseY = Math.floor(camera.y / 256) * 256, baseZ = Math.floor(camera.z / 256) * 256;
-            for (int k = 0; k < n; k++) {
-                VX[k] = (float) (PX[k] - camera.x);
-                VY[k] = (float) (PY[k] - camera.y);
-                VZ[k] = (float) (PZ[k] - camera.z);
-                VU[k] = (float) (flat ? PX[k] - baseX : ((PX[k] - baseX) * hx + (PZ[k] - baseZ) * hz) / size);
-                VV[k] = (float) (flat ? PZ[k] - baseZ : PY[k] - baseY);
-                VC[k] = rough;
-                VL[k] = light;
+            // El agua no se queda de pie en una puerta: sale hacia el lado bajo y cae en curva, tanto mas lejos cuanto mas alta estaba.
+            double way = (a > b ? l.dir[o] : -l.dir[o]) / size, gx = TMP2.x * way, gz = TMP2.z * way, reach = flat ? 0 : 0.55 * Math.sqrt(high - low);
+            int rows = flat ? 1 : (int) Math.max(1, Math.min(8, Math.ceil((high - low) / 0.35)));
+            System.arraycopy(PX, 0, HX, 0, n);
+            System.arraycopy(PY, 0, HY, 0, n);
+            System.arraycopy(PZ, 0, HZ, 0, n);
+            int whole = n;
+            // Es espuma cayendo, no un espejo: el paquete de shaders la dibujaria como un cristal.
+            BufferBuilder kept = pack;
+            pack = null;
+            for (int row = 0; row < rows; row++) {
+                System.arraycopy(HX, 0, PX, 0, whole);
+                System.arraycopy(HY, 0, PY, 0, whole);
+                System.arraycopy(HZ, 0, PZ, 0, whole);
+                // Las filas de arriba, mas finas: es donde mas se curva.
+                double from = high - (high - low) * Math.pow((double) row / rows, 1.6), to = high - (high - low) * Math.pow((row + 1.0) / rows, 1.6);
+                n = rows == 1 ? whole : level(level(whole, to, 1), from, -1);
+                if (n < 3) continue;
+                for (int k = 0; k < n; k++) {
+                    double ahead = reach * Math.sqrt(Math.max(0, high - PY[k]));
+                    VX[k] = (float) (PX[k] + gx * ahead - camera.x);
+                    VY[k] = (float) (PY[k] - camera.y);
+                    VZ[k] = (float) (PZ[k] + gz * ahead - camera.z);
+                    VU[k] = (float) (flat ? PX[k] - baseX : ((PX[k] - baseX) * hx + (PZ[k] - baseZ) * hz) / size);
+                    VV[k] = (float) (flat ? PZ[k] - baseZ : PY[k] - baseY);
+                    VC[k] = rough;
+                    VL[k] = light;
+                }
+                for (int k = 1; k + 1 < n; k++) {
+                    vertex(out, 0);
+                    vertex(out, k);
+                    vertex(out, k + 1);
+                }
             }
-            for (int k = 1; k + 1 < n; k++) {
-                vertex(out, 0);
-                vertex(out, k);
-                vertex(out, k + 1);
-            }
+            pack = kept;
         }
     }
+
+    private final double[] HX = new double[12], HY = new double[12], HZ = new double[12];
 
     /** Si por ese hueco ya se ve entrar el chorro: entonces no hay pared de agua, que es el propio chorro el que sale de ella. */
     private boolean pouring(ClientShip ship, int o) {

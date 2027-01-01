@@ -191,7 +191,7 @@ public final class PruebaMapa {
 
     /** La caida y el golpe, a la velocidad a la que se juega: a camara rapida el juego espera a los calculos, y ahi no se ven los fallos de ir justo. */
     private static final boolean REAL = System.getenv("MAPA_REAL") != null && !System.getenv("MAPA_REAL").isEmpty();
-    private static final boolean LLEVAR = true;
+    private static final boolean LLEVAR = false;
     private static int carried;
     private static final java.util.Map<String, int[]> volcados = new java.util.HashMap<>();
     private static boolean slowed;

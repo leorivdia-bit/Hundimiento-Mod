@@ -86,11 +86,20 @@ void main() {
     float rough = tint.a, blur = length(fwidth(uv));
     vec3 view = normalize(fromCamera);
     if (dot(rise, rise) < 0.05) {
-        // Pared de agua: la que se ve a traves de un hueco o de un cristal.
-        vec2 p = vec2(uv.x, uv.y + Seconds * 0.35);
-        float murk = noise(p * vec2(1.3, 0.7)) * 0.6 + noise(p * 3.1) * 0.4;
-        vec3 body = mix(WaterTint * vec3(0.35, 0.62, 0.62), vec3(0.62, 0.76, 0.78), rough * murk) * light;
-        fragColor = linear_fog(vec4(body, (Veil > 0.5 ? 0.35 : 0.62) + 0.25 * rough * murk), fogDistance, FogStart, FogEnd, FogColor);
+        vec3 body = WaterTint * vec3(0.20, 0.36, 0.30) + vec3(0.02, 0.035, 0.035);
+        if (rough < 0.05) {
+            // Agua quieta al otro lado de un cristal o de una reja: honda y oscura, sin dibujo ninguno.
+            fragColor = linear_fog(vec4(body * light * (Veil > 0.5 ? 1.5 : 1.0), Veil > 0.5 ? 0.35 : 0.66), fogDistance, FogStart, FogEnd, FogColor);
+            return;
+        }
+        // Agua que cae por un hueco: aire y agua a partes iguales, blanca, en hilos que bajan cada uno a su paso y se deshilachan.
+        float drop = Seconds * 4.2, x = uv.x + 0.12 * (noise(vec2(uv.x * 1.1, (uv.y + drop) * 0.35)) - 0.5);
+        float wide = noise(vec2(x * 1.3, (uv.y + drop * 0.85) * 0.45)), mid = noise(vec2(x * 4.3 + 7.0, (uv.y + drop) * 1.1)), fine = noise(vec2(x * 15.0, (uv.y + drop * 1.15) * 3.6)), grain = noise(vec2(x, uv.y + drop) * 31.0);
+        float rope = wide * 0.40 + mid * 0.34 + mix(fine * 0.18 + grain * 0.08, 0.13, smoothstep(0.03, 0.12, blur));
+        float white = smoothstep(0.62 - 0.55 * rough, 0.86 - 0.42 * rough, rope), shade = smoothstep(0.25, 0.80, rope + 0.12 * (fine - 0.5));
+        vec3 froth = light * mix(vec3(0.55, 0.64, 0.66), vec3(0.94, 0.97, 0.97), shade);
+        if (Veil > 0.5) froth = min(froth * 1.7 + 0.03 * light, vec3(1.0));
+        fragColor = linear_fog(vec4(mix(body * light * 1.3, froth, white), mix(0.55, 0.97, white)), fogDistance, FogStart, FogEnd, FogColor);
         return;
     }
     // La corriente: rojo y verde a lo largo de x y de z, y azul lo honda que es el agua. El dibujo viaja con ella en dos copias que se relevan.

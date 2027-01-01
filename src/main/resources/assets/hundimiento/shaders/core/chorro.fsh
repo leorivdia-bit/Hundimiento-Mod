@@ -84,8 +84,8 @@ void stream() {
     n = normalize(n - across * (beside - rope) * mix(3.0, 9.0, torn));
     float facing = clamp(-dot(view, n), 0.0, 1.0), fresnel = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
     // Sale transparente y se va llenando de aire. Cuanto mas grueso, mas revuelto sale ya.
-    float air = 1.0 - (1.0 - 0.45 * smoothstep(0.10, 0.60, thick)) * exp(-3.0 * fallen);
-    float white = smoothstep(0.42, 0.86, air * 0.78 + (rope - 0.5) * 1.15 + 0.16 * fine);
+    float air = 1.0 - (1.0 - 0.80 * smoothstep(0.04, 0.35, thick)) * exp(-5.0 * fallen);
+    float white = smoothstep(0.30, 0.66, air * 0.84 + (rope - 0.5) * 0.95 + 0.16 * fine);
     // Los claros entre hilo e hilo, cada vez mayores.
     float hole = smoothstep(0.52 * torn, 0.52 * torn + 0.20, rope + 0.5 * thick + 0.10 * fine);
     vec3 lit = max(light, vec3(0.05));
