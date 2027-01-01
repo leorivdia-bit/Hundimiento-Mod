@@ -56,6 +56,48 @@ final class Stoop {
         first = new ArrayList<>(cells);
         first.sort(Comparator.comparingInt(BlockPos::getY));
         now = new ArrayList<>(first);
+        straighten();
+    }
+
+    /** La linea por la que va el palo de pie, x y z segun la altura, y entre que alturas de su fila se dibuja cada bloque; null los que no son palo, como la cofa. */
+    private double[] line;
+    private double[][] rows;
+
+    /**
+     * Un palo con caida se pone a tramos, cada uno un bloque mas alla que el de debajo y montado con el una fila, pero se ve como una sola percha derecha. Se tumba lo que se ve: con los
+     * bloques tal como estan puestos, los tramos quedarian sueltos unos al lado de otros.
+     */
+    private void straighten() {
+        Set<BlockPos> mast = new HashSet<>();
+        for (BlockPos p : first) if (ship.level().getBlockState(p).getBlock() instanceof com.leorivdia.hundimiento.plate.TrimBlock t && (t.kind == com.leorivdia.hundimiento.plate.TrimBlock.Kind.MAST || t.kind == com.leorivdia.hundimiento.plate.TrimBlock.Kind.TOPMAST)) mast.add(p);
+        if (mast.size() < 4) return;
+        double n = mast.size(), my = 0, mx = 0, mz = 0, yy = 1e-6, xy = 0, zy = 0;
+        for (BlockPos p : mast) {
+            my += (p.getY() + 0.5) / n;
+            mx += (p.getX() + 0.5) / n;
+            mz += (p.getZ() + 0.5) / n;
+        }
+        for (BlockPos p : mast) {
+            double y = p.getY() + 0.5 - my;
+            yy += y * y;
+            xy += y * (p.getX() + 0.5 - mx);
+            zy += y * (p.getZ() + 0.5 - mz);
+        }
+        // Dos palos juntos, o una percha en cruz, no son una linea: esos van como estan.
+        for (BlockPos p : mast) {
+            double y = p.getY() + 0.5 - my;
+            if (Math.abs(p.getX() + 0.5 - mx - y * xy / yy) > 1.3 || Math.abs(p.getZ() + 0.5 - mz - y * zy / yy) > 1.3) return;
+        }
+        line = new double[]{mx, mz, my, xy / yy, zy / yy};
+        rows = new double[first.size()][];
+        for (int i = 0; i < rows.length; i++) {
+            BlockPos p = first.get(i);
+            if (!mast.contains(p)) continue;
+            boolean twin = false;
+            for (int d = 0; d < 8; d++) twin |= mast.contains(p.offset(d < 3 ? -1 : d < 5 ? 0 : 1, 0, d < 3 ? d - 1 : d < 5 ? 2 * d - 7 : d - 6));
+            boolean over = mast.contains(p.above()), under = mast.contains(p.below());
+            rows[i] = new double[]{twin && over && !under ? 0.5 : 0, twin && under && !over ? 0.5 : 1};
+        }
     }
 
     /** Un palo ya tumbado: el bloque de cubierta del que sale, donde han quedado los suyos, su grueso, y si descansa ya sobre algo o lo aguantaba solo el agua. */
@@ -116,6 +158,11 @@ final class Stoop {
     private Vector3d corner(int i, int k, double angle) {
         if (seen == null) {
             BlockPos p = first.get(i);
+            if (rows != null && rows[i] != null) {
+                double y = p.getY() + rows[i][k >> 1 & 1], up = y - line[2];
+                Vector3d rel = new Vector3d(line[0] + line[3] * up + (k & 1) - 0.5, y, line[1] + line[4] * up + (k >> 2) - 0.5).sub(base);
+                return place(rel.dot(way), rel.y, rel.dot(side), angle);
+            }
             Vector3d rel = new Vector3d(p.getX() + (k & 1), p.getY() + (k >> 1 & 1), p.getZ() + (k >> 2)).sub(base);
             return place(rel.dot(way), rel.y, rel.dot(side), angle);
         }

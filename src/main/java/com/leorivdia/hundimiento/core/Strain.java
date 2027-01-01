@@ -388,6 +388,12 @@ public final class Strain {
 
     // ---------------------------------------------------------------- lo que ha salido del armazon
 
+    /** Si alguna de esas deformaciones ha tumbado ese bloque. */
+    public static boolean laid(Entry[] entries, int bx, int by, int bz) {
+        if (entries != null) for (Entry e : entries) if (e instanceof Cast c && c.laid(bx, by, bz)) return true;
+        return false;
+    }
+
     /**
      * La forma que han dejado las cuentas del armazon: donde ha quedado cada una de las ocho esquinas de cada bloque, y los bloques enteros que se ha movido. Aqui no hay ninguna
      * formula. Dos bloques que siguen unidos tienen la misma esquina; si su union se ha partido, cada uno la suya, y entre los dos se ve el hueco.
@@ -476,6 +482,19 @@ public final class Strain {
                 h = h + 1 & table.length - 1;
             }
             return -1;
+        }
+
+        /** Si ese bloque ha quedado tumbado: lo que era su eje de abajo arriba ya no apunta arriba. */
+        boolean laid(int bx, int by, int bz) {
+            int i = find(bx, by, bz);
+            if (i < 0) return false;
+            double ax = 0, az = 0;
+            for (int c = 0; c < 8; c++) {
+                int s = (c & 2) == 0 ? -1 : 1;
+                ax += s * this.by[24 * i + 3 * c];
+                az += s * this.by[24 * i + 3 * c + 2];
+            }
+            return Math.abs(ax) + Math.abs(az) > 0.25 * 4 * PARTS;
         }
 
         @Override

@@ -107,6 +107,11 @@ public final class Plates {
         return out;
     }
 
+    /** Si esa cara de ese bloque da a la calle. */
+    public boolean open(int x, int y, int z, int f) {
+        return Corners.open(cells, x, y, z, f);
+    }
+
     /** La hilada en la que cae un bloque: dos bloques de alto cada una. */
     public int strake(int y, int plane) {
         return rise == null ? y >> 1 : -Math.floorDiv(rise.row(y, plane), 2);

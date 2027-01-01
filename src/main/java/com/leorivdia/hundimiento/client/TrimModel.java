@@ -84,6 +84,11 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
      * cada junta.
      */
     private float[] lean(BlockAndTintGetter level, BlockPos pos) {
+        // Tumbado, el servidor ya lo ha puesto derecho: cada bloque es un tramo recto entero, y los de al lado ya no dicen nada de como iba de pie.
+        if (com.leorivdia.hundimiento.core.Strain.laid(Strains.near(pos), pos.getX(), pos.getY(), pos.getZ())) {
+            float up = Loft.lift(Loft.hull(pos), pos, 0.5, 0, 0.5);
+            return new float[]{0, 0, 0, 0, up, 1 + up};
+        }
         int up = run(level, pos, 1), down = run(level, pos, -1);
         BlockPos top = pos.above(up), foot = pos.below(down);
         Direction ahead = joint(level, top, 1), back = joint(level, foot, -1);

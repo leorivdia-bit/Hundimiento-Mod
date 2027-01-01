@@ -93,6 +93,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         for (int f = 0; f < 6; f++) if (c[f] != null && Loft.gone(pos.relative(Direction.from3DDataValue(f)))) torn |= 1 << f;
         // Un casco alisado a mano: todas sus caras van con la curva, tambien los frentes de los escalones.
         if (c.length > 0 && com.leorivdia.hundimiento.core.Skin.faired(SkinLook.code(state))) torn |= 64;
+        if (block instanceof ShapedPlate && state.isCollisionShapeFullBlock(level, pos)) torn |= 128;
         // La luz de dentro del barco, para la cara de dentro de la chapa. null si detras hay algo macizo y no se llega a ver.
         int[][] cabin = new int[6][];
         boolean bent = state.getBlock() instanceof ShapedPlate && (state.getValue(ShapedPlate.A) != 2 || state.getValue(ShapedPlate.B) != 2 || state.getValue(ShapedPlate.C) != 2 || state.getValue(ShapedPlate.D) != 2);
@@ -106,7 +107,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             BlockState s = SkinLook.at(level, pos.relative(d));
             if (s.getBlock() instanceof HullBlock h && !h.style.plated && (h.style.role == Hulls.Role.STEEL_DECK || h.style.role == Hulls.Role.TIMBER)) deck = s;
         }
-        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), (((torn & 64) != 0 ? plates.outer(pos.getY() - 1, plane) : laps(level, plates, pos.below(), plane)) ? 0 : 1) | (laps(level, plates, pos.above(), plane) ? 0 : 2) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.WEST : Direction.NORTH), plane - 1) ? 0 : 4) | (laps(level, plates, pos.relative(hull.alongX() ? Direction.EAST : Direction.SOUTH), plane + 1) ? 0 : 8), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos) : 0)).build();
+        return data.derive().with(WHERE, new Place(pos.immutable(), c, inner, block instanceof ShapedPlate && plates.outer(pos.getY(), plane), plates.low(pos.getY(), plane), rims(level, plates, pos, hull.alongX(), plane, (torn & 64) != 0), plates.strake(pos.getY(), plane), hull.alongX(), deck, glow, dim(level, pos, c), cabin, torn, block.mark == HullBlock.Mark.PORT ? net.minecraft.client.renderer.LevelRenderer.getLightColor(level, pos) : 0)).build();
     }
 
     private @Nullable PortBlock.Pane pane(@Nullable BlockState s) {
@@ -142,10 +143,29 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             int from = quads.size();
             draw(quads, place, d, c, pane != null && d.getAxis() == facing(state).getAxis());
             // Una cara metida hacia dentro del bloque cogeria la luz de dentro, que es ninguna: lleva la de la calle.
-            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d, flush(quads.get(k), d, (place.torn & 64) != 0) ? 0 : place.through));
+            if (place.glow != null) for (int k = from; k < quads.size(); k++) quads.set(k, lit(quads.get(k), place.glow[d.get3DDataValue()], place.dim[d.get3DDataValue()], d, flush(quads.get(k), d, (place.torn & 128) != 0) ? 0 : place.through));
             if (place.cabin != null && place.cabin[d.get3DDataValue()] != null && pane == null) quads.add(lit(lining(place, d, c), place.cabin[d.get3DDataValue()], NO_SHADE, d, 0));
         }
         return quads;
+    }
+
+    /**
+     * Por que lados de cada cara acaba la hilada que monta por fuera, cuatro por cara: abajo, arriba, y los dos a lo largo. Cuenta la cara de al lado y no el bloque: en un escalon del casco
+     * el bloque de debajo tambien es chapa que monta, pero ahi no sigue la misma cara, y sin canto se veia la bodega por una raya del grueso de la plancha.
+     */
+    private static int rims(BlockAndTintGetter level, Plates plates, BlockPos pos, boolean alongX, int plane, boolean faired) {
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ(), out = 0;
+        boolean below = faired ? plates.outer(y - 1, plane) : laps(level, plates, pos.below(), plane), above = laps(level, plates, pos.above(), plane);
+        boolean back = laps(level, plates, pos.relative(alongX ? Direction.WEST : Direction.NORTH), plane - 1), ahead = laps(level, plates, pos.relative(alongX ? Direction.EAST : Direction.SOUTH), plane + 1);
+        for (int f = 0; f < 6; f++) {
+            int b = 0;
+            if (!(below && (faired || plates.open(x, y - 1, z, f)))) b |= 1;
+            if (!(above && (faired || plates.open(x, y + 1, z, f)))) b |= 2;
+            if (!(back && plates.open(x - (alongX ? 1 : 0), y, z - (alongX ? 0 : 1), f))) b |= 4;
+            if (!(ahead && plates.open(x + (alongX ? 1 : 0), y, z + (alongX ? 0 : 1), f))) b |= 8;
+            out |= b << 4 * f;
+        }
+        return out;
     }
 
     /** Si la chapa de ahi monta por fuera. Solo la del casco alisado: un bloque suelto es un cubo y nada mas. */
@@ -293,6 +313,8 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     private static Vector3f abeam(Place place, Vector3f v) {
         if (place.alongX) v.x = 0;
         else v.z = 0;
+        // En un casco curvo, solo a lo ancho: asi el fondo plano no baja un escalon respecto al de al lado.
+        if ((place.torn & 64) != 0) v.y = 0;
         return v;
     }
 
@@ -333,7 +355,10 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
 
     private void draw(List<BakedQuad> quads, Place place, Direction d, float[] c, boolean holed) {
         float[] g = Plates.normal(c);
-        if (g == null) return;
+        if (g == null) {
+            if ((place.torn & 64) == 0) return;
+            g = new float[]{d.getStepX(), d.getStepY(), d.getStepZ(), 0};
+        }
         int f = d.get3DDataValue();
         // El fondo de una plancha es de su color aunque quede por dentro: por el costado asoma un canto, y blanco pareceria una rendija. Y los frentes de los escalones, que se quedan en una tira, tambien.
         boolean inner = (place.inner >> f & 1) != 0 && !(d == Direction.DOWN && (block.dark() || block.mark == HullBlock.Mark.STRIPE || block instanceof ShapedPlate)) && !(block instanceof ShapedPlate && g[3] < 0.15f), level = d.getAxis() == Direction.Axis.Y;
@@ -389,11 +414,16 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
             band(quads, d, q, n, lit, 0, LINE0, dark[piece], black, 0);
             band(quads, d, q, n, lit, LINE1, 1, light[piece], white, 0);
             band(quads, d, q, n, lit, LINE0, LINE1, blank, GOLD, 0.02f);
-        } else quads.add(quad(q, uv, d, paint, 0, color, -1, n, lit));
+        } else {
+            BakedQuad face = quad(q, uv, d, paint, 0, color, -1, n, lit);
+            quads.add(face);
+            // Las tiras finas entre dos escalones pueden salir retorcidas, con una mitad mirando adentro: esa no se dibujaria y se veria la bodega por ahi.
+            if (faired && folded(q)) quads.add(turned(face));
+        }
         if (!out || under) return;
         // Y el de los lados, donde la hilada se acaba o sube un bloque con el arrufo: sin el, por ese canto se veia el otro costado por dentro.
         if (place.alongX == (d.getAxis() == Direction.Axis.Z)) for (int far = 0; far < 2; far++) {
-            if ((place.rims >> 2 + far & 1) == 0) continue;
+            if ((place.rims >> 4 * f + 2 + far & 1) == 0) continue;
             int a = far == 0 ? 0 : 1, b = far == 0 ? 3 : 2;
             Direction look = SIDES[(place.alongX ? 0 : 2) + far];
             Vector3f edge = new Vector3f(look.getStepX(), 0, look.getStepZ());
@@ -403,7 +433,7 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
         }
         // El canto de la hilada de fuera, por abajo y por arriba.
         for (int up = 0; up < 2; up++) {
-            if ((place.rims >> up & 1) == 0) continue;
+            if ((place.rims >> 4 * f + up & 1) == 0) continue;
             int a = up == 0 ? 0 : 3, b = up == 0 ? 1 : 2;
             Direction look = up == 0 ? Direction.DOWN : Direction.UP;
             Vector3f edge = new Vector3f(0, up == 0 ? -1 : 1, 0);
@@ -414,6 +444,21 @@ final class ShapedModel extends BakedModelWrapper<BakedModel> {
     }
 
     private static final Direction[] SIDES = {Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH};
+
+    /** Si sus dos triangulos miran a lados contrarios. */
+    private static boolean folded(Vector3f[] q) {
+        Vector3f side = new Vector3f(q[2]).sub(q[0]), a = new Vector3f(q[1]).sub(q[0]).cross(side), b = side.cross(new Vector3f(q[3]).sub(q[0]));
+        return a.dot(b) <= 0;
+    }
+
+    /** La misma cara, vista por el otro lado. */
+    private static BakedQuad turned(BakedQuad q) {
+        int[] from = q.getVertices(), to = from.clone();
+        int stride = from.length / 4;
+        System.arraycopy(from, 3 * stride, to, stride, stride);
+        System.arraycopy(from, stride, to, 3 * stride, stride);
+        return new BakedQuad(to, q.getTintIndex(), q.getDirection(), q.getSprite(), q.isShade(), q.hasAmbientOcclusion());
+    }
 
     /** Un pelo mas grande por cada lado: donde una esquina cae a mitad del canto de al lado, no se ve luz entre las dos. */
     private static void swell(Vector3f[] q) {
