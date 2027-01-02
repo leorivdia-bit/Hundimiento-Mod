@@ -84,6 +84,7 @@ final class PruebaCliente {
     }
 
     static void shot(Minecraft mc, String name) {
+        PruebaRayas.log(mc, name);
         Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), c -> Hundimiento.LOG.info("[prueba] {}", c.getString()));
         for (ClientShip s : ClientShips.all()) {
             if (s.layout == null) continue;

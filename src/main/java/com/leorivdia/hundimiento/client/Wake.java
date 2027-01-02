@@ -84,7 +84,8 @@ final class Wake {
         beam = alongX ? b.maxZ() - b.minZ() + 1 : b.maxX() - b.minX() + 1;
         Vector3d axis = pose.orientation().transform(alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
         double ahead = axis.x * vx + axis.z * vz, flat = Math.hypot(axis.x, axis.z);
-        if (flat < 0.7 || Math.abs(ahead) < 0.6 * speed) return;
+        // Con media eslora en el aire no abre el mar: un barco que se hunde de punta resbala, pero no navega, y la estela se le veia cortada a cuchillo.
+        if (Math.abs(axis.y) > 0.12 || Math.abs(ahead) < 0.6 * speed) return;
         if (ahead < 0) axis.negate();
         rush = (float) Math.abs(ahead);
         if (this.alongX != alongX || forward != ahead > 0 || clock - measured > 60) outline(level, pose, b, alongX, ahead > 0);

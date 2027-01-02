@@ -55,9 +55,11 @@
     "BlockEntityRenderDispatcherMixin",
     "BlockRenderDispatcherMixin",
     "ReachAroundPoolMixin",
+    "VanillaChunkedSubLevelRenderDataMixin",
     "ReachAroundSubLevelRenderDispatcherMixin",
     "SectionCompilerMixin",
-    "ModelBlockRendererMixin"
+    "ModelBlockRendererMixin",
+    "prueba.StretchMixin"
   ],
   "injectors": {
     "defaultRequire": 1
