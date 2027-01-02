@@ -169,7 +169,8 @@ final class Hinge {
         }
         turnOver(bend);
         if (--nextNote <= 0) {
-            nextNote = 40;
+            nextNote = 20;
+            Hundimiento.LOG.info("  tick {}: {} | {}", one.level().getGameTime(), state(one, gravity), state(two, gravity));
             Hundimiento.LOG.info("Las mitades de {} giran: {} grados, abiertas por {}; la chapa que queda, rasgada al {}%", one.body.getUniqueId(), Math.round(10 * Math.toDegrees(angle)) / 10.0, bend < 0 ? "la quilla" : "la cubierta", Math.round(100 * torn));
         }
         // La mitad que se hunde cuelga de la que flota.
@@ -189,6 +190,14 @@ final class Hinge {
             rip((float) (0.7 + torn));
             stiffen();
         }
+    }
+
+    /** Como va esa mitad: cabeceo, agua, empuje contra peso y lo que gira y cae. */
+    private String state(Ship s, double gravity) {
+        Vector3d along = s.body.logicalPose().orientation().transform(plan.alongX ? new Vector3d(1, 0, 0) : new Vector3d(0, 0, 1));
+        double w = s.body.getMassTracker().getMass() * gravity;
+        return String.format(java.util.Locale.ROOT, "%s %.1f grados, agua %.0f%%, empuje %.2f del peso, cae %.1f m/s, a %.0f", s.body.getUniqueId().toString().substring(0, 4), Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, along.y)))),
+                s.sim() == null ? 0 : 100 * s.sim().totalWater() / Math.max(1, s.sim().layout.totalRoomCells()), s.sim() == null ? 0 : s.sim().lift / w, s.motion().y, s.body.logicalPose().position().y());
     }
 
     private static double heft(Ship ship, double gravity) {
