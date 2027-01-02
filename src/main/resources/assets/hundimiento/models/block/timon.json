@@ -1,0 +1,374 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "madera": "hundimiento:block/timon_madera",
+    "laton": "hundimiento:block/timon_laton",
+    "oscuro": "hundimiento:block/timon_oscuro",
+    "esfera": "hundimiento:block/timon_esfera",
+    "particle": "hundimiento:block/timon_madera"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        0,
+        2
+      ],
+      "to": [
+        13,
+        1,
+        11
+      ],
+      "faces": {
+        "north": {
+          "texture": "#oscuro"
+        },
+        "east": {
+          "texture": "#oscuro"
+        },
+        "south": {
+          "texture": "#oscuro"
+        },
+        "west": {
+          "texture": "#oscuro"
+        },
+        "up": {
+          "texture": "#oscuro"
+        },
+        "down": {
+          "texture": "#oscuro"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        1,
+        3
+      ],
+      "to": [
+        12,
+        2,
+        10
+      ],
+      "faces": {
+        "north": {
+          "texture": "#madera"
+        },
+        "east": {
+          "texture": "#madera"
+        },
+        "south": {
+          "texture": "#madera"
+        },
+        "west": {
+          "texture": "#madera"
+        },
+        "up": {
+          "texture": "#madera"
+        },
+        "down": {
+          "texture": "#madera"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        2,
+        4
+      ],
+      "to": [
+        10,
+        13,
+        8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#madera"
+        },
+        "east": {
+          "texture": "#madera"
+        },
+        "south": {
+          "texture": "#madera"
+        },
+        "west": {
+          "texture": "#madera"
+        },
+        "up": {
+          "texture": "#madera"
+        },
+        "down": {
+          "texture": "#madera"
+        }
+      }
+    },
+    {
+      "from": [
+        5.5,
+        3,
+        3.5
+      ],
+      "to": [
+        10.5,
+        4,
+        8.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        5.5,
+        12,
+        3.5
+      ],
+      "to": [
+        10.5,
+        13,
+        8.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        10,
+        8
+      ],
+      "to": [
+        9,
+        12,
+        11.4
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        13,
+        4
+      ],
+      "to": [
+        10,
+        15,
+        8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        6.7,
+        15,
+        4.7
+      ],
+      "to": [
+        9.3,
+        16,
+        7.3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        12.5,
+        1,
+        4
+      ],
+      "to": [
+        14.5,
+        9,
+        6
+      ],
+      "faces": {
+        "north": {
+          "texture": "#laton"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#laton"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        11.5,
+        9,
+        3.5
+      ],
+      "to": [
+        15.5,
+        13,
+        6.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#esfera"
+        },
+        "east": {
+          "texture": "#laton"
+        },
+        "south": {
+          "texture": "#esfera"
+        },
+        "west": {
+          "texture": "#laton"
+        },
+        "up": {
+          "texture": "#laton"
+        },
+        "down": {
+          "texture": "#laton"
+        }
+      }
+    },
+    {
+      "from": [
+        13.1,
+        12.5,
+        6.5
+      ],
+      "to": [
+        13.9,
+        15,
+        7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#oscuro"
+        },
+        "east": {
+          "texture": "#oscuro"
+        },
+        "south": {
+          "texture": "#oscuro"
+        },
+        "west": {
+          "texture": "#oscuro"
+        },
+        "up": {
+          "texture": "#oscuro"
+        },
+        "down": {
+          "texture": "#oscuro"
+        }
+      },
+      "rotation": {
+        "origin": [
+          13.5,
+          11,
+          6.75
+        ],
+        "axis": "z",
+        "angle": 22.5
+      }
+    }
+  ]
+}

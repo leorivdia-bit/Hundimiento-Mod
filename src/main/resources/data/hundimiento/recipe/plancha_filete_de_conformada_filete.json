@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "hundimiento",
+  "ingredients": [
+    {
+      "item": "hundimiento:plancha_conformada_filete"
+    }
+  ],
+  "result": {
+    "id": "hundimiento:plancha_filete",
+    "count": 1
+  }
+}

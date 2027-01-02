@@ -1,0 +1,7 @@
+{
+  "parent": "hundimiento:block/casco",
+  "textures": {
+    "all": "hundimiento:block/chapa/vela0_4",
+    "particle": "hundimiento:block/chapa/vela0_4"
+  }
+}

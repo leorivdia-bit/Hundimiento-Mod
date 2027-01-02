@@ -12,8 +12,13 @@ public final class Curve {
     public final float arc, slope;
     /** Bloques que ya se ha movido cada rebanada, contando desde la primera. */
     public final byte[] moved;
+    /** Lo mismo de costado: pendiente con su signo, y bloques que se ha movido cada rebanada hacia las coordenadas altas. */
+    public final float turn;
+    public final byte[] aside;
 
-    public Curve(boolean alongX, int hinge, int way, int sense, float arc, float slope, byte[] moved) {
+    public Curve(boolean alongX, int hinge, int way, int sense, float arc, float slope, byte[] moved, float turn, byte[] aside) {
+        this.turn = turn;
+        this.aside = aside;
         this.alongX = alongX;
         this.hinge = hinge;
         this.way = way;
@@ -40,5 +45,13 @@ public final class Curve {
         if (i < 0) return 0;
         double u = way > 0 ? slice + part - hinge : hinge - slice - part;
         return (float) (sense * (drop(u, arc, slope) - moved[i]));
+    }
+
+    /** Lo que hay que mover el dibujo hacia un lado, si la proa ha quedado torcida. */
+    public float swerve(int slice, double part) {
+        int i = index(slice);
+        if (i < 0 || turn == 0) return 0;
+        double u = way > 0 ? slice + part - hinge : hinge - slice - part;
+        return (float) (Math.signum(turn) * drop(u, arc, Math.abs(turn)) - aside[i]);
     }
 }

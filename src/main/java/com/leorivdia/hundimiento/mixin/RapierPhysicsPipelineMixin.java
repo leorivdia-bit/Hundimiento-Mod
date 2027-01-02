@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
@@ -59,5 +60,25 @@ public abstract class RapierPhysicsPipelineMixin {
     @Inject(method = "packBlockState", at = @At("HEAD"), cancellable = true)
     private static void hundimiento$emptyWater(VoxelNeighborhoodState state, int colliderId, CallbackInfoReturnable<Integer> cir) {
         if (colliderId == 0 && HiddenWater.consume()) cir.setReturnValue(0);
+    }
+
+    /**
+     * Un trozo de mundo que es solo agua queda igual de vacio que uno de aire, pero Sable lo mira bloque a bloque, con sus vecinos. Un barco enorme que se hunde entra en cientos de
+     * ellos a la vez cada dieciseis metros, y el juego se paraba dos decimas cada segundo de caida.
+     */
+    @WrapOperation(method = "handleChunkSectionAddition", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;hasOnlyAir()Z"))
+    private boolean hundimiento$onlyWater(net.minecraft.world.level.chunk.LevelChunkSection section, Operation<Boolean> original) {
+        return original.call(section) || HiddenWater.only(section);
+    }
+
+    @Inject(method = "handleChunkSectionAddition", at = @At("HEAD"))
+    private void hundimiento$another(CallbackInfo ci) {
+        com.leorivdia.hundimiento.ship.Neighborhood.reset();
+    }
+
+    @WrapOperation(method = "handleChunkSectionAddition", at = @At(value = "INVOKE",
+            target = "Ldev/ryanhcode/sable/physics/chunk/VoxelNeighborhoodState;getState(Ldev/ryanhcode/sable/util/LevelAccelerator;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/chunk/LevelChunk;)Ldev/ryanhcode/sable/physics/chunk/VoxelNeighborhoodState;"))
+    private VoxelNeighborhoodState hundimiento$fromMemory(dev.ryanhcode.sable.util.LevelAccelerator level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.chunk.LevelChunk chunk, Operation<VoxelNeighborhoodState> original) {
+        return com.leorivdia.hundimiento.ship.Neighborhood.state(level, pos, chunk);
     }
 }

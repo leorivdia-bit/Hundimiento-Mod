@@ -45,6 +45,7 @@ final class Effects {
             Pose3dc pose = body.logicalPose();
             ship.wake.tick(mc.level, ship, body, ear);
             ship.feel(body);
+            ship.level();
             ship.updatePose(pose);
             ship.running.tick(mc.level, pose, ear);
             ship.aboard.tick(mc.level, body, pose, ear);
@@ -93,6 +94,7 @@ final class Effects {
         double dx = Math.max(0, Math.max(box.minX() - ear.x, ear.x - box.maxX())), dy = Math.max(0, Math.max(box.minY() - ear.y, ear.y - box.maxY())), dz = Math.max(0, Math.max(box.minZ() - ear.z, ear.z - box.maxZ()));
         double far = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (far > 30) return;
+        if (body.logicalPose().position().distance(body.lastPose().position()) < 0.02) SiltCloud.stir(level, body, ear);
         for (int k = 0; k < 3; k++) if (level.random.nextDouble() > far / 30) {
             level.addParticle(ParticleTypes.WHITE_ASH, ear.x + (level.random.nextDouble() - 0.5) * 22, ear.y + (level.random.nextDouble() - 0.3) * 12, ear.z + (level.random.nextDouble() - 0.5) * 22, 0, -0.01, 0);
         }
@@ -100,12 +102,8 @@ final class Effects {
 
     /** Una burbuja. Dentro de una sala solo sube hasta la superficie del agua de esa sala: para el juego, lo que hay ahi sigue siendo mar. */
     private static void bubble(ClientShip ship, Pose3dc pose, net.minecraft.core.particles.ParticleOptions kind, double x, double y, double z, double vx, double vy, double vz) {
-        Minecraft mc = Minecraft.getInstance();
-        int room = ship.roomAt(null, pose, x, y, z, new Vector3d());
-        double left = room == 0 ? 1e9 : ship.sim.level[room] - y;
-        if (room != 0 && (ship.sim.water[room] < 0.05 || left < 0.1)) return;
-        var p = mc.particleEngine.createParticle(kind, x, y, z, vx, vy, vz);
-        if (p != null && room != 0) p.setLifetime((int) Math.max(1, Math.min(p.getLifetime(), left / (kind == ParticleTypes.BUBBLE ? 0.035 : 0.1))));
+        if (vy >= 0) Droplets.bubble(x, y, z, kind == ParticleTypes.BUBBLE ? 0.028f : 0.045f);
+        else Droplets.bubble(x, y, z, 0.022f);
     }
 
     private static void particles(ClientLevel level, ClientShip ship, Pose3dc pose, Vec3 ear) {
@@ -129,7 +127,7 @@ final class Effects {
             Stream fall = ship.streams.get(Stream.key(jet));
             if (fall != null && fall.shown()) {
                 Vector3d end = new Vector3d();
-                int count = (int) (Math.min(14, 1 + jet.flow() * 2.5f * detail) * Math.min(1, fall.strength * 1.5f));
+                int count = (int) (Math.min(5, 1 + jet.flow() * 1.2f * detail) * Math.min(1, fall.strength * 1.5f));
                 budget -= count;
                 for (int i = 0; i < count; i++) {
                     // A lo largo de toda la linea en la que cae.
@@ -150,8 +148,7 @@ final class Effects {
                 }
                 // Agua pulverizada donde rompe un chorro fuerte.
                 if (jet.flow() * fall.speed > 8 && random.nextFloat() < 0.5f * detail && level.getFluidState(BlockPos.containing(end.x, end.y + 0.8, end.z)).isEmpty()) {
-                    level.addParticle(ParticleTypes.CLOUD, end.x, end.y + 0.3, end.z,
-                            (random.nextDouble() - 0.5) * 0.12, 0.04 + random.nextDouble() * 0.05, (random.nextDouble() - 0.5) * 0.12);
+                    Droplets.mist(end.x, end.y + 0.25, end.z, (random.nextDouble() - 0.5) * 0.10, 0.03 + random.nextDouble() * 0.04, (random.nextDouble() - 0.5) * 0.10, 0.28 + 0.25 * random.nextDouble());
                 }
                 continue;
             }
