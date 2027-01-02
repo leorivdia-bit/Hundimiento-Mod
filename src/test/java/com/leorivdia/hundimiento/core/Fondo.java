@@ -79,7 +79,6 @@ public final class Fondo {
 
     public static void main(String[] args) {
         int n = args.length > 0 ? Integer.parseInt(args[0]) : 100;
-        Girder.crush = Double.parseDouble(System.getProperty("crush", "" + Girder.crush));
         int[][] sizes = {{30, 60}, {61, 90}, {91, 120}};
         System.out.println("La proa toca fondo con la popa fuera del agua: de cada 100, se rajan / se agrietan / apenas nada; en medio, esfuerzo mediano y rebanada");
         for (int how = 0; how < HOW.length; how++) {

@@ -77,6 +77,15 @@ public final class Power {
         return state;
     }
 
+    boolean motorised() {
+        for (Long2ByteMap.Entry e : machines.long2ByteEntrySet()) if (e.getByteValue() == MOTOR && !stopped.contains(e.getLongKey())) return true;
+        return false;
+    }
+
+    boolean isDark() {
+        return state == DARK;
+    }
+
     boolean isEmpty() {
         return machines.isEmpty();
     }
@@ -115,7 +124,8 @@ public final class Power {
                 long key = e.getLongKey();
                 // Un margen entre parar y arrancar, para que con el balanceo no este encendiendose y apagandose.
                 boolean off = stopped.contains(key), water = ship.soaked(BlockPos.of(key), off ? 0.1 : 0.4);
-                if (water != off) (water ? wet : dry).add(key);
+                // Pocas de cada vez: cada una suelta vapor, suena y avisa a sus vecinas.
+                if (water != off && wet.size() + dry.size() < 24) (water ? wet : dry).add(key);
             }
             for (long key : wet) toggle(level, ship, BlockPos.of(key), machines.get(key), true);
             for (long key : dry) toggle(level, ship, BlockPos.of(key), machines.get(key), false);

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "hundimiento",
+  "ingredients": [
+    {
+      "item": "hundimiento:plancha_conformada_yellow"
+    }
+  ],
+  "result": {
+    "id": "hundimiento:plancha_remachada_yellow",
+    "count": 1
+  }
+}

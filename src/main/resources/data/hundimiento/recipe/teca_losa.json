@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "hundimiento:cubierta_teca"
+    }
+  },
+  "result": {
+    "id": "hundimiento:teca_losa",
+    "count": 6
+  }
+}

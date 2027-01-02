@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "brujula": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:compass"
+          }
+        ]
+      }
+    },
+    "receta": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "hundimiento:timon"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "receta",
+      "brujula"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "hundimiento:timon"
+    ]
+  }
+}

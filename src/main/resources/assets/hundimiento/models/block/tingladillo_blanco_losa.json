@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab",
+  "textures": {
+    "bottom": "hundimiento:block/losa_tingladillo_blanco",
+    "top": "hundimiento:block/losa_tingladillo_blanco",
+    "side": "hundimiento:block/losa_tingladillo_blanco"
+  }
+}

@@ -19,6 +19,9 @@ public final class Sounds {
     /** Todo lo que habia suelto a bordo, contra el mamparo. */
     public static final SoundEvent CRASH = of("trastos");
 
+    /** La campana del telegrafo de maquinas, la bocina, y las maquinas en marcha. */
+    public static final SoundEvent TELEGRAPH = of("telegrafo"), HORN = of("bocina"), ENGINE = of("maquinas");
+
     private Sounds() {
     }
 

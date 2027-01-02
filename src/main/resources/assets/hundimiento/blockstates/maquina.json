@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "hundimiento:block/maquina"
+    },
+    "facing=east": {
+      "model": "hundimiento:block/maquina",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "hundimiento:block/maquina",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "hundimiento:block/maquina",
+      "y": 270
+    }
+  }
+}

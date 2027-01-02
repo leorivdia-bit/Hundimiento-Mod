@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "hundimiento:plancha_remachada_black"
+    }
+  },
+  "result": {
+    "id": "hundimiento:plancha_negra_escalera",
+    "count": 4
+  }
+}

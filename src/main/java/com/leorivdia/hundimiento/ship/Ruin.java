@@ -38,8 +38,11 @@ final class Ruin {
 
     private final Ship ship;
     private double lost;
+    /** Planchas que le ha arrancado el agua al caer: unas pocas, las que el corte dejo a medio soltar. El acero que aguanto la rotura aguanta tambien el agua. */
+    private int peeled;
     private long next, slamAt = -1, suckUntil = -1;
     private double hit;
+    private int slumps;
     private boolean under;
 
     Ruin(Ship ship) {
@@ -56,6 +59,14 @@ final class Ruin {
         if (slamAt >= 0 && now >= slamAt) {
             slamAt = -1;
             downblast(hit);
+            slumps = 4;
+        }
+        if (toOpen > 0 && now % 2 == 0) burst(hit);
+        // Las cubiertas del corte no caen de una vez: van cediendo.
+        if (slumps > 0 && now % 9 == 0 && !ship.isMoulding()) {
+            slumps--;
+            ship.plating().slump(Math.min(0.65, 0.065 * hit));
+            ship.groan(1);
         }
         if (!ship.sunk()) {
             under = false;
@@ -85,7 +96,7 @@ final class Ruin {
         Pose3dc pose = ship.body.logicalPose();
         Vector3d cut = pose.transformPositionInverse(new Vector3d(end[0])), way = pose.orientation().transformInverse(new Vector3d(end[1]));
         int at = (int) Math.floor(alongX ? cut.x : cut.z), into = (alongX ? way.x : way.z) > 0 ? -1 : 1, cross = alongX ? g.nz : g.nx;
-        for (int k = 0, done = 0; k < 40 && done < Math.min(6, 1 + cross / 6); k++) {
+        for (int k = 0, done = ship.plating().moulded() ? 99 : 0; k < 40 && done < Math.min(6, 1 + cross / 6); k++) {
             BlockPos from = spot(g, alongX, at + into * (1 + random.nextInt(4)), random);
             if (from == null || !ship.isWall(from)) continue;
             // Una plancha de cubierta o de costado, segun lo que haya.
@@ -119,7 +130,7 @@ final class Ruin {
     private void peel(double speed) {
         Vector3d[] end = ship.torn();
         HullGrid g = ship.grid();
-        if (end == null || g == null || ship.isHinged() || lost > MOST * blocks()) return;
+        if (end == null || g == null || ship.isHinged() || lost > MOST * blocks() || peeled >= Math.min(5, 1 + Math.min(g.nx, g.nz) / 8)) return;
         double face = ship.motion().dot(end[1]) / Math.max(0.1, speed);
         if (face < -0.3) return;
         RandomSource random = ship.level().random;
@@ -128,7 +139,7 @@ final class Ruin {
         Vector3d cut = pose.transformPositionInverse(new Vector3d(end[0])), way = pose.orientation().transformInverse(new Vector3d(end[1]));
         int at = (int) Math.floor(alongX ? cut.x : cut.z), into = (alongX ? way.x : way.z) > 0 ? -1 : 1;
         // Se va comiendo el casco desde el borde hacia dentro.
-        int deep = 2 + (int) (Math.max(g.nx, g.nz) * Math.min(0.3, 4 * lost / blocks()));
+        int deep = 3;
         for (int k = 0; k < 6; k++) {
             Direction side = random.nextInt(3) == 0 ? Direction.UP : alongX ? random.nextBoolean() ? Direction.NORTH : Direction.SOUTH : random.nextBoolean() ? Direction.EAST : Direction.WEST;
             BlockPos p = skin(g, alongX, at + into * random.nextInt(deep), side, 0.25 + 0.7 * random.nextDouble(), random);
@@ -136,6 +147,8 @@ final class Ruin {
             Vector3d out = pose.orientation().transform(new Vector3d(side.getStepX(), side.getStepY(), side.getStepZ()));
             if (rip(p, side.getAxis(), 3 + random.nextInt(4), 2 + random.nextInt(3), ship.motion().mul(0.35).fma(2 + 1.5 * random.nextDouble(), out).add(0, 1, 0))) {
                 Vector3d w = pose.transformPosition(new Vector3d(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5));
+                peeled++;
+                next += 60;
                 boolean metal = ship.isMetal();
                 ship.level().playSound(null, w.x, w.y, w.z, metal ? SoundEvents.IRON_GOLEM_DAMAGE : SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 2, 0.5f);
                 return;
@@ -180,13 +193,14 @@ final class Ruin {
         // Los bordes se quedan doblados hacia donde ha tirado el agua.
         Vector3d pull = ship.body.logicalPose().orientation().transformInverse(new Vector3d(velocity));
         double side = axis == Direction.Axis.X ? pull.x : axis == Direction.Axis.Y ? pull.y : pull.z;
-        ship.plating().hole(center, Direction.fromAxisAndDirection(axis, side >= 0 ? Direction.AxisDirection.POSITIVE : Direction.AxisDirection.NEGATIVE), long_ / 2.0 + 0.6, tall / 2.0 + 0.6, 0.7 + 0.5 * random.nextDouble());
         Breaker.launch(ship, cells, velocity, random);
         for (Direction d : Direction.values()) {
             BlockPos p = center.relative(d, 2);
             if (ship.isWall(p)) ship.setWound(p, Math.max(0.5f, ship.woundAt(p)));
         }
         Breaker.dropLoose(ship, cells, velocity, random);
+        // Cada hueco, una sola vez y a la medida de lo que falta: con un rizo de mas por cada plancha, el borde de un barco que bajaba un kilometro acababa hecho un nido.
+        ship.plating().edges(cells, new Vector3d(axis == Direction.Axis.X ? Math.signum(side) : 0, axis == Direction.Axis.Y ? Math.signum(side) : 0, axis == Direction.Axis.Z ? Math.signum(side) : 0), 0.5 + 0.3 * random.nextDouble());
         return true;
     }
 
@@ -225,8 +239,12 @@ final class Ruin {
         if (Config.DEFORMACION.get() <= 0 || ship.isTower() || speed < 3 || slamAt >= 0 || ship.sim() == null || blocks() < SMALL) return;
         hit = speed;
         slamAt = ship.level().getGameTime() + 30 + ship.level().random.nextInt(30);
-        burst(speed);
+        toOpen = Math.max(0, (int) Math.min(7, (speed - 2) * (ship.sim().alongX ? ship.sim().layout.solids.maxX - ship.sim().layout.solids.minX : ship.sim().layout.solids.maxZ - ship.sim().layout.solids.minZ) / 90.0 + ship.level().random.nextDouble()));
+        tries = 12 * toOpen;
     }
+
+    /** Costados que todavia tiene que abrir el agua de dentro, y sitios en los que aun puede probar. Van de uno en uno: abrirlos todos en el mismo instante se notaba. */
+    private int toOpen, tries;
 
     /** El casco se para de golpe y el agua de dentro no: sale por los costados, cerca del fondo, y los abre hacia fuera. */
     private void burst(double speed) {
@@ -237,11 +255,11 @@ final class Ruin {
         boolean alongX = ship.sim().alongX;
         SolidBricks s = ship.sim().layout.solids;
         int first = alongX ? g.ox + s.minX : g.oz + s.minZ, length = Math.max(1, alongX ? s.maxX - s.minX : s.maxZ - s.minZ);
-        int want = (int) Math.min(7, (speed - 2) * length / 90.0 + random.nextDouble());
         Pose3dc pose = ship.body.logicalPose();
         SeaFloor floor = SeaFloor.of(level);
         int opened = 0;
-        for (int k = 0; k < 12 * want && opened < want; k++) {
+        for (int k = 0; k < 6 && tries > 0 && opened == 0; k++) {
+            tries--;
             Direction side = alongX ? random.nextBoolean() ? Direction.NORTH : Direction.SOUTH : random.nextBoolean() ? Direction.EAST : Direction.WEST;
             BlockPos p = skin(g, alongX, first + random.nextInt(length), side, 0.1 + 0.4 * random.nextDouble(), random);
             if (p == null) continue;
@@ -256,7 +274,7 @@ final class Ruin {
             opened++;
             if (!Double.isNaN(top)) Seabed.plume(level, w.x + 2 * out.x, top, w.z + 2 * out.z, 0.3 * out.x, 0.3 * out.z, floor.kind((int) Math.floor(w.x), (int) Math.floor(w.z)), 1.5, 3, 4);
         }
-        if (opened > 0) Hundimiento.LOG.info("El agua de dentro abre {} costados de {}", opened, ship.body.getUniqueId());
+        toOpen = tries <= 0 ? 0 : toOpen - opened;
     }
 
     /** Un barco arrastra detras una columna de agua que sigue bajando cuando el ya se ha parado: le cae encima y hunde techos y cubiertas. */
@@ -274,13 +292,8 @@ final class Ruin {
             if (p == null || ship.roomAt(p.below()) == 0) continue;
             // Una hondonada suave: el centro baja mas que los bordes.
             int reach = 2 + random.nextInt(2);
-            boolean any = false;
-            for (int depth = 0; depth < 2; depth++) for (int a = -reach; a <= reach; a++) for (int b = -reach; b <= reach; b++) {
-                if (a * a + b * b > (reach - 1.4 * depth) * (reach - 1.4 * depth) + 0.5) continue;
-                BlockPos c = p.offset(a, -depth, b);
-                if (ship.isWall(c) && ship.roomAt(c.below()) != 0) any |= Breaker.dent(ship, c, Direction.DOWN);
-            }
-            if (any) sunken++;
+            ship.plating().push(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, new Vector3d(0, -1, 0), reach + 1.5, 0.5 + 0.12 * speed);
+            sunken++;
         }
         ship.jolt(1.4 * speed);
         Vector3d q = ship.somewhere(random);

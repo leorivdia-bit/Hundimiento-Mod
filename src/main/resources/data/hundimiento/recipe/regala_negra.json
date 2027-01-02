@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    "TTT",
+    "PPP"
+  ],
+  "key": {
+    "T": {
+      "item": "hundimiento:cubierta_teca"
+    },
+    "P": {
+      "item": "hundimiento:plancha_remachada_black"
+    }
+  },
+  "result": {
+    "id": "hundimiento:regala_negra",
+    "count": 12
+  }
+}

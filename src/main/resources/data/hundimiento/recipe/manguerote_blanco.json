@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    "PP",
+    "P ",
+    "P "
+  ],
+  "key": {
+    "P": {
+      "item": "hundimiento:plancha_remachada_white"
+    }
+  },
+  "result": {
+    "id": "hundimiento:manguerote_blanco",
+    "count": 2
+  }
+}

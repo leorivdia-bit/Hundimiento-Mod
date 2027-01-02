@@ -67,6 +67,20 @@ public final class Shaders {
         }
     }
 
+    private static MethodHandle name;
+
+    /** Si el paquete puesto es el nuestro, que ya cuenta con lo que hace el mod. */
+    static boolean ours() {
+        if (!on()) return false;
+        try {
+            if (name == null) name = MethodHandles.publicLookup().findStatic(Class.forName("net.irisshaders.iris.Iris"), "getCurrentPackName", MethodType.methodType(String.class));
+            String pack = (String) name.invokeExact();
+            return pack != null && pack.toLowerCase(java.util.Locale.ROOT).contains("hundimiento");
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     /** Si lo que se esta dibujando ahora son las sombras, vistas desde el sol. */
     public static boolean shadows() {
         if (!IRIS || broken) return false;
@@ -118,7 +132,7 @@ public final class Shaders {
     }
 
     private static void light(float day) {
-        for (ShaderInstance s : new ShaderInstance[]{WaterRenderer.waterShader, WaterRenderer.jetShader, WaterRenderer.smokeShader, Flotsam.slickShader, Wake.shader}) if (s != null) s.safeGetUniform("Shaded").set(day);
+        for (ShaderInstance s : new ShaderInstance[]{WaterRenderer.waterShader, WaterRenderer.jetShader, WaterRenderer.smokeShader, WaterRenderer.dropShader, Flotsam.slickShader, Wake.shader}) if (s != null) s.safeGetUniform("Shaded").set(day);
     }
 
     /** Donde dibuja el paquete sus particulas, y en que imagenes. */

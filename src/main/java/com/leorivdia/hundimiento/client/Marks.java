@@ -7,7 +7,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 /** Los dibujos de los golpes: surcos, sus puntas, pintura rozada, desconchones, grietas en estrella, metal rasgado y madera astillada. */
 record Marks(TextureAtlas atlas, TextureAtlasSprite probe, TextureAtlasSprite[][] lines, TextureAtlasSprite[][] tips, TextureAtlasSprite[][] rubs, TextureAtlasSprite[][] chips, TextureAtlasSprite[][] stars,
-             TextureAtlasSprite[] torn, TextureAtlasSprite[] split, TextureAtlasSprite[] tides, TextureAtlasSprite[][] weed, TextureAtlasSprite[][] shells) {
+             TextureAtlasSprite[] torn, TextureAtlasSprite[] split, TextureAtlasSprite[] tides) {
     private static volatile Marks art;
 
     static Marks get() {
@@ -15,8 +15,7 @@ record Marks(TextureAtlas atlas, TextureAtlasSprite probe, TextureAtlasSprite[][
         TextureAtlasSprite probe = blocks.getSprite(Hundimiento.id("block/dano/rasgado0"));
         Marks now = art;
         if (now != null && now.atlas == blocks && now.probe == probe) return now;
-        return art = new Marks(blocks, probe, load(blocks, "rayas", 8, 3), load(blocks, "punta", 8, 3), load(blocks, "roce", 8, 3), load(blocks, "desconchon", 6, 3), load(blocks, "estrella", 3, 4), load(blocks, "rasgado"), load(blocks, "astilla"), load(blocks, "marea"),
-                load(blocks, "algas", 4, 4), load(blocks, "percebes", 4, 3));
+        return art = new Marks(blocks, probe, load(blocks, "rayas", 8, 3), load(blocks, "punta", 8, 3), load(blocks, "roce", 8, 3), load(blocks, "desconchon", 6, 3), load(blocks, "estrella", 3, 4), load(blocks, "rasgado"), load(blocks, "astilla"), load(blocks, "marea"));
     }
 
     private static TextureAtlasSprite[][] load(TextureAtlas blocks, String name, int variants, int stages) {

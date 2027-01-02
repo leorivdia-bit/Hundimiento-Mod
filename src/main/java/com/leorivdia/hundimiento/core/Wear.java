@@ -10,14 +10,19 @@ package com.leorivdia.hundimiento.core;
  */
 public final class Wear {
     public static final int METAL = 0, WOOD = 1, GLASS = 2, STONE = 3;
-    /** Desde que dano le falta un trozo a cada material. */
-    private static final int[] BITES = {58, 40, 1000, 45};
+    /** Desde que dano le falta un trozo a cada material. A una chapa no se le caen trozos cuadrados: se abolla, se arruga y se rasga, y eso lo pone Strain. */
+    private static final int[] BITES = {1000, 1000, 1000, 55};
 
     private Wear() {
     }
 
     public static int pack(int way, int axis, int scrape, int soot, int level, int age, int kind) {
         return way & 7 | (axis & 3) << 3 | (scrape & 7) << 5 | (soot & 7) << 8 | (level & 127) << 11 | (age & 7) << 18 | (kind & 3) << 21 | 1 << 23;
+    }
+
+    /** El color de la pintura ajena que se le ha pegado, de los del mapa; 0 si ninguna. */
+    public static int smear(int w) {
+        return w >>> 24 & 63;
     }
 
     public static int way(int w) {
@@ -63,6 +68,7 @@ public final class Wear {
     public static void corner(Map map, int x, int y, int z, double[] out) {
         double dx = 0, dy = 0, dz = 0, soot = 0;
         int solid = 0;
+        boolean metal = false;
         for (int c = 0; c < 8; c++) {
             int w = map.at(x - (c & 1), y - (c >> 1 & 1), z - (c >> 2));
             if (w != NOTHING) solid++;
@@ -70,12 +76,13 @@ public final class Wear {
             soot += soot(w);
             int way = way(w);
             if (way > 5) continue;
+            metal |= kind(w) == METAL;
             double deep = SOFT[kind(w)] * Math.pow(level(w) / 100.0, 0.85);
             dx += deep * STEP[way][0];
             dy += deep * STEP[way][1];
             dz += deep * STEP[way][2];
         }
-        double size = Math.sqrt(dx * dx + dy * dy + dz * dz), k = size < 1e-6 ? 0 : Math.min(0.42, 0.4 * size) / size * (0.55 + 0.9 * Strain.hash(x, y, z));
+        double size = Math.sqrt(dx * dx + dy * dy + dz * dz), k = size < 1e-6 ? 0 : metal ? Math.min(0.30, 0.3 * size) / size * (0.9 + 0.2 * Strain.hash(x, y, z)) : Math.min(0.42, 0.4 * size) / size * (0.55 + 0.9 * Strain.hash(x, y, z));
         out[0] = k * dx;
         out[1] = k * dy;
         out[2] = k * dz;
@@ -196,7 +203,7 @@ public final class Wear {
             case WOOD -> blend(0xD9BC8C, 0x8D8371, t);
             case GLASS -> 0xE6F0F0;
             case STONE -> blend(0xCFCBC2, 0x9A948A, t);
-            default -> t < 0.3 ? blend(0xC2C3BF, 0x9D8E7C, t / 0.3) : t < 0.6 ? blend(0x9D8E7C, 0xA5653A, (t - 0.3) / 0.3) : blend(0xA5653A, 0x6B402A, (t - 0.6) / 0.4);
+            default -> t < 0.3 ? blend(0x9A9B98, 0x897C6D, t / 0.3) : t < 0.6 ? blend(0x897C6D, 0x8A5636, (t - 0.3) / 0.3) : blend(0x8A5636, 0x5F3B29, (t - 0.6) / 0.4);
         };
     }
 
@@ -210,7 +217,7 @@ public final class Wear {
         return blend(color, 0x17130F, Math.min(0.93, soot));
     }
 
-    static int blend(int a, int b, double t) {
+    public static int blend(int a, int b, double t) {
         int out = 0;
         for (int s = 0; s < 24; s += 8) out |= (int) Math.round((a >> s & 255) + ((b >> s & 255) - (a >> s & 255)) * t) << s;
         return out;

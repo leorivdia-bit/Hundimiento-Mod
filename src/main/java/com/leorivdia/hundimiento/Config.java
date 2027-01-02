@@ -5,12 +5,12 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class Config {
     public static final ModConfigSpec SERVER, CLIENT;
 
-    public static final ModConfigSpec.DoubleValue VIDA, VEJEZ, VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION, HELICES;
-    public static final ModConfigSpec.BooleanValue CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, RESBALA, LASTRE,
+    public static final ModConfigSpec.DoubleValue VIDA, VEJEZ, VELOCIDAD, CAUDAL, FUGA_DE_AIRE, DENSIDAD_HUNDIDO, AMORTIGUACION, OLEAJE, RESISTENCIA, DEFORMACION, HELICES, MAQUINAS, AVERIAS;
+    public static final ModConfigSpec.BooleanValue ARMAZON, CASCO_SE_EMPAPA, FLOTACION_RAPIDA, PUERTAS_CEDEN, CHOQUES, ROMPE_TERRENO, SE_PARTE, IMPLOSIONES, RESBALA, LASTRE,
             NAVEGACION, SE_DOBLA, SIN_ENERGIA, PUERTAS_BLOQUEADAS, HUMO, CALDERAS, POLVORA, RESTOS;
     public static final ModConfigSpec.IntValue MAX_CELDAS, MAX_ESCOMBROS;
 
-    public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, CHORROS, ESTELA, PARTICULAS, TEMBLOR;
+    public static final ModConfigSpec.BooleanValue SUPERFICIE, OCULTAR_MAR, FONDO_LISO, CASCO_CURVO, CHORROS, PROFUNDIDAD, MAR_CLARO, SONIDO, ESTELA, PARTICULAS, TEMBLOR;
     public static final ModConfigSpec.DoubleValue VOLUMEN;
     public static final ModConfigSpec.IntValue DISTANCIA;
 
@@ -37,6 +37,10 @@ public final class Config {
         HELICES = b.comment("Cuanto mas empuja una helice de Create Aeronautics dentro del agua que en el aire. Una helice de barco que se queda fuera del agua,",
                         "por ejemplo al levantarse la popa, casi no empuja. Los timones sumergidos tambien hacen mas fuerza. 0 = todo como sin este mod.")
                 .defineInRange("empujeDeHelicesBajoElAgua", 1.5, 0.0, 10.0);
+        MAQUINAS = b.comment("Velocidad de los barcos que se llevan con el timon. Con 1, la de los barcos de verdad de su tamano: uno de 30 bloques corre a unos 9 nudos y uno de 200 a mas de 20.")
+                .defineInRange("velocidadConTimon", 1.0, 0.2, 4.0);
+        AVERIAS = b.comment("Averias que pasan solas en las calderas y las carboneras: una valvula que se atasca, carbon que se calienta, polvo que se prende con un golpe. Con 1 son raras, como en la realidad; con 0 no pasan nunca.")
+                .defineInRange("averiasAlAzar", 1.0, 0.0, 200.0);
         PUERTAS_BLOQUEADAS = b.comment("Con agua detras, la presion no deja abrir puertas ni trampillas a mano.")
                 .define("puertasBloqueadasPorElAgua", true);
         PUERTAS_CEDEN = b.comment("Las puertas, trampillas y ventanas cerradas aguantan un tiempo con agua a un lado: primero filtran, luego crujen",
@@ -81,14 +85,21 @@ public final class Config {
                 .define("implosiones", true);
         MAX_ESCOMBROS = b.comment("Trozos sueltos en movimiento a la vez. Los que sobran van directos al fondo, sin perderse.")
                 .defineInRange("trozosSueltosALaVez", 40, 0, 5000);
+        ARMAZON = b.comment("Calcula el golpe contra el fondo con un armazon: cada bloque, unido a sus vecinos por chapa que cede, se pliega y se parte. Apagado, se usan los dobleces de antes.")
+                .define("armazon", true);
         DEFORMACION = b.comment("Cuanto se deforman el casco y el fondo marino cuando el barco toca fondo. 0 = nada, 2 = el doble.")
                 .defineInRange("deformacionAlTocarFondo", 1.0, 0.0, 5.0);
         SERVER = b.build();
 
         b = new ModConfigSpec.Builder();
         SUPERFICIE = b.comment("Dibujar el agua dentro del barco.").define("aguaInterior", true);
+        CASCO_CURVO = b.comment("El casco se dibuja siguiendo la curva del barco. Sin esto, con los bloques a la vista; el relieve y los dibujos son los mismos.").define("cascoCurvo", true);
+        FONDO_LISO = b.comment("El fondo del mar se ve como una superficie seguida, sin escalones. Los bloques son los de siempre.").define("fondoLiso", true);
         OCULTAR_MAR = b.comment("No dibujar el mar dentro de las salas secas.").define("ocultarMar", true);
         CHORROS = b.comment("Dibujar los chorros de agua que entran por los huecos.").define("chorros", true);
+        MAR_CLARO = b.comment("Mar transparente: bajo el agua se ve lejos y con luz a cualquier profundidad, para poder mirar bien los barcos. Quitado, el mar es como el de verdad: turbio y negro en el fondo.").define("marTransparente", false);
+        PROFUNDIDAD = b.comment("Bajo el agua, el color cambia con la profundidad como en el mar de verdad: azul claro arriba y casi negro en el abismo.").define("colorSegunLaProfundidad", true);
+        SONIDO = b.comment("Las explosiones lejanas se oyen mas tarde de lo que se ven, y bajo el agua el sonido llega apagado.").define("sonidoRealista", true);
         ESTELA = b.comment("Dibujar la estela y las olas de proa de los barcos que navegan.").define("estela", true);
         PARTICULAS = b.comment("Salpicaduras, burbujas y espuma.").define("particulas", true);
         TEMBLOR = b.comment("La camara tiembla cerca de un boquete por el que entra mucha agua y en medio de una corriente.").define("temblorDeCamara", true);

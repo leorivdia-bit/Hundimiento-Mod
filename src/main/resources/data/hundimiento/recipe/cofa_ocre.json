@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    "P P",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": {
+      "item": "hundimiento:plancha_remachada_yellow"
+    }
+  },
+  "result": {
+    "id": "hundimiento:cofa_ocre",
+    "count": 1
+  }
+}

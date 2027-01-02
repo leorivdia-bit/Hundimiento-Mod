@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.leorivdia.hundimiento'
-version = '2.10.0'
+version = '3.4.1'
 base { archivesName = 'hundimiento' }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -49,15 +49,15 @@ neoForge {
         }
         pruebaCliente {
             client()
-            gameDirectory = file('run/cliente')
+            gameDirectory = file(System.getenv('PRUEBA_DIR') ?: 'run/cliente')
             systemProperty 'hundimiento.prueba', 'cliente'
             systemProperty 'hundimiento.guion', System.getenv('PRUEBA_GUION') ?: 'todo'
             systemProperty 'hundimiento.vez', System.getenv('PRUEBA_VEZ') ?: '1'
             if (System.getenv('PRUEBA_SIN_ARREGLO')) systemProperty 'hundimiento.sinArreglo', 'si'
             programArguments.addAll '--width', '1280', '--height', '720'
-            if (System.getenv('PRUEBA_RED')) programArguments.addAll '--quickPlayMultiplayer', 'localhost:25565'
+            if (System.getenv('PRUEBA_RED')) programArguments.addAll '--quickPlayMultiplayer', 'localhost:25565', '--username', System.getenv('PRUEBA_RED')
         }
-        configureEach { jvmArgument '-Xmx5G' }
+        configureEach { jvmArgument System.getenv('PRUEBA_RED') ? '-Xmx3G' : '-Xmx5G' }
     }
 
     mods {

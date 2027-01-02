@@ -1,0 +1,7 @@
+{
+  "parent": "hundimiento:block/conformada",
+  "textures": {
+    "all": "hundimiento:block/chapa/casco_c00_0_4",
+    "particle": "hundimiento:block/chapa/casco_c00_0_4"
+  }
+}
