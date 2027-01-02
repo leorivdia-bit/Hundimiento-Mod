@@ -1680,6 +1680,8 @@ public final class Ship {
         age++;
         Meter.begin();
         if (!sane()) return;
+        // Siempre, aunque se este volviendo a mirar el casco por dentro: si la bisagra no cuenta, la proa no se suelta y se lleva la popa al fondo.
+        if (splitting == null && !hinges.isEmpty()) for (Hinge joint : List.copyOf(hinges)) joint.tick();
         if (grid == null) {
             if (age >= 2 && !tooBig) startScan();
             return;
@@ -1714,7 +1716,6 @@ public final class Ship {
             if (splitting.tick()) splitting = null;
         } else {
             backbone.tick();
-            if (!hinges.isEmpty()) for (Hinge joint : List.copyOf(hinges)) joint.tick();
             Meter.lap("quilla");
             if (tickWreck(now)) return;
         }
@@ -2148,8 +2149,10 @@ public final class Ship {
         soaking = (scrap || broken || awash || drenched) && anySea;
         if (drenched && anySea) soaked = 1;
         if (soaking) {
-            soaked = Math.min(1, soaked + dt / (tower ? 12 : scrap ? 40 : 150));
-            lift = Math.min(lift, weight * (1.3 - 0.45 * soaked));
+            // Medio barco de acero con las salas llenas no tiene nada que lo sostenga: en unos segundos pesa bajo el agua como el hierro que es, y cuelga de la otra mitad.
+            boolean iron = broken && !scrap && !tower && isMetal() && sim.totalWater() > 0.9 * sim.layout.totalRoomCells();
+            soaked = Math.min(1, soaked + dt / (tower ? 12 : iron ? 10 : scrap ? 40 : 150));
+            lift = Math.min(lift, weight * (1.3 - (iron ? 0.85 : 0.45) * soaked));
         } else if (soaked > 0) soaked = Math.max(0, soaked - dt / 60);
         // Ya en el fondo pesa como un pecio de verdad, que el agua apenas sostiene: si ha quedado de pie, se tumba.
         boolean aground = landings > 0 && fall > 0.5;

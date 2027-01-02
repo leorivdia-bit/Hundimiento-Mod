@@ -336,7 +336,28 @@ public final class Backbone {
         }
 
         /** Lado de un bloque respecto a la grieta: true si queda mas alla. */
+        /** Las chimeneas por cuyo pie pasa la grieta: cada una se va entera con la mitad que se queda con mas pie, y no cortada a lo largo. */
+        private final it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap whole = new it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap();
+
+        void keep(List<List<BlockPos>> stacks) {
+            whole.clear();
+            for (List<BlockPos> stack : stacks) {
+                int low = Integer.MAX_VALUE, yes = 0, no = 0;
+                for (BlockPos p : stack) low = Math.min(low, p.getY());
+                for (BlockPos p : stack) if (p.getY() <= low + 1) {
+                    if (beyond(p.getX(), p.getY() - 1, p.getZ())) yes++;
+                    else no++;
+                }
+                boolean side = yes > no;
+                for (BlockPos p : stack) whole.put(p.asLong(), side);
+            }
+        }
+
         boolean beyond(int x, int y, int z) {
+            if (!whole.isEmpty()) {
+                long key = BlockPos.asLong(x, y, z);
+                if (whole.containsKey(key)) return whole.get(key);
+            }
             int along = alongX ? x : z, half = torn == null ? 0 : torn.side(x, y, z);
             if (half != 0) return half == 2;
             if (Math.abs(along - slice) > WIDTH) return along > slice;
@@ -451,6 +472,7 @@ public final class Backbone {
 
     /** Separa el lado mas pequeno en otro cuerpo. Cada mitad conserva su agua, sus danos y el hueco por el que se partio. */
     private void split() {
+        crack.keep(ship.stacks());
         sorting = new Sorting();
         sort();
     }
