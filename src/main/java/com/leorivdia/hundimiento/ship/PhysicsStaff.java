@@ -24,6 +24,39 @@ final class PhysicsStaff {
         }
     }
 
+    private static java.lang.reflect.Field sessions, hauled;
+
+    static {
+        try {
+            Class<?> handler = Class.forName("dev.simulated_team.simulated.content.physics_staff.PhysicsStaffServerHandler");
+            sessions = handler.getDeclaredField("draggingSessions");
+            hauled = Class.forName(handler.getName() + "$DragSession").getDeclaredField("subLevel");
+            sessions.setAccessible(true);
+            hauled.setAccessible(true);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            sessions = null;
+        }
+    }
+
+    /** Solo para las pruebas: el que se hace como que se llevan. */
+    static SubLevel pretend;
+
+    /** Si alguien lo esta llevando ahora mismo con el baston. */
+    static boolean hauls(ServerLevel level, SubLevel ship) {
+        if (ship == pretend) return true;
+        if (get == null || sessions == null) return false;
+        try {
+            java.util.Map<?, ?> all = (java.util.Map<?, ?>) sessions.get(get.invoke(level));
+            if (all.isEmpty()) return false;
+            for (Object session : all.values()) if (hauled.get(session) == ship) return true;
+            return false;
+        } catch (Throwable t) {
+            Hundimiento.LOG.warn("No se puede saber que barco lleva el baston de fisicas", t);
+            sessions = null;
+            return false;
+        }
+    }
+
     private PhysicsStaff() {
     }
 

@@ -33,8 +33,8 @@ public final class Silt {
     private static final float OPEN = 1e9f;
 
     private static final class Tile {
-        /** Altura de ahora, la que tenia al principio, hasta donde baja lo blando, lo mas que cabe debajo de un casco, lo que hay encima de uno enterrado, y la altura que ya se ve en el mundo. */
-        final float[] now = new float[256], first = new float[256], firm = new float[256], cap = new float[256], deck = new float[256], under = new float[256], inner = new float[256], shown = new float[256];
+        /** Altura de ahora, la que tenia al principio, hasta donde baja lo blando, lo mas que cabe debajo de un casco, lo que hay encima de uno enterrado, la altura que ya se ve en el mundo, y lo mas alto del casco si la arena podria taparlo. */
+        final float[] now = new float[256], first = new float[256], firm = new float[256], cap = new float[256], deck = new float[256], under = new float[256], inner = new float[256], shown = new float[256], crown = new float[256], extra = new float[256];
         final byte[] state = new byte[256];
         long used;
     }
@@ -83,8 +83,15 @@ public final class Silt {
         t.cap[i] = OPEN;
         t.deck[i] = -OPEN;
         t.under[i] = OPEN;
+        t.crown[i] = OPEN;
         t.state[i] |= KNOWN;
         return true;
+    }
+
+    /** Si en esa columna hay casco con arena por encima. Se puede preguntar desde varios hilos mientras nadie lo cambie. */
+    public boolean covers(int x, int z) {
+        Tile t = tiles.get(tileKey(x, z));
+        return t != null && t.deck[slot(x, z)] > -OPEN;
     }
 
     /** Altura del fondo ahora, o NaN. */
@@ -134,14 +141,18 @@ public final class Silt {
 
     /** Si esa columna ya sobresale de todo lo que tiene cerca: esta encerrada entre cascos, no puede resbalar, y si se le echa mas arena se hace una torre. */
     private boolean boxed(int x, int z, float height) {
-        float best = -OPEN;
-        for (int k = 0; k < 8; k++) {
-            int far = k < 4 ? 4 : 8, nx = x + ((k & 3) == 0 ? far : (k & 3) == 1 ? -far : 0), nz = z + ((k & 3) == 2 ? far : (k & 3) == 3 ? -far : 0);
-            Tile o = tile(nx, nz);
-            int j = slot(nx, nz);
-            if (known(o, j, nx, nz) && o.cap[j] >= OPEN) best = Math.max(best, o.now[j]);
+        // Con una sola vecina igual de alta no vale: dos columnas encerradas a cuatro bloques una de otra se daban permiso para subir las dos sin fin.
+        int level = 0, open = 0;
+        for (int k = 0; k < 16; k++) {
+            int far = k < 8 ? 3 : 7, dx = (k & 7) % 3 - 1, dz = (k & 7) / 3 - 1;
+            if (dx == 0 && dz == 0) dx = dz = 1;
+            Tile o = tile(x + far * dx, z + far * dz);
+            int j = slot(x + far * dx, z + far * dz);
+            if (!known(o, j, x + far * dx, z + far * dz) || o.cap[j] < OPEN) continue;
+            open++;
+            if (o.now[j] > height - 3) level++;
         }
-        return height > best + 2.5f;
+        return level < 3 || 4 * level < open;
     }
 
     /** Echa arena en una columna. Devuelve false si ahi no se puede. */
@@ -152,18 +163,35 @@ public final class Silt {
         if (t.now[i] - t.first[i] > 2 && boxed(x, z, t.now[i])) return false;
         t = tile(x, z);
         t.now[i] += (float) volume;
+        tame(t, i);
         touch(t, i, x, z);
         return true;
+    }
+
+    /** Ningun fondo de verdad se levanta mas que esto, ni por encima de como estaba ni por encima de lo que tiene enterrado. */
+    private static final float HEAP = 15, COVER = 6;
+    /** Lo mas que se ha amontonado la arena en algun sitio: hasta ahi hay que mirar si un casco la corta. */
+    private float heap;
+
+    public double heap() {
+        return heap;
+    }
+
+    /** Lo que se salga de toda medida, por dos cascos que se disputan la misma columna o por un hueco sin salida, se lo lleva la corriente: antes que una torre de arena de cien metros. */
+    private void tame(Tile t, int i) {
+        heap = Math.max(heap, t.now[i] - t.first[i]);
+        float most = Math.max(t.first[i] + HEAP, t.deck[i] > -OPEN ? t.deck[i] + COVER : -OPEN);
+        if (t.now[i] > most) t.now[i] = most;
     }
 
     private int[] rim = new int[0], line = new int[0];
 
     /**
      * El casco esta aqui. low es su punto mas bajo en cada columna de un rectangulo, NaN donde no llega a la arena; high, el mas alto si la arena lo cubre
-     * por encima, NaN si asoma. El rectangulo debe tener un borde libre. Lo que ocupa el casco sale por el borde mas cercano, y algo mas hacia donde se
+     * por encima, NaN si asoma; crown, lo mas alto del casco aunque no haya arena encima, NaN si sobresale del fondo. El rectangulo debe tener un borde libre. Lo que ocupa el casco sale por el borde mas cercano, y algo mas hacia donde se
      * mueve. keep es la parte que no se queda apretada debajo. Devuelve el volumen apartado.
      */
-    public double press(Print print, int x0, int z0, int w, int d, float[] low, float[] high, double moveX, double moveZ, double keep) {
+    public double press(Print print, int x0, int z0, int w, int d, float[] low, float[] high, float[] crown, double moveX, double moveZ, double keep, boolean resting) {
         LongOpenHashSet fresh = print.fresh;
         fresh.clear();
         int n = w * d, tail = 0;
@@ -212,6 +240,7 @@ public final class Silt {
             }
         }
         double moved = 0;
+        part = (float) keep;
         for (int k = 0; k < n; k++) {
             if (Float.isNaN(low[k])) continue;
             int x = x0 + k % w, z = z0 + k / w;
@@ -229,12 +258,21 @@ public final class Silt {
                 if (Math.abs(t.deck[i] - high[k]) + Math.abs(t.under[i] - low[k]) > 0.2f) stain(t, i, x, z);
                 t.deck[i] = high[k];
                 t.under[i] = low[k];
+                t.crown[i] = OPEN;
             } else {
-                t.now[i] -= t.inner[i];
-                t.inner[i] = 0;
+                t.crown[i] = Float.isNaN(crown[k]) ? OPEN : crown[k];
+                t.now[i] -= t.inner[i] + t.extra[i];
+                t.inner[i] = t.extra[i] = 0;
                 t.deck[i] = -OPEN;
                 t.under[i] = OPEN;
+                float cap = t.cap[i];
                 t.cap[i] = Math.max(low[k], t.firm[i]);
+                // El fondo del casco se ha levantado, porque se ha hundido la chapa o porque se ha asentado de otra forma: el fango no deja ese hueco, sube detras y entra por los lados.
+                if (cap < OPEN && t.cap[i] > cap + 0.05f) around(x, z);
+                if (resting) {
+                    float fill = Math.min(t.cap[i], t.first[i] + 1.5f);
+                    if (t.now[i] < fill) t.now[i] = Math.min(fill, t.now[i] + 0.8f);
+                }
                 double out = t.now[i] - t.cap[i];
                 if (out > 0) {
                     t.now[i] = t.cap[i];
@@ -243,6 +281,7 @@ public final class Silt {
                     t = tile(x, z);
                 }
             }
+            tame(t, i);
             if (Math.abs(t.now[i] - before) > 1e-4f) {
                 touch(t, i, x, z);
                 if (t.now[i] < before) around(x, z);
@@ -260,14 +299,31 @@ public final class Silt {
         Tile t = tile(x, z);
         int i = slot(x, z);
         if ((t.state[i] & KNOWN) == 0) return;
-        t.now[i] = Math.max(t.firm[i], t.now[i] - t.inner[i]);
-        t.inner[i] = 0;
+        t.now[i] = Math.max(t.firm[i], t.now[i] - t.inner[i] - t.extra[i]);
+        t.inner[i] = t.extra[i] = 0;
         t.cap[i] = OPEN;
         if (t.under[i] < OPEN) stain(t, i, x, z);
         t.deck[i] = -OPEN;
         t.under[i] = OPEN;
+        t.crown[i] = OPEN;
         touch(t, i, x, z);
         around(x, z);
+    }
+
+    /** Lo que de verdad aparta un casco enterrado, contando lo que se aprieta. */
+    private float part = 1;
+
+    /** La arena de al lado ha pasado por encima del casco: esa columna deja de ser una pared y pasa a tener arena arriba. */
+    private void bury(Tile o, int j) {
+        float low = o.cap[j], top = o.crown[j];
+        // Lo que ocupa el casco no es arena: si la columna se destapa se le quita entero. Si no, cada vez que se tapaba y se destapaba salia arena de la nada.
+        o.inner[j] = Math.max(0, top - low) * part;
+        o.extra[j] = Math.max(0, top - low) - o.inner[j];
+        o.cap[j] = OPEN;
+        o.deck[j] = top;
+        o.under[j] = low;
+        o.crown[j] = OPEN;
+        o.now[j] = top;
     }
 
     /** El casco ya no esta. */
@@ -299,7 +355,7 @@ public final class Silt {
 
     /** Pendiente que aguanta la arena en cada sitio: un poco distinta, para que el monton no salga a compas. */
     private static float slope(int x, int z) {
-        return (float) (0.47 + 0.05 * Math.sin(x * 0.37 + z * 0.23) + 0.05 * Math.sin(z * 0.41 - x * 0.19 + 1.3));
+        return (float) (0.40 + 0.05 * Math.sin(x * 0.37 + z * 0.23) + 0.05 * Math.sin(z * 0.41 - x * 0.19 + 1.3));
     }
 
     /** Un paso de corrimiento. Devuelve cuantas columnas siguen moviendose. */
@@ -324,13 +380,21 @@ public final class Silt {
                 Tile o = tile(nx, nz);
                 int j = slot(nx, nz);
                 if (!known(o, j, nx, nz)) continue;
+                // Junto a un casco mas bajo que ella, la arena no se queda de pie como una pared: se derrumba sobre la cubierta.
+                if (o.crown[j] < OPEN && o.cap[j] < OPEN && here > o.crown[j] + limit + 0.1f) bury(o, j);
                 float over = here - o.now[j] - Math.max(limit, t.first[i] - o.first[j]);
                 if (over < 0.03f) continue;
                 float flow = Math.min(Math.min(over * 0.3f, here - least), o.cap[j] - o.now[j]);
                 if (flow <= 0.002f) continue;
                 here -= flow;
                 o.now[j] += flow;
+                tame(o, j);
                 touch(o, j, nx, nz);
+            }
+            // Un pilar que no tiene por donde resbalar se deshace solo.
+            if (here == start && here - t.first[i] > 3 && here > t.deck[i] + 1 && boxed(x, z, here)) {
+                here = Math.max(Math.max(t.first[i] + 1, t.deck[i]), here - 1);
+                t = tile(x, z);
             }
             if (here == start) continue;
             t.now[i] = here;
@@ -379,6 +443,7 @@ public final class Silt {
     /** Olvida las zonas que nadie toca desde hace rato. Solo cuando no queda nada pendiente ni casco dentro. */
     public void forget() {
         tiles.clear();
+        heap = 0;
         lastKey = Long.MIN_VALUE;
         last = null;
     }

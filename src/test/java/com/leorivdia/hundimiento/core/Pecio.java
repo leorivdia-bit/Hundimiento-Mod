@@ -66,8 +66,8 @@ public final class Pecio {
         }
         double p = c.penetration(gap, force, mass * speed * speed, 0.8 + 1.1 * speed);
         p = Math.max(p, 0.45 * speed);
-        c.press(gap, share, p, done);
-        c.slump(near, Math.max(0, speed - 1), done);
+        c.press(gap, share, p, done, start, 0.3);
+        c.slump(near, Math.max(0, speed - 1), 1, done);
         c.run(start);
         StringBuilder line = new StringBuilder("arriba:");
         for (int x = 40; x < c.nv; x += 2) line.append(' ').append(c.top[c.nu / 2 + x * c.nu]).append('/').append(c.bottom[c.nu / 2 + x * c.nu]);

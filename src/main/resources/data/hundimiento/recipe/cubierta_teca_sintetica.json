@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    "BKB",
+    "BKB",
+    "BKB"
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:gray_concrete_powder"
+    },
+    "K": {
+      "item": "minecraft:dried_kelp"
+    }
+  },
+  "result": {
+    "id": "hundimiento:cubierta_teca_sintetica",
+    "count": 16
+  }
+}

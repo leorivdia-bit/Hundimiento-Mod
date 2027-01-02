@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "hundimiento:block/losa_plancha_roja",
+    "top": "hundimiento:block/losa_plancha_roja",
+    "side": "hundimiento:block/losa_plancha_roja"
+  }
+}

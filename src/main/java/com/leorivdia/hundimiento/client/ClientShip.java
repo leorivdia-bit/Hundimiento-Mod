@@ -21,6 +21,10 @@ final class ClientShip {
     MaskMesh mask;
     /** Las salas en cajas grandes, para saber que trozo del mar cae dentro del casco. */
     RoomBoxes boxes;
+    /** Las columnas que dan al mar por un boquete. */
+    com.leorivdia.hundimiento.core.Wells wells;
+    /** Salas en las que el agua ya esta a la altura del mar: ahi se ve el propio mar, sin costuras. Y salas por las que respira el aire. */
+    boolean[] flush = new boolean[0], vents = new boolean[0];
     /** El barco visto de lado, para el cuadro de averias. */
     Panel.Profile profile;
     /** Grupos completos de 8x8x8 celdas de una misma sala. */
@@ -79,8 +83,13 @@ final class ClientShip {
         return (long) room << 48 | (long) x << 32 | (long) y << 16 | z;
     }
 
-    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask, RoomBoxes boxes, Panel.Profile profile, @org.jetbrains.annotations.Nullable FloodSim.Transfer carry) {
+    void setLayout(int version, HullLayout layout, LongOpenHashSet full, MaskMesh mask, RoomBoxes boxes, com.leorivdia.hundimiento.core.Wells wells, Panel.Profile profile, @org.jetbrains.annotations.Nullable FloodSim.Transfer carry) {
+        // La malla que se este haciendo mira la forma de antes.
+        film.drop();
         this.boxes = boxes;
+        this.wells = wells;
+        flush = new boolean[layout.roomCount + 1];
+        vents = new boolean[layout.roomCount + 1];
         this.profile = profile;
         if (this.mask != null) this.mask.close();
         running.reshape();
@@ -167,6 +176,52 @@ final class ClientShip {
         return Double.isNaN(here) ? surface(room) : here;
     }
 
+    private int nextVents;
+
+    /** Una vez por tick: que salas estan ya a la altura del mar, y cuales tienen por donde soltar el aire. */
+    void level() {
+        if (sim == null || layout == null || flush.length != layout.roomCount + 1) return;
+        boolean afloat = sea > -1e8;
+        // Metros cuadrados por los que cada sala esta abierta de par en par al mar, a su altura: una cubierta anegada no tiene un agua suya, es el mar.
+        float[] wide = new float[flush.length];
+        if (afloat) for (int o = 0; o < layout.openingCount; o++) {
+            int r = layout.oa[o] + layout.ob[o];
+            if (layout.crack[o] || layout.oa[o] != 0 && layout.ob[o] != 0) continue;
+            double reach = Math.abs(up.x) * layout.ex[o] + Math.abs(up.y) * layout.ey[o] + Math.abs(up.z) * layout.ez[o], at = sim.heightOf(layout.px[o], layout.py[o], layout.pz[o]);
+            if (at - reach < sea - 0.1) wide[r] += layout.area[o] * (float) Math.min(1, reach < 0.3 ? 1 : (sea - at + reach) / (2 * reach));
+        }
+        for (int r = 1; r < flush.length; r++) {
+            double off = Math.abs(sim.level[r] - sea);
+            if (afloat && wide[r] > 4 && sim.water[r] > 0.2 && off < (flush[r] ? 0.7 : 0.45)) {
+                flush[r] = true;
+                continue;
+            }
+            flush[r] = afloat && sim.water[r] > 0.2 && sim.water[r] < 0.999 * layout.roomCells[r] && off < (flush[r] ? 0.14 : 0.07) && turbulence[r] < (flush[r] ? 0.5 : 0.25) && running.calm(r);
+        }
+        // Si al lado, sin nada en medio, todavia esta seco, el agua tiene que correr hasta alli: no puede acabar en una pared.
+        for (int turn = 0; turn < 3 && afloat; turn++) for (int o = 0; o < layout.openingCount; o++) {
+            int a = layout.oa[o], b = layout.ob[o];
+            if (a == 0 || b == 0 || layout.crack[o] || layout.area[o] < 2 || flush[a] == flush[b] || !running.joined(a, b)) continue;
+            int wet = flush[a] ? a : b, dry = flush[a] ? b : a;
+            if (sim.level[dry] < sea - 0.25) flush[wet] = false;
+        }
+        if (wells.sides == null || --nextVents > 0) return;
+        nextVents = 10;
+        java.util.Arrays.fill(vents, false);
+        for (boolean more = true; more; ) {
+            more = false;
+            for (int o = 0; o < layout.openingCount; o++) {
+                int a = layout.oa[o], b = layout.ob[o];
+                if (layout.crack[o] || vents[a] && vents[b]) continue;
+                double high = sim.heightOf(layout.px[o], layout.py[o], layout.pz[o]) + Math.abs(up.x) * layout.ex[o] + Math.abs(up.y) * layout.ey[o] + Math.abs(up.z) * layout.ez[o];
+                if (a == 0 || b == 0) {
+                    int r = a + b;
+                    if (!vents[r] && high > sea + 0.05) vents[r] = more = true;
+                } else if (vents[a] != vents[b] && high > Math.max(sim.level[a], sim.level[b])) vents[a] = vents[b] = more = true;
+            }
+        }
+    }
+
     /** Hacia donde nota el agua que se mueve el barco. */
     Vector3d sway() {
         return sway;
@@ -208,7 +263,7 @@ final class ClientShip {
         jets = split(p.jets());
         for (WaterPayload.Jet jet : jets) if (jet.room() > layout.roomCount || jet.from() > layout.roomCount) jets = new WaterPayload.Jet[0];
         for (Stream s : streams.values()) s.dry();
-        for (WaterPayload.Jet jet : jets) streams.computeIfAbsent(Stream.key(jet), k -> new Stream()).feed(jet);
+        gather(jets);
         float[] flow = new float[turbulence.length];
         for (WaterPayload.Jet jet : jets) flow[jet.room()] += jet.flow() * (1 + jet.speed() * 0.2f);
         for (int r = 1; r < flow.length; r++) {
@@ -219,6 +274,44 @@ final class ClientShip {
             for (int r = 1; r < target.length; r++) sim.water[r] = target[r];
             fresh = false;
         }
+    }
+
+    /** Por un agujero sale un solo chorro: un casco a escalones abre hacia la sala por varias caras, y cada una echaria el suyo, alguno pegado a la pared. Se juntan en el mayor, que sale hacia donde mandan todos. */
+    private void gather(WaterPayload.Jet[] all) {
+        boolean[] done = new boolean[all.length];
+        Integer[] order = new Integer[all.length];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, (a, b) -> Float.compare(all[b].flow(), all[a].flow()));
+        for (int a : order) {
+            if (done[a]) continue;
+            done[a] = true;
+            WaterPayload.Jet big = all[a];
+            Vector3d aim = null;
+            if (big.from() == 0 && big.room() > 0 && !big.crack()) {
+                aim = push(new Vector3d(), big);
+                float flow = big.flow();
+                for (int b = 0; b < all.length; b++) {
+                    WaterPayload.Jet j = all[b];
+                    if (done[b] || j.from() != 0 || j.room() != big.room() || j.crack() || j.axis() == big.axis()) continue;
+                    if (gap(j.x(), j.ex(), big.x(), big.ex()) > 0.6 || gap(j.y(), j.ey(), big.y(), big.ey()) > 0.6 || gap(j.z(), j.ez(), big.z(), big.ez()) > 0.6) continue;
+                    done[b] = true;
+                    push(aim, j);
+                    flow += j.flow();
+                }
+                big = new WaterPayload.Jet(big.x(), big.y(), big.z(), big.ex(), big.ey(), big.ez(), big.axis(), big.dir(), big.room(), big.from(), flow, big.speed(), big.air(), false);
+            }
+            streams.computeIfAbsent(Stream.key(big), k -> new Stream()).feed(big, aim);
+        }
+    }
+
+    private static Vector3d push(Vector3d to, WaterPayload.Jet j) {
+        double f = Math.max(1e-3, j.flow()) * (j.dir() > 0 ? 1 : -1);
+        return to.add(j.axis() == 0 ? f : 0, j.axis() == 1 ? f : 0, j.axis() == 2 ? f : 0);
+    }
+
+    /** Lo que separa dos tramos, cada uno con su centro y su medio largo. */
+    private static double gap(float a, float ha, float b, float hb) {
+        return Math.abs(a - b) - ha - hb;
     }
 
     /** Una costura abierta de varios bloques se ve como varios chorritos. */
@@ -291,12 +384,42 @@ final class ClientShip {
         sim.solveLevels();
     }
 
+    /** Las rejas y los cristales por los que se ve el agua. */
+    final Panes panes = new Panes();
+    /** Su agua, ya cargada en la tarjeta grafica. */
+    final WaterRenderer.Film film = new WaterRenderer.Film();
+    /** El agua que dice el servidor que hay en una sala. */
+    double target(int room) {
+        return room > 0 && room < target.length ? target[room] : 0;
+    }
+
+    private long lastAboard;
+
+    /**
+     * Si quien mira esta dentro del barco. Encima de una losa, en un peldano o pegado a una pared la camara cae a veces en una celda que no es de ninguna sala: se mira
+     * tambien alrededor, y se da un segundo de margen. Si no, por un fotograma se apagaria toda el agua de dentro.
+     */
+    boolean aboardNow(boolean inBox, ClientSubLevel body, Pose3dc pose, net.minecraft.world.phys.Vec3 eye, long nanos) {
+        if (!inBox) return false;
+        pose.transformPositionInverse(look.set(eye.x, eye.y, eye.z));
+        boolean in = false;
+        for (int k = 0; k < 7 && !in; k++) {
+            double x = look.x + (k == 1 ? 0.45 : k == 2 ? -0.45 : 0), y = look.y + (k == 3 ? 0.55 : k == 4 ? -0.55 : 0), z = look.z + (k == 5 ? 0.45 : k == 6 ? -0.45 : 0);
+            in = layout.roomAtBlock((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)) != 0;
+        }
+        if (in) lastAboard = nanos;
+        return in || nanos - lastAboard < 1_000_000_000L;
+    }
+
+    private final Vector3d look = new Vector3d();
+
     int roomAt(ClientSubLevel body, Pose3dc pose, double x, double y, double z, Vector3d tmp) {
         pose.transformPositionInverse(tmp.set(x, y, z));
         return layout.roomAtBlock((int) Math.floor(tmp.x), (int) Math.floor(tmp.y), (int) Math.floor(tmp.z));
     }
 
     void close() {
+        film.close();
         lights.close();
         if (mask != null) mask.close();
         mask = null;

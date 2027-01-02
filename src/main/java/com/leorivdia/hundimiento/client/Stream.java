@@ -32,14 +32,26 @@ final class Stream {
     final float[] time = new float[ROWS];
     final int[] last = new int[COLUMNS + 1];
     final double[] half = new double[COLUMNS + 1];
+    /** Medio alto del agua en el propio hueco, y lo que su centro queda por encima del chorro ya contraido. */
+    final double[] mouth = new double[COLUMNS + 1], above = new double[COLUMNS + 1];
+    /** Metros en los que el agua que llena el hueco se estrecha hasta ser chorro: la vena contracta. */
+    private static final double NECK = 0.7;
+    double neck = NECK;
+    private double pace;
     final boolean[] wet = new boolean[COLUMNS + 1];
-    final Vector3d side = new Vector3d();
+    final Vector3d side = new Vector3d(), down = new Vector3d();
     double width;
     /** Donde esta, en la rejilla del barco, y la sala que recibe: ahi el agua puede no estar igual de alta en todas partes. */
     private ClientShip ship;
     /** Lo que cae, en bloques: si las dos aguas estan casi a la misma altura no hay cascada que valga. */
     double drop;
     long drawn;
+
+    /** A que parte del ancho va cada columna, de 0 a 1: mas juntas hacia los cantos, que son redondos. */
+    double share(int column) {
+        double t = (double) column / columns, c = (1 - Math.cos(Math.PI * t)) / 2;
+        return t + (c - t) * Math.min(1, 1.5 / Math.max(0.1, width));
+    }
 
     static long key(WaterPayload.Jet j) {
         long k = j.axis() * 2L + (j.dir() > 0 ? 1 : 0);
@@ -49,7 +61,17 @@ final class Stream {
         return k * 4093 + Math.round(j.z() * 4);
     }
 
-    void feed(WaterPayload.Jet jet) {
+    /** Hacia donde sale, en los ejes del barco, si no es derecho por su cara. */
+    private final Vector3d aim = new Vector3d();
+    private boolean aimed;
+
+    void feed(WaterPayload.Jet jet, @org.jetbrains.annotations.Nullable Vector3d way) {
+        if (way != null && way.lengthSquared() > 1e-9) {
+            way.normalize();
+            if (aimed) aim.lerp(way, 0.3).normalize();
+            else aim.set(way);
+            aimed = true;
+        } else aimed = false;
         this.jet = jet;
         goal = jet.flow();
         goalSpeed = Math.max(0.8f, Math.min(18, jet.speed()));
@@ -102,7 +124,7 @@ final class Stream {
         double sign = jet.dir();
         pose.orientation().transform(N.set(axis == 0 ? sign : 0, axis == 1 ? sign : 0, axis == 2 ? sign : 0));
         // De una sala a la de al lado el agua se ve pasar por la puerta: no hace falta ninguna cascada.
-        if (!crack && Math.abs(N.y) < 0.6 && ship.running.joined(jet.from(), jet.room())) return false;
+        if (!crack && Math.abs(N.y) < 0.6 && ship.running.joined(jet.from(), jet.room()) || ship.running.fused(jet.from(), jet.room())) return false;
         // El mar que se mete por encima de la borda: mas abajo de la linea del agua la cubierta ya esta tapada por el propio mar, y solo se ve caer en esa linea.
         boolean brim = jet.from() == 0 && !crack && N.y < -0.3;
         if (brim) {
@@ -113,6 +135,15 @@ final class Stream {
             WET = low;
             low = Math.max(low, top - 0.22);
         }
+        // Si el agua no llega al techo del hueco entra como por una presa: baja en curva hasta dos tercios de su altura, y va mucho mas despacio que por un hueco tapado del todo.
+        boolean free = false;
+        double sill = 1e9;
+        if (!brim && !crack && Math.abs(N.y) < 0.7) for (int k = 0; k < n; k++) {
+            free |= WaterRenderer.PY[k] > top + 0.05;
+            sill = Math.min(sill, WaterRenderer.PY[k]);
+        }
+        // Con el agua de dentro ya por encima del borde no hay chorro: el mar entra en rampa y se funde con ella.
+        tongue = free && !outside && Math.abs(N.y) < 0.35 && low > sill + 0.12 && ship.running.pool(jet.room()) != null;
         // Por encima del agua de la que viene no sale nada, y por debajo de la que ya hay no se ve caer.
         n = WaterRenderer.level(n, top + (crack ? 0.3 : 0), -1);
         n = WaterRenderer.level(n, low + 0.03, 1);
@@ -126,6 +157,7 @@ final class Stream {
         side.normalize();
         side.cross(N, T);
         if (T.y > 0) T.negate();
+        down.set(T);
         double x0 = WaterRenderer.PX[0], y0 = WaterRenderer.PY[0], z0 = WaterRenderer.PZ[0], a0 = 1e9, a1 = -1e9;
         for (int k = 0; k < n; k++) {
             double dx = WaterRenderer.PX[k] - x0, dy = WaterRenderer.PY[k] - y0, dz = WaterRenderer.PZ[k] - z0;
@@ -136,11 +168,11 @@ final class Stream {
         }
         width = a1 - a0;
         if (width < 0.04) return false;
-        columns = crack ? 1 : (int) Math.max(1, Math.min(COLUMNS, Math.ceil(width / (distance < 24 ? 0.9 : distance < 48 ? 1.8 : 3.5))));
+        columns = (int) Math.max(crack ? 4 : distance < 24 ? 6 : distance < 48 ? 4 : 2, Math.min(COLUMNS, Math.ceil(width / (distance < 16 ? 0.45 : distance < 24 ? 0.9 : distance < 48 ? 1.8 : 3.5))));
         // El grosor es el que hace falta para que pase ese caudal: un hueco que apenas rebosa da una lamina fina, y uno lleno, un chorro macizo.
         double deep = flow / (0.6 * speed * width), most = 0;
         for (int i = 0; i <= columns; i++) {
-            double a = a0 + width * Math.max(0.01, Math.min(0.99, (double) i / columns)), b0 = 1e9, b1 = -1e9;
+            double a = a0 + width * Math.max(0.01, Math.min(0.99, share(i))), b0 = 1e9, b1 = -1e9;
             for (int k = 0; k < n; k++) {
                 int m = k + 1 == n ? 0 : k + 1;
                 double p = U[k], q = U[m];
@@ -150,25 +182,30 @@ final class Stream {
                 b1 = Math.max(b1, b);
             }
             if (b1 < b0) b0 = b1 = 0;
-            double e = Math.min(deep, b1 - b0), b = flat ? (b0 + b1) / 2 : brim ? b0 + e / 2 : b1 - e / 2;
+            double e = free ? 0.7 * (b1 - b0) : Math.min(deep, b1 - b0), b = flat ? (b0 + b1) / 2 : brim ? b0 + e / 2 : b1 - e / 2;
             half[i] = Math.max(0.012, e / 2);
+            mouth[i] = flat || brim ? half[i] : Math.max(half[i], (b1 - b0) / 2);
+            above[i] = flat || brim ? 0 : b - (b0 + b1) / 2;
             most = Math.max(most, e);
             SX[i] = x0 + side.x * a + T.x * b;
             SY[i] = y0 + side.y * a + T.y * b;
             SZ[i] = z0 + side.z * a + T.z * b;
         }
+        neck = free ? Math.max(NECK, 1.5 * most) : NECK;
+        pace = free ? Math.min(speed, 1.1 * Math.sqrt(GRAVITY * Math.max(0.05, most))) : speed;
         if (crack) {
             // Por una costura sale un chorro fino a presion.
             double r = Math.max(0.04, Math.min(0.16, 0.5 * Math.sqrt(flow / speed)));
-            double cx = (SX[0] + SX[1]) / 2, cy = (SY[0] + SY[1]) / 2, cz = (SZ[0] + SZ[1]) / 2;
-            for (int i = 0; i < 2; i++) {
-                double s = i == 0 ? -r : r;
+            double cx = (SX[0] + SX[columns]) / 2, cy = (SY[0] + SY[columns]) / 2, cz = (SZ[0] + SZ[columns]) / 2;
+            width = 2 * r;
+            for (int i = 0; i <= columns; i++) {
+                double s = r * (2 * share(i) - 1);
                 SX[i] = cx + side.x * s;
                 SY[i] = cy + side.y * s;
                 SZ[i] = cz + side.z * s;
-                half[i] = r;
+                half[i] = mouth[i] = r;
+                above[i] = 0;
             }
-            width = 2 * r;
             most = 0.2;
         }
         // Lo que falta para que haya una lamina de verdad se ve como un velo que se va deshaciendo.
@@ -190,15 +227,48 @@ final class Stream {
         strength += (goal - strength) * (1 - (float) Math.exp(-Math.max(0.01, passed) * 6));
         drawn = now;
         if (strength < 0.03f) return false;
-        fall(l, pose, outside, outside ? -1e9 : low);
+        crest = brim;
+        if (tongue) slope(l, pose, top, low);
+        else fall(l, pose, outside, outside ? -1e9 : low);
         return rows > 1;
+    }
+
+    /** Si es la rampa por la que el mar baja hasta el agua de la sala, y el medio alto que tiene en cada punto. */
+    boolean tongue;
+    final double[] thick = new double[(COLUMNS + 1) * ROWS];
+
+    /** Si es el mar que pasa por encima de la borda. */
+    private boolean crest;
+
+    private void slope(HullLayout l, Pose3dc pose, double top, double low) {
+        rows = 14;
+        N.y = 0;
+        N.normalize();
+        double reach = 1.2 + 1.7 * Math.max(0, top - low);
+        for (int k = 0; k < rows; k++) time[k] = (float) ((reach + 0.6) * k / (rows - 1) / Math.max(0.8, pace));
+        for (int i = 0; i <= columns; i++) {
+            last[i] = rows - 1;
+            wet[i] = true;
+            for (int k = 0; k < rows; k++) {
+                double t = (reach + 0.6) * k / (rows - 1) - 0.6, f = Math.max(0, t / reach);
+                f = f * f * (3 - 2 * f);
+                P.set(SX[i] + N.x * t, top, SZ[i] + N.z * t);
+                double here = Math.min(top, under(l, pose, low)), high = top - (top - here) * f, deep = Math.min(high - 0.01, here - 0.12 * (1 - f) - 0.02);
+                put(i, k, P.x, (high + deep) / 2, P.z);
+                thick[i * ROWS + k] = (high - deep) / 2;
+            }
+        }
     }
 
     /** Todas las columnas caen a la vez, cada una por su sitio: resbalan por escalones y paredes hasta llegar al agua. */
     private void fall(HullLayout l, Pose3dc pose, boolean outside, double low) {
         ClientLevel world = Minecraft.getInstance().level;
+        if (aimed && !crest) {
+            pose.orientation().transform(TMP.set(aim));
+            if (TMP.dot(N) > 0.35) N.set(TMP);
+        }
         for (int i = 0; i <= columns; i++) {
-            SPEED[i].set(N).mul(speed);
+            SPEED[i].set(N).mul(pace);
             put(i, 0, SX[i], SY[i], SZ[i]);
             last[i] = -1;
             wet[i] = false;

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "hundimiento",
+  "pattern": [
+    "P",
+    "P"
+  ],
+  "key": {
+    "P": {
+      "item": "hundimiento:palo_ocre"
+    }
+  },
+  "result": {
+    "id": "hundimiento:palo_ocre_fino",
+    "count": 4
+  }
+}

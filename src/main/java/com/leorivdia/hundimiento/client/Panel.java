@@ -99,7 +99,10 @@ public final class Panel {
         if (last == null || System.currentTimeMillis() - received > 2500 || mc.options.hideGui || mc.level == null || mc.getDebugOverlay().showDebugScreen()) return;
         ClientShip ship = ClientShips.byId(last.ship());
         ClientSubLevel body = ship == null || ship.layout == null || ship.sim == null || ship.profile == null ? null : ClientShips.body(ship);
-        if (body == null) return;
+        if (body == null) {
+            lost(g, mc, delta);
+            return;
+        }
         float partial = delta.getGameTimeDeltaPartialTick(false);
         ship.updatePose(body.renderPose(partial));
 
@@ -129,7 +132,41 @@ public final class Panel {
         Component leak = wreck ? Component.translatable("hundimiento.panel.cae", one(last.speed())) : Math.abs(flow) < 0.01f ? Component.translatable("hundimiento.panel.estanco")
                 : Component.translatable(flow > 0 ? "hundimiento.panel.entra" : "hundimiento.panel.sale", String.format(Locale.ROOT, "%.2f", Math.abs(flow)));
         g.drawString(font, leak, x + 8, line + 33, flow > 0.01f && !wreck ? 0xFF8CC4F0 : 0xFFB9CBD8, false);
-        verdict(g, font, x + 8, line + 43, wreck, water / cells);
+        double away = away(mc);
+        if (wreck && away > 40) {
+            g.drawString(font, Component.translatable("hundimiento.panel.pecio", Math.round(away)), x + 8, line + 43, 0xFFE07A6E, false);
+            arrow(g, mc, delta, x + WIDTH - 15, line + 46);
+        } else verdict(g, font, x + 8, line + 43, wreck, water / cells);
+    }
+
+    private static double away(Minecraft mc) {
+        return mc.gameRenderer.getMainCamera().getPosition().distanceTo(new net.minecraft.world.phys.Vec3(last.x(), last.y(), last.z()));
+    }
+
+    /** El barco esta tan lejos que ni se dibuja: solo hacia donde queda. */
+    private static void lost(GuiGraphics g, Minecraft mc, DeltaTracker delta) {
+        double away = away(mc);
+        if (away < 40) return;
+        g.fill(6, 6, 6 + WIDTH, 26, 0xC00B1622);
+        frame(g, 6, 6, WIDTH, 20, 0xFF3C5A73);
+        boolean wreck = (last.flags() & PanelPayload.SUNK) != 0;
+        g.drawString(mc.font, Component.translatable(wreck ? "hundimiento.panel.pecio" : "hundimiento.panel.barco", Math.round(away)), 14, 12, wreck ? 0xFFE07A6E : 0xFFD9E8F2, false);
+        arrow(g, mc, delta, 6 + WIDTH - 15, 15);
+    }
+
+    /** Una flecha hacia el barco: arriba es hacia donde miras. Si queda justo debajo o encima, un punto. */
+    private static void arrow(GuiGraphics g, Minecraft mc, DeltaTracker delta, int x, int y) {
+        var eye = mc.gameRenderer.getMainCamera();
+        double dx = last.x() - eye.getPosition().x, dz = last.z() - eye.getPosition().z;
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        if (dx * dx + dz * dz < 400) g.fill(-2, -2, 2, 2, 0xFFFFD27A);
+        else {
+            g.pose().mulPose(Axis.ZP.rotationDegrees((float) Math.toDegrees(Math.atan2(-dx, dz)) - eye.getYRot()));
+            g.fill(-1, -3, 1, 6, 0xFFFFD27A);
+            for (int k = 0; k < 4; k++) g.fill(-1 - k, -6 + k, 1 + k, -5 + k, 0xFFFFD27A);
+        }
+        g.pose().popPose();
     }
 
     private static void verdict(GuiGraphics g, Font font, int x, int y, boolean wreck, double fill) {

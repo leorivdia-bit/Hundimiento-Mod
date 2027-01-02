@@ -46,10 +46,46 @@ public final class CoreCheck {
         s.solveLevels();
     }
 
+    private static int half(int z) {
+        return z < 0 || z > 99 ? -1 : Math.min(7, Math.min(1 + (99 - z) * 2 / 5, 3 + z));
+    }
+
+    /** Segundos que tarda en irse a pique un barco de cien metros con seis bodegas abiertas, volviendo a estudiar o no el casco cuatro veces por segundo. */
+    private static double sinking(boolean again) {
+        HullGrid g = new HullGrid(0, 0, 0, 19, 29, 104);
+        for (int x = 0; x < 15; x++) for (int y = 0; y < 13; y++) for (int z = 0; z < 100; z++) {
+            int w = half(z), off = Math.abs(x - 7);
+            if (off > w) continue;
+            boolean side = off == w || off > half(z - 1) || off > half(z + 1), hole = y == 0 && off < 2 && z % 14 == 8 && z < 88;
+            if (hole) g.breaches.set(g.index(x + 2, y + 2, z + 2));
+            if (hole || !(side || y == 0 || y == 1 && off < 5 && !(off < 2 && z % 14 == 8) || y == 11 || y < 8 && z % 14 == 0)) continue;
+            g.mask[g.index(x + 2, y + 2, z + 2)] = 0;
+            g.solid[g.index(x + 2, y + 2, z + 2)] = HullGrid.packVolume(1);
+        }
+        HullLayout l = HullAnalyzer.analyze(g);
+        FloodSim s = new FloodSim(l);
+        s.airLeakTime = 10;
+        FloodSim.Transfer same = new FloodSim.Transfer(l, l);
+        Forecast f = new Forecast(s, new Forecast.Body(8147, 9.5, 4.3, 50, 11, 10.5, 10.5), 0, 1, 0, -8, 0);
+        for (int i = 1; i < 6000; i++) {
+            f.advance(0.05);
+            if (f.high(9.5, 8.5, 52) < -40) return i / 10.0;
+            if (!again || i % 3 != 0) continue;
+            FloodSim next = new FloodSim(l);
+            next.inherit(s, same);
+            System.arraycopy(next.water, 0, s.water, 0, next.water.length);
+            System.arraycopy(next.air, 0, s.air, 0, next.air.length);
+        }
+        return 600;
+    }
+
     public static void main(String[] a) {
         HullGrid g = box(12, 8, 10);
         HullLayout l = HullAnalyzer.analyze(g);
         check(l.roomCount == 1 && l.roomCells[1] == 10 * 6 * 8 && l.openingCount == 0, "caja cerrada: una sala, sin huecos");
+
+        double[] gone = {sinking(false), sinking(true)};
+        check(gone[0] < 250 && Math.abs(gone[1] - gone[0]) < 15, "un barco que cruje se hunde igual de deprisa aunque se vuelva a estudiar a cada momento: " + Math.round(gone[0]) + " y " + Math.round(gone[1]) + " s");
 
         // Torricelli: hueco lateral con respiradero arriba.
         g = box(12, 12, 10);

@@ -5,6 +5,7 @@
 uniform sampler2D Sampler0;
 uniform vec4 SpriteRect;
 uniform vec3 WaterTint;
+uniform vec3 SkyTint;
 uniform float Seconds;
 /** Altura del mar respecto a la camara, y que parte se dibuja: -1 lo de debajo, 1 lo de encima, 0 todo y 2 nada. */
 uniform vec2 SeaSplit;
@@ -18,79 +19,61 @@ in float skyLight;
 in vec2 uv;
 in vec3 fromCamera;
 in float fogDistance;
+in vec3 rise;
 
 out vec4 fragColor;
 
 float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
+    p = fract(mod(p, 251.0) * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
 }
 
-float noise(vec2 p) {
+float soft(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-/** Espuma en el sitio donde el chorro rompe contra el agua: anillos que se abren, tambien en pixeles. */
-vec4 splash(float radius, float strength) {
-    vec2 cell = floor(uv * 16.0) / 16.0 + 0.03125;
-    float d = length(cell) / radius;
-    if (d > 1.0) discard;
-    float angle = atan(cell.y, cell.x) * 2.0;
-    float ring = noise(vec2(angle * 2.0 + 11.0, d * radius * 2.6 - Seconds * 2.4));
-    float fine = noise(cell * 7.0 + vec2(Seconds * 0.9, -Seconds * 0.7));
-    float amount = ring * 0.6 + fine * 0.4 + 0.42 * strength - d * 0.62;
-    if (amount < 0.32) discard;
-    return vec4(max(light, vec3(0.10)) * vec3(0.88, 0.94, 1.0), amount > 0.52 ? 0.92 : 0.5);
+// La lamina que cae. A lo ancho, metros; a lo largo, los segundos que lleva cayendo: lo que nace a la vez va junto, asi que el dibujo baja con el agua y se estira al acelerar. Pixeles de un
+// dieciseisavo. Recien salida es cristal con alguna veta; segun cae coge aire y se vuelve blanca; y al final se rompe.
+void sheet() {
+    float age = max(0.0, uv.y), born = mod(Seconds, 512.0) - age;
+    vec2 cell = vec2(floor(uv.x * 16.0) / 16.0, floor(born * 30.0) / 30.0);
+    float vein = soft(vec2(cell.x * 9.0, cell.y * 3.0)), lump = soft(vec2(cell.x * 4.6 + 9.0, cell.y * 8.0)), grain = hash(cell * vec2(16.0, 30.0) + 0.5);
+    // Una lamina fina no cae entera: se recoge en hilos, con aire entre unos y otros.
+    float thin = 1.0 - smoothstep(0.15, 0.70, tint.r), strand = soft(vec2(cell.x * 7.0 + 3.0, cell.y * 1.3)) * 0.65 + soft(vec2(cell.x * 16.0 + 1.0, cell.y * 2.2)) * 0.35;
+    float air = smoothstep(0.05, 0.75, age);
+    if (strand < thin * (0.30 + 0.22 * air)) discard;
+    // Los cantos y las laminas finas se rompen antes.
+    float weak = air * 0.55 + (1.0 - tint.g) * (0.25 + 0.5 * air) + (1.0 - tint.r) * 0.10;
+    if (lump * 0.65 + vein * 0.35 + (grain - 0.5) * 0.18 < weak * 0.62 - 0.06) discard;
+    if (grain > tint.a * 1.6 + 0.1) discard;
+    float white = air * 0.75 + vein * 0.55 + (lump - 0.5) * 0.45 + (grain - 0.5) * 0.14 - 0.34 + (1.0 - tint.g) * 0.25 + thin * (0.10 + 1.1 * (strand - 0.42));
+    vec3 deep = mix(vec3(0.30, 0.47, 0.50), WaterTint, 0.10);
+    vec3 color;
+    float alpha;
+    if (white > 0.62) { color = vec3(0.95, 0.985, 1.0); alpha = 0.95; }
+    else if (white > 0.42) { color = vec3(0.77, 0.88, 0.93); alpha = 0.88; }
+    else if (white > 0.24) { color = mix(vec3(0.56, 0.71, 0.75), SkyTint, 0.08); alpha = 0.70; }
+    else { color = mix(deep, SkyTint, 0.10); alpha = 0.42 + 0.12 * tint.r; }
+    fragColor = linear_fog(vec4(color * max(light, vec3(0.06)), alpha), fogDistance, FogStart, FogEnd, FogColor);
 }
 
-/** Lo mismo a lo largo de una cortina: la espuma sale de la linea de caida hacia los dos lados y se va rompiendo. */
-vec4 strip(float reach, float strength) {
-    vec2 cell = floor(uv * 16.0) / 16.0 + 0.03125;
-    float d = abs(cell.y) / reach;
-    if (d > 1.0) discard;
-    float roll = noise(vec2(cell.x * 1.3, abs(cell.y) * 2.4 - Seconds * 1.9));
-    float fine = noise(vec2(cell.x * 5.0 + 3.0, cell.y * 5.0 - Seconds * 0.8 * sign(cell.y)));
-    float amount = roll * 0.55 + fine * 0.45 + 0.35 * strength - d * 0.75;
-    if (amount < 0.30) discard;
-    return vec4(max(light, vec3(0.10)) * vec3(0.88, 0.94, 1.0), amount > 0.50 ? 0.85 : 0.42);
-}
-
-void stream() {
-    // uv.x va a lo ancho y uv.y a lo largo, en metros. tint.r es la velocidad, tint.g el ancho y tint.b el tiempo de caida.
-    float speed = max(tint.r * 25.0, 0.3), size = max(tint.g * tint.g * 32.0, 0.05), fallen = tint.b * 5.0;
-    // Al aparecer y al apagarse no se transparenta entera: se va deshaciendo en hebras.
-    float thin = 1.0 - clamp(tint.a * 1.75, 0.0, 1.0);
-    float cx = floor(uv.x * 16.0) / 16.0, cy = floor(uv.y * 16.0) / 16.0;
-    // El dibujo viaja con el agua: donde cae mas deprisa se estira, sin que los pixeles cambien de tamano.
-    float time = max(0.0, fallen + (cy - uv.y) / speed);
-    float phase = (time - mod(Seconds, 600.0)) * 6.0;
-    float broken = smoothstep(0.25, 1.25, time);
-
-    // Hebras que caen juntas al principio y se separan en goterones.
-    float strand = noise(vec2(cx * 3.0 + 7.0, phase * 0.35)) * 0.55 + noise(vec2(cx * 8.0 + 3.0, phase * 0.9)) * 0.45;
-    float drops = noise(vec2(floor(uv.x * 8.0) * 0.5 + 21.0, phase * 2.2));
-    float side = min(cx, size - cx - 0.0625);
-    float wobble = (noise(vec2(cx > size * 0.5 ? 14.0 : -4.0, phase * 1.1)) - 0.5) * min(0.35, size * 0.4) * (0.4 + broken);
-    float edge = smoothstep(0.0, min(0.30, size * 0.45) * (0.35 + broken), side + wobble);
-    float dense = strand * 0.70 + drops * (0.25 + 0.35 * broken) + edge * 0.50 - 0.36 - broken * 0.52 - thin * 0.85;
-    if (dense < 0.02) discard;
-
-    float foam = step(0.70 - broken * 0.20, strand) * 0.55 + step(0.84 - broken * 0.22, noise(vec2(cx * 13.0 + 4.0, phase * 2.6))) * 0.35;
-    foam = max(foam, step(dense, 0.02 + 0.07 * (0.25 + broken)) * (0.45 + 0.4 * broken));
-    foam = floor(max(foam, uv.y < 0.10 ? 0.5 : 0.0) * 3.0 + 0.5) / 3.0;
-
-    // Agua corriente del propio juego, o del paquete de texturas que se use.
-    vec4 texel = textureLod(Sampler0, SpriteRect.xy + fract(vec2(cx + 0.03, -phase * 0.17)) * SpriteRect.zw * 0.5, 0.0);
-    vec3 lit = max(light, vec3(0.10));
-    vec3 color = mix(texel.rgb * WaterTint * lit * 1.18, lit * vec3(0.88, 0.94, 1.0), foam);
-    fragColor = linear_fog(vec4(color, min(0.97, tint.a * 1.1) * (0.78 + 0.22 * foam)), fogDistance, FogStart, FogEnd, FogColor);
-}
-
+// Un pegote de agua: cuatro pixeles de lado, del tamano de los del juego, con el borde mordido y cuatro tonos, del azul del agua al blanco de la espuma. tint: rojo, lo blanco que va; verde, un numero propio.
 void main() {
     if (SeaSplit.y > 1.5 || SeaSplit.y * (fromCamera.y - SeaSplit.x) < 0.0) discard;
-    if (tint.a > 0.99) fragColor = linear_fog(tint.b > 0.5 ? strip(tint.g * 10.0, tint.r) : splash(tint.g * 10.0, tint.r), fogDistance, FogStart, FogEnd, FogColor);
-    else stream();
+    if (uv.x > 50.0) {
+        sheet();
+        return;
+    }
+    vec2 cell = clamp(floor((uv * 0.5 + 0.5) * 4.0), 0.0, 3.0), q = (cell + 0.5) / 2.0 - 1.0;
+    float own = tint.g * 91.0, grain = hash(cell + own), lump = hash(floor(cell / 2.0) + own * 1.7);
+    // Al apagarse pierde pixeles, no se vuelve transparente.
+    float edge = length(q) + (grain - 0.5) * 0.34 + (lump - 0.5) * 0.30;
+    if (edge > 1.08 * sqrt(clamp(tint.a, 0.0, 1.0))) discard;
+    float tone = tint.r * 1.15 - 0.10 + (lump - 0.5) * 0.55 + (grain - 0.5) * 0.25 - 0.18 * max(0.0, -q.y) - 0.15 * length(q);
+    vec3 color = tone > 0.78 ? vec3(0.96, 0.99, 1.0) : tone > 0.52 ? vec3(0.80, 0.90, 0.95) : tone > 0.28 ? vec3(0.56, 0.75, 0.86) : mix(vec3(0.33, 0.56, 0.72), WaterTint, 0.35);
+    float alpha = tone > 0.52 ? 0.96 : tone > 0.28 ? 0.84 : 0.66;
+    fragColor = linear_fog(vec4(color * max(light, vec3(0.06)), alpha), fogDistance, FogStart, FogEnd, FogColor);
 }

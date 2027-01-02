@@ -15,6 +15,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.animal.AbstractFish;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3d;
 
@@ -33,12 +34,18 @@ final class Aftermath {
     private final Long2FloatOpenHashMap drifted = new Long2FloatOpenHashMap();
     private int nextPearl = 600;
 
+    private final Decay decay;
+    private final Collapse collapse;
+
     Aftermath(Ship ship) {
         this.ship = ship;
+        decay = new Decay(ship);
+        collapse = new Collapse(ship);
     }
 
     void save(CompoundTag data) {
         if (lying > 0) data.putLong("posado", lying);
+        if (collapse.done() > 0) data.putInt("derrumbes", collapse.done());
         if (drifted.isEmpty()) return;
         long[] at = drifted.keySet().toLongArray();
         int[] how = new int[at.length];
@@ -49,6 +56,7 @@ final class Aftermath {
 
     void load(CompoundTag data) {
         lying = data.getLong("posado");
+        collapse.resume(data.getInt("derrumbes"));
         long[] at = data.getLongArray("arrastre");
         int[] how = data.getIntArray("arrastre_alto");
         for (int i = 0; i < Math.min(at.length, how.length); i++) drifted.put(at[i], how[i] / 100f);
@@ -57,10 +65,16 @@ final class Aftermath {
     void tick(ServerLevel level, long now, double fall) {
         if (!ship.isResting()) {
             if (now % 2 == 0 && fall > 0.6) drag(level);
+            if (now % 10 == 0 && fall > 0.3) seethe(level, 1);
+            if (now % 2 == 0 && (fall > 0 || ship.flooding())) floatOff(level);
             return;
         }
         if (!ship.sunk()) return;
         lying++;
+        decay.tick(level, now);
+        collapse.tick(level, now);
+        // Todavia un rato le va saliendo el aire que le quedaba en los rincones.
+        if (lying < 3600 && lying % (30 + lying / 40) == 0) seethe(level, 1 - lying / 3600.0);
         if (lying % 20 != 0) return;
         BoundingBox3dc box = ship.body.boundingBox();
         double x = (box.minX() + box.maxX()) / 2, y = (box.minY() + box.maxY()) / 2, z = (box.minZ() + box.maxZ()) / 2, near = Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()) / 2 + 60;
@@ -68,11 +82,50 @@ final class Aftermath {
         for (ServerPlayer p : level.players()) seen |= p.distanceToSqr(x, y, z) < near * near;
         if (!seen) return;
         if (lying % 200 == 0) fish(level, box);
-        if (Config.VIDA.get() > 0 && ship.isMired() && lying > 1200) for (int k = 0; k < 10; k++) sand(level, box);
+        if (Config.VIDA.get() > 0 && ship.isMired() && lying > 1200) {
+            for (int k = 0; k < 10; k++) sand(level, box);
+        }
         pearls(level, box);
     }
 
     // ---------------------------------------------------------------- mientras se hunde
+
+    /**
+     * Donde ha desaparecido el barco el mar sigue hirviendo: todo el aire que lleva dentro sale a borbotones, se abre al subir y rompe la superficie en una
+     * mancha blanca, mas ancha y mas floja cuanto mas hondo esta el casco.
+     */
+    private void seethe(ServerLevel level, double left) {
+        if (!Config.RESTOS.get() || ship.sim() == null) return;
+        BoundingBox3dc box = ship.body.boundingBox();
+        double x = (box.minX() + box.maxX()) / 2, z = (box.minZ() + box.maxZ()) / 2, top = ship.seaOver(x, z), over = top - box.maxY();
+        if (top <= SeaMap.DRY / 2 || over < -3 || over > 260) return;
+        RandomSource random = level.random;
+        double wx = box.maxX() - box.minX(), wz = box.maxZ() - box.minZ(), size = Math.sqrt(wx * wz), air = Math.min(1, 0.62 + 2.5 * ship.trapped()) * left * Math.exp(-Math.max(0, over) / 110);
+        if (size < 5 || air < 0.05) return;
+        int patches = over < 25 ? 2 : 1;
+        for (int k = 0; k < patches; k++) {
+            float radius = (float) Math.min(26, (0.16 + 0.12 * random.nextDouble()) * size + 0.12 * Math.max(0, over));
+            PacketDistributor.sendToPlayersNear(level, null, x, top, z, 256, new com.leorivdia.hundimiento.net.SeaPayload(false, x + (random.nextDouble() - 0.5) * 0.75 * wx, box.maxY(), z + (random.nextDouble() - 0.5) * 0.75 * wz, top, radius, (float) air, 70 + random.nextInt(50)));
+        }
+    }
+
+    /**
+     * Los botes que nadie ha arriado no se van con el barco: cuando la cubierta queda bajo el agua, flotan solos y salen a la superficie, como los plegables del
+     * Titanic. Solo se quedan los que tienen un techo encima.
+     */
+    private void floatOff(ServerLevel level) {
+        BoundingBox3dc box = ship.body.boundingBox();
+        for (net.minecraft.world.entity.vehicle.Boat boat : level.getEntitiesOfClass(net.minecraft.world.entity.vehicle.Boat.class, new AABB(box.minX() - 2, box.minY() - 1, box.minZ() - 2, box.maxX() + 2, box.maxY() + 40, box.maxZ() + 2))) {
+            double over = ship.seaOver(boat.getX(), boat.getZ()) - boat.getY();
+            if (over < 0.5 || over > 200 || !boat.isInWater()) continue;
+            boolean roof = false;
+            for (double y = boat.getY() + 1; y < box.maxY() + 1 && !roof; y += 0.9) roof = ship.occupies(boat.getX(), y, boat.getZ());
+            if (roof) continue;
+            Vec3 v = boat.getDeltaMovement();
+            boat.setDeltaMovement(v.x, Math.max(v.y, Math.min(0.5, 0.1 + 0.12 * over)), v.z);
+            boat.hasImpulse = true;
+        }
+    }
 
     /** Al irse a pique arrastra consigo el agua que tiene encima, y con ella a quien este nadando o en un bote. */
     private void drag(ServerLevel level) {
@@ -84,7 +137,7 @@ final class Aftermath {
         if (over < -2 || over > 14) return;
         double pull = Math.min(0.075, 0.018 * down) * (1 - Math.max(0, over) / 14), wx = (box.maxX() - box.minX()) / 2 + 3, wz = (box.maxZ() - box.minZ()) / 2 + 3;
         for (Entity e : level.getEntitiesOfClass(Entity.class, new AABB(x - wx, box.maxY() - 3, z - wz, x + wx, top + 0.6, z + wz))) {
-            if (e.isSpectator() || !e.isInWater() || e instanceof ServerPlayer p && p.getAbilities().flying || ship.occupies(e.getX(), e.getY(), e.getZ())) continue;
+            if (e.isSpectator() || e instanceof net.minecraft.world.entity.vehicle.Boat || !e.isInWater() || e instanceof ServerPlayer p && p.getAbilities().flying || ship.occupies(e.getX(), e.getY(), e.getZ())) continue;
             double dx = x - e.getX(), dz = z - e.getZ(), part = 1 - Math.max(Math.abs(dx) / wx, Math.abs(dz) / wz);
             if (part <= 0) continue;
             double in = 0.25 * pull / Math.max(1, Math.hypot(dx, dz));

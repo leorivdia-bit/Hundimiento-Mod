@@ -6,6 +6,7 @@ in vec3 Position;
 in vec4 Color;
 in vec2 UV0;
 in ivec2 UV2;
+in vec3 Normal;
 
 uniform sampler2D Sampler2;
 uniform mat4 ModelViewMat;
@@ -14,6 +15,8 @@ uniform int FogShape;
 // Con un paquete de shaders puesto, lo claro que esta el dia, de 0 a 1, y 2 mas si se ve en la oscuridad; sin el, 0.
 uniform float Shaded;
 uniform float Veil;
+// Segundos desde que se hizo la malla de lo que cae: cada trozo sigue a su velocidad, que va en el azul.
+uniform float Drift;
 
 out vec4 tint;
 out vec3 light;
@@ -22,9 +25,11 @@ out vec2 uv;
 out vec3 fromCamera;
 out float fogDistance;
 out float oil;
+// Hacia donde mira la superficie, en ejes del mundo. Cero en las paredes de agua.
+out vec3 rise;
 
 void main() {
-    vec3 at = Position;
+    vec3 at = Position + Normal * Color.b * 25.0 * Drift;
     if (Veil > 0.5) {
         // El paquete de shaders mueve su agua con las olas: la espuma se acerca un poco al que mira para quedar siempre por encima.
         float far = max(length(Position), 0.001);
@@ -35,6 +40,7 @@ void main() {
     fromCamera = Position;
     fogDistance = fog_distance(Position, FogShape);
     tint = Color;
+    rise = Normal;
     // Con 4096 de mas en la primera coordenada, es agua con aceite.
     oil = step(2048.0, UV0.x);
     uv = vec2(UV0.x - 4096.0 * oil, UV0.y);

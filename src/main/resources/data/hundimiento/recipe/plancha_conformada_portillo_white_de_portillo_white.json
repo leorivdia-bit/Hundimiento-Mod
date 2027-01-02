@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "hundimiento",
+  "ingredients": [
+    {
+      "item": "hundimiento:plancha_portillo_white"
+    }
+  ],
+  "result": {
+    "id": "hundimiento:plancha_conformada_portillo_white",
+    "count": 1
+  }
+}

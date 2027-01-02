@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "hundimiento:block/timon"
+    },
+    "facing=east": {
+      "model": "hundimiento:block/timon",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "hundimiento:block/timon",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "hundimiento:block/timon",
+      "y": 270
+    }
+  }
+}

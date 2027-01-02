@@ -131,6 +131,18 @@ public final class ShipManager {
 
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
+        // Con F3 y L se ve lo que gasta cada cosa.
+        level.getProfiler().push("hundimiento");
+        long from = System.nanoTime();
+        try {
+            tick(level);
+        } finally {
+            Meter.own(System.nanoTime() - from);
+            level.getProfiler().pop();
+        }
+    }
+
+    private static void tick(ServerLevel level) {
         long begin = System.nanoTime();
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) return;
@@ -151,15 +163,22 @@ public final class ShipManager {
             return true;
         });
         long now = level.getGameTime();
+        Helms.tick(level);
         for (ServerSubLevel body : List.copyOf(container.getAllSubLevels())) {
             if (body.isRemoved() || Splitting.GUESTS.contains(body)) continue;
             Ship ship = map.computeIfAbsent(body, b -> new Ship(body));
             guard(ship, () -> ship.tick(now));
         }
+        Meter.begin();
+        level.getProfiler().push("choques");
         guard(null, () -> Impacts.process(level));
+        Meter.lap("choques");
+        level.getProfiler().popPush("fondo");
         guard(null, () -> Slicks.tick(level));
         guard(null, () -> SeaGap.tick(level));
         guard(null, () -> SeaFloor.tick(level));
+        Meter.lap("fondo");
+        level.getProfiler().pop();
         SoftGround.refresh(level, container.getAllSubLevels(), map);
         boolean gone = false;
         for (Ship ship : map.values()) {
@@ -228,10 +247,12 @@ public final class ShipManager {
         SHIPS.clear();
         Impacts.clear();
         Slicks.clear();
+        Blasts.forget();
         Splitting.clear();
         CRUMBS.clear();
         SUNK.clear();
         Power.clear();
+        Helms.clear();
         Stale.clear();
         SeaGap.clear();
         SeaFloor.clear();
@@ -313,7 +334,12 @@ public final class ShipManager {
         ship.moving = true;
         mother = ship;
         crumb = ship.recentlyHurt() && blocks.size() <= (ship.sunk() ? 300 : Debris.MAX_PIECES);
-        if (blocks.size() >= 60 && ship.sim() != null) leave(ship.halve(blocks, anchor));
+        if (blocks.size() >= 60 && ship.sim() != null) {
+            boolean stays = blocks.size() > 300 && ship.leaves(blocks);
+            CompoundTag tag = ship.halve(blocks, anchor);
+            if (stays) ship.pin(tag);
+            leave(tag);
+        }
     }
 
     /** Cuerpos nacidos al partirse un barco, para poder seguirles la pista en las pruebas. */
@@ -364,7 +390,7 @@ public final class ShipManager {
         @Override
         public double headAt(Level level, BlockPos cell, double x, double y, double z) {
             Ship ship = level instanceof ServerLevel server ? at(server, cell) : null;
-            return ship == null || ship.sim() == null ? Double.NaN : ship.headAt(cell, x, y, z);
+            return ship == null || ship.sim() == null ? Double.NaN : ship.waterAt(cell, x, y, z);
         }
 
         @Override

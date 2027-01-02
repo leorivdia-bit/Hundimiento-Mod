@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "hundimiento:block/teca_losa"
+    },
+    "type=top": {
+      "model": "hundimiento:block/teca_losa_arriba"
+    },
+    "type=double": {
+      "model": "hundimiento:block/teca_losa_doble"
+    }
+  }
+}

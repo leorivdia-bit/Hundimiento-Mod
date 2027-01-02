@@ -68,7 +68,7 @@ public final class Wounds {
     static void receive(WoundsPayload p) {
         Long2LongOpenHashMap fresh = p.whole() ? new Long2LongOpenHashMap() : EARLY.computeIfAbsent(p.ship(), k -> new Long2LongOpenHashMap());
         fresh.defaultReturnValue(Long.MIN_VALUE);
-        for (int i = 0; i < p.at().length; i++) fresh.put(p.at()[i], p.how()[i] < 0 ? 0 : (long) p.how()[i] << 32 | p.marks()[i] & 0xFFFFFFFFL);
+        for (int i = 0; i < p.at().length; i++) fresh.put(p.at()[i], p.how()[i] < 0 ? 0 : (long) (p.smears()[i] & 63) << 40 | (long) p.how()[i] << 32 | p.marks()[i] & 0xFFFFFFFFL);
         if (p.whole()) {
             // Lo que ya no viene es que se ha reparado.
             Hull old = HULLS.get(p.ship());
@@ -209,7 +209,7 @@ public final class Wounds {
                     BlockState state = level.getBlockState(at.set(x, y, z));
                     if (state.isAir()) continue;
                     int t = (int) e.getLongValue();
-                    cells[index(x, y, z)] = Wear.pack(Traces.way(t), Traces.axis(t), Traces.scrape(t), Traces.soot(t), (int) (e.getLongValue() >>> 32), Traces.age(t, time), kind(state));
+                    cells[index(x, y, z)] = Wear.pack(Traces.way(t), Traces.axis(t), Traces.scrape(t), Traces.soot(t), (int) (e.getLongValue() >>> 32) & 127, Traces.age(t, time), kind(state)) | (int) (e.getLongValue() >>> 40) << 24;
                     empty = false;
                     for (int ax = Math.max(ox, x - 1); ax <= Math.min(ox + N - 1, x + 1); ax++) for (int ay = Math.max(oy, y - 1); ay <= Math.min(oy + N - 1, y + 1); ay++) for (int az = Math.max(oz, z - 1); az <= Math.min(oz + N - 1, z + 1); az++) near[index(ax, ay, az)] = 1;
                 }

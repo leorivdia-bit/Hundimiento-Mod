@@ -1,0 +1,22 @@
+{
+  "replace": false,
+  "values": [
+    "hundimiento:timon",
+    "hundimiento:cubierta_teca",
+    "hundimiento:cubierta_teca_vieja",
+    "hundimiento:cubierta_teca_sintetica",
+    "hundimiento:cubierta_pino",
+    "hundimiento:tablazon_roble",
+    "hundimiento:tablazon_embreada",
+    "hundimiento:tablazon_ocre",
+    "hundimiento:tablazon_blanca",
+    "hundimiento:tingladillo_roble",
+    "hundimiento:tingladillo_blanco",
+    "hundimiento:tingladillo_azul",
+    "hundimiento:tingladillo_verde",
+    "hundimiento:teca_losa",
+    "hundimiento:teca_escalera",
+    "hundimiento:tingladillo_blanco_losa",
+    "hundimiento:tingladillo_blanco_escalera"
+  ]
+}

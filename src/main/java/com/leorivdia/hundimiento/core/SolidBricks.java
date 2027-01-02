@@ -6,6 +6,8 @@ package com.leorivdia.hundimiento.core;
  */
 public final class SolidBricks {
     public final int count;
+    /** Bloques de lado de cada grupo. */
+    public final int grain;
     public final float[] volume, blocks, x, y, z, cxx, cyy, czz, cxy, cxz, cyz;
 
     /** Superficie del casco vista de lado, desde arriba y de frente, en m2: decide cuanto lo frena el agua al caer. */
@@ -40,6 +42,7 @@ public final class SolidBricks {
         int blocksTotal = 0;
         for (byte b : g.solid) if (b != 0) blocksTotal++;
         int size = blocksTotal <= 6000 ? 1 : blocksTotal <= 50_000 ? 2 : blocksTotal <= 500_000 ? 4 : 8, n = 0;
+        grain = size;
         double[][] all = new double[256][];
         for (int y0 = 0; y0 < g.ny; y0 += size) for (int z0 = 0; z0 < g.nz; z0 += size) for (int x0 = 0; x0 < g.nx; x0 += size) {
             double[] m = null;

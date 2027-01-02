@@ -19,7 +19,7 @@ import org.joml.Vector3d;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Averias a la carta para las pruebas: las que hundieron a los grandes barcos de verdad. */
+/** Averias a la carta, para la orden rajar y para las pruebas: las que hundieron a los grandes barcos de verdad. */
 public final class Damage {
     public enum Kind {
         ICEBERG, TORPEDO, MINA, ROCA, FUEGO
@@ -40,10 +40,11 @@ public final class Damage {
         Vector3d eye = ship.body.logicalPose().transformPositionInverse(new Vector3d(from.x, from.y, from.z));
         double middle = alongX ? l.oz + (s.minZ + s.maxZ + 1) / 2.0 : l.ox + (s.minX + s.maxX + 1) / 2.0;
         int side = (alongX ? eye.z : eye.x) >= middle ? 1 : -1;
-        // La proa es el extremo hacia el que navega; parado, el mas cercano a quien lo pide.
+        // La proa es el extremo hacia el que navega; parado, la dice el propio barco.
         Vector3d v = ship.body.logicalPose().orientation().transformInverse(ship.motion());
         double ahead = alongX ? v.x : v.z;
-        boolean bowLast = Math.abs(ahead) > 0.5 ? ahead > 0 : (alongX ? eye.x : eye.z) > (first + last) / 2.0;
+        int shape = bow(ship, alongX, first, last);
+        boolean bowLast = Math.abs(ahead) > 0.5 ? ahead > 0 : shape != 0 ? shape > 0 : (alongX ? eye.x : eye.z) > (first + last) / 2.0;
         return switch (kind) {
             case ICEBERG -> iceberg(ship, level, alongX, side, bowLast ? last : first, bowLast ? -1 : 1, length, random);
             case TORPEDO -> {
@@ -66,6 +67,44 @@ public final class Damage {
             case ROCA -> rock(ship, level, alongX, bowLast ? last : first, bowLast ? -1 : 1, length, (int) Math.floor(middle), random);
             case FUEGO -> fire(ship, level, eye, random);
         };
+    }
+
+    /**
+     * Hacia donde mira un barco parado: 1 si la proa es el final, -1 si es el principio y 0 si no hay como saberlo. Mandan las helices y el timon; si no hay, la forma: bajo el agua la proa
+     * llega hasta la punta y la popa se recoge, y arriba la popa es mas ancha.
+     */
+    static int bow(Ship ship, boolean alongX, int first, int last) {
+        net.minecraft.core.Direction helm = ship.bow();
+        if (helm != null && (helm.getAxis() == net.minecraft.core.Direction.Axis.X) == alongX) return helm.getAxisDirection().getStep();
+        HullGrid g = ship.grid();
+        ServerLevel level = ship.level();
+        int length = last - first + 1, tip = Math.max(2, length / 8), screws = 0;
+        double[] deep = new double[2], wide = new double[2];
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int c0 = alongX ? g.oz : g.ox, c1 = c0 + (alongX ? g.nz : g.nx);
+        for (int end = 0; end < 2; end++) for (int k = 0; k < tip; k++) {
+            int slice = end == 0 ? first + k : last - k, low = Integer.MAX_VALUE, across = 0;
+            for (int y = g.oy; y < g.oy + g.ny; y++) {
+                int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+                for (int c = c0; c < c1; c++) {
+                    p.set(alongX ? slice : c, y, alongX ? c : slice);
+                    BlockState s = level.getBlockState(p);
+                    if (s.isAir()) continue;
+                    String name = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath();
+                    if (name.contains("helice") || name.contains("propeller")) screws += end == 0 ? 1 : -1;
+                    if (!ship.isWall(p)) continue;
+                    lo = Math.min(lo, c);
+                    hi = Math.max(hi, c);
+                    low = Math.min(low, y);
+                }
+                across = Math.max(across, hi >= lo ? hi - lo + 1 : 0);
+            }
+            if (low != Integer.MAX_VALUE) deep[end] += g.oy + g.ny - low;
+            wide[end] += across;
+        }
+        if (screws != 0) return screws > 0 ? 1 : -1;
+        double keel = (deep[1] - deep[0]) / Math.max(1, Math.max(deep[0], deep[1])), beam = (wide[0] - wide[1]) / Math.max(1, Math.max(wide[0], wide[1])), say = keel + beam;
+        return Math.abs(say) < 0.06 ? 0 : say > 0 ? 1 : -1;
     }
 
     /** El hielo no abrio un gran boquete en el Titanic: fue saltando remaches y abriendo costuras a lo largo de seis compartimentos. */

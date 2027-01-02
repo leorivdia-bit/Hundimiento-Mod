@@ -71,7 +71,13 @@ public final class Splitting {
     private static final Map<Integer, Splitting> ASKED = new HashMap<>();
     private static int tickets;
 
-    private static boolean batching;
+    private static boolean batching, bulking;
+
+    /** Si se estan cambiando muchos bloques de una vez: la caja del barco se mide al final. */
+    public static boolean bulking() {
+        return bulking;
+    }
+
     private static final Set<Shrinkable> TOUCHED = new HashSet<>();
 
     /** Trozo de parcela cuya caja hay que volver a medir. */
@@ -93,7 +99,10 @@ public final class Splitting {
 
     /** Si hay que esperar para buscar trozos sueltos en este cuerpo. */
     public static boolean unsettled(ServerSubLevel body) {
-        return involves(body) || !BUSY.isEmpty() && BUSY.contains(body);
+        if (involves(body) || !BUSY.isEmpty() && BUSY.contains(body)) return true;
+        // Mientras el golpe todavia lo esta arrugando es un solo casco: los trozos se cuentan cuando ha terminado.
+        Ship ship = ShipManager.get(body.getLevel(), body);
+        return ship != null && (ship.isMoulding() || ship.isStooping());
     }
 
     static void clear() {
@@ -104,7 +113,7 @@ public final class Splitting {
         ASKED.clear();
         TOUCHED.clear();
         MOVING.clear();
-        batching = weigh = false;
+        batching = bulking = weigh = false;
     }
 
     private final Ship host;
@@ -119,6 +128,7 @@ public final class Splitting {
     private int cursor, wait, ticket, patience;
     private long askedAt;
     private boolean told, visible;
+    private dev.ryanhcode.sable.api.physics.constraint.@Nullable PhysicsConstraintHandle aside;
     private final Set<UUID> drawing = new HashSet<>();
     private long spent;
 
@@ -177,6 +187,8 @@ public final class Splitting {
             finish();
             return true;
         }
+        // Las dos mitades estan una dentro de otra hasta que se las une con la bisagra: que el motor de fisicas no pierda el tiempo en separarlas.
+        if (aside == null && hinge != null) aside = Hinge.passage(level, host.body, guest);
         if (cursor < moved.size()) {
             move();
             return false;
@@ -253,27 +265,95 @@ public final class Splitting {
         if (splitting != null) splitting.drawing.remove(player);
     }
 
+    /** Los bloques de los que hay que avisar al motor de fisicas al acabar. Null si no se esta cambiando nada de golpe. */
+    private static it.unimi.dsi.fastutil.longs.@Nullable LongOpenHashSet later;
+
+    public static boolean telling() {
+        return later != null;
+    }
+
+    /**
+     * Apunta un bloque que ha cambiado. Cada aviso pone al dia un bloque y sus seis vecinos, y las celdas en las que x + 2y + 3z es multiplo de siete cubren asi todo el espacio sin
+     * repetir ninguna: basta con avisar de esas.
+     */
+    public static boolean tellLater(int x, int y, int z) {
+        if (later == null) return false;
+        cover(x, y, z);
+        cover(x + 1, y, z);
+        cover(x - 1, y, z);
+        cover(x, y + 1, z);
+        cover(x, y - 1, z);
+        cover(x, y, z + 1);
+        cover(x, y, z - 1);
+        return true;
+    }
+
+    private static void cover(int x, int y, int z) {
+        switch (Math.floorMod(x + 2 * y + 3 * z, 7)) {
+            case 1 -> x--;
+            case 2 -> y--;
+            case 3 -> z--;
+            case 4 -> z++;
+            case 5 -> y++;
+            case 6 -> x++;
+            default -> {
+            }
+        }
+        later.add(BlockPos.asLong(x, y, z));
+    }
+
+    private static void tell(ServerLevel level, ServerSubLevel body) {
+        var all = later;
+        later = null;
+        if (body.isRemoved() || all == null || all.isEmpty()) return;
+        var pipeline = SubLevelPhysicsSystem.require(level).getPipeline();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (var it = all.iterator(); it.hasNext(); ) {
+            at.set(it.nextLong());
+            var chunk = level.getChunk(at.getX() >> 4, at.getZ() >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false);
+            if (!(chunk instanceof net.minecraft.world.level.chunk.LevelChunk) || level.isOutsideBuildHeight(at)) continue;
+            var state = chunk.getBlockState(at);
+            pipeline.handleBlockChange(net.minecraft.core.SectionPos.of(at), chunk.getSection(chunk.getSectionIndex(at.getY())), at.getX() & 15, at.getY() & 15, at.getZ() & 15, state, state);
+        }
+        pipeline.wakeUp(body);
+    }
+
     /** Cambia muchos bloques de un cuerpo de una vez: la caja, la masa y el equilibrio se vuelven a medir una sola vez al final. */
     static void bulk(ServerLevel level, ServerSubLevel body, Runnable work) {
+        bulk(level, body, work, () -> true);
+    }
+
+    /** Lo que pasa en ese cuerpo se cuenta a los jugadores ya, o cuando se deje de esconder. */
+    static void hide(ServerSubLevel body, boolean on) {
+        if (on) SECRET.add(body.getPlot());
+        else SECRET.remove(body.getPlot());
+    }
+
+    /** Si close dice que no, todavia falta: la caja y la masa se miden cuando este todo. */
+    static void bulk(ServerLevel level, ServerSubLevel body, Runnable work, java.util.function.BooleanSupplier close) {
         boolean before = SubLevelPhysicsSystem.IN_PHYSICS_STEP;
+        bulking = true;
         batching = true;
+        boolean first = later == null;
+        if (first) later = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
         SubLevelPhysicsSystem.IN_PHYSICS_STEP = true;
         try {
             work.run();
         } finally {
             SubLevelPhysicsSystem.IN_PHYSICS_STEP = before;
-            batching = false;
+            batching = bulking = false;
             for (Shrinkable chunk : TOUCHED) chunk.hundimiento$measure();
             TOUCHED.clear();
+            if (first) tell(level, body);
         }
-        if (body.isRemoved()) return;
+        if (body.isRemoved() || !close.getAsBoolean()) return;
         body.getPlot().updateBoundingBox();
         // Al actualizar la masa Sable ya avisa al motor de fisicas; repetirlo cuesta mucho en barcos enormes.
         body.updateMergedMassData(1);
     }
 
     private void move() {
-        long start = System.nanoTime(), budget = moved.size() >= HUGE ? LONG : SHORT;
+        long start = System.nanoTime(), budget = moved.size() >= HUGE ? Meter.room(18, LONG / 1e6) : SHORT;
         boolean before = SubLevelPhysicsSystem.IN_PHYSICS_STEP;
         batching = true;
         // Con esta marca Sable no recalcula la masa a cada bloque; se hace una vez al final.
@@ -326,6 +406,8 @@ public final class Splitting {
         SECRET.remove(host.body.getPlot());
         ASKED.remove(ticket);
         host.moving = false;
+        if (aside != null && aside.isValid()) aside.remove();
+        aside = null;
         if (!host.body.isRemoved()) host.adopt();
     }
 
