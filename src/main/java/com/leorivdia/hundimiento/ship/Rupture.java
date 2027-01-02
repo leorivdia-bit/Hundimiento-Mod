@@ -162,7 +162,7 @@ final class Rupture {
 
     /** Lo que se dobla antes de soltarse del todo, en radianes. */
     double angle() {
-        return Math.toRadians(result.severed ? 8 : 24);
+        return Math.toRadians(result.severed ? 8 : 42);
     }
 
     /** 1 si esa celda queda en la mitad de coordenadas bajas, 2 en la otra, y 0 si no entra en la cuenta. */

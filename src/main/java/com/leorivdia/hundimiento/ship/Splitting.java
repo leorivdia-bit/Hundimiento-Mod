@@ -124,6 +124,11 @@ public final class Splitting {
     private final Ship.Side side;
     private final CompoundTag wounds;
     private final SubLevelAssemblyHelper.AssemblyTransform transform;
+    /** Si lo que se separa es una chimenea o un palo caido, y no medio barco. */
+    boolean onlyFelled() {
+        return felled != null;
+    }
+
     private final long begin = System.nanoTime();
     private int cursor, wait, ticket, patience;
     private long askedAt;

@@ -1681,7 +1681,7 @@ public final class Ship {
         Meter.begin();
         if (!sane()) return;
         // Siempre, aunque se este volviendo a mirar el casco por dentro: si la bisagra no cuenta, la proa no se suelta y se lleva la popa al fondo.
-        if (splitting == null && !hinges.isEmpty()) for (Hinge joint : List.copyOf(hinges)) joint.tick();
+        if ((splitting == null || splitting.onlyFelled()) && !hinges.isEmpty()) for (Hinge joint : List.copyOf(hinges)) joint.tick();
         if (grid == null) {
             if (age >= 2 && !tooBig) startScan();
             return;
