@@ -79,18 +79,50 @@ final class TrimModel extends BakedModelWrapper<BakedModel> {
         return null;
     }
 
-    /**
-     * Un palo caido se pone a tramos, cada uno un bloque mas alla que el de debajo y montado con el una fila. Se dibuja como lo que es, un palo derecho: la linea pasa por la mitad de
-     * cada junta.
-     */
+    /** Lo que sube con el arrufo cada bloque de un palo tumbado: todo el lo mismo, lo de su pie. */
+    private static final java.util.Map<Long, Float> RISEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static float @Nullable [] risen(BlockPos pos) {
+        Float up = RISEN.isEmpty() ? null : RISEN.get(pos.asLong());
+        return up == null || !laid(pos) ? null : new float[]{up, up, up, up, 0};
+    }
+
+    /** El pie de ese palo: de todos los bloques unidos a este, el de mas abajo. */
+    private static BlockPos root(BlockAndTintGetter level, BlockPos pos) {
+        java.util.ArrayList<BlockPos> all = new java.util.ArrayList<>();
+        java.util.HashSet<BlockPos> seen = new java.util.HashSet<>();
+        all.add(pos.immutable());
+        seen.add(pos.immutable());
+        BlockPos low = pos;
+        for (int i = 0; i < all.size() && i < 160; i++) {
+            BlockPos p = all.get(i);
+            if (p.getY() < low.getY()) low = p;
+            for (BlockPos q : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1))) if (!seen.contains(q) && mast(level, q)) {
+                BlockPos own = q.immutable();
+                seen.add(own);
+                all.add(own);
+            }
+        }
+        return low;
+    }
+
     /** Si ese bloque de palo ya esta tumbado. */
     static boolean laid(BlockPos pos) {
         return Strains.any() && com.leorivdia.hundimiento.core.Strain.laid(Strains.near(pos), pos.getX(), pos.getY(), pos.getZ());
     }
 
+    /**
+     * Un palo caido se pone a tramos, cada uno un bloque mas alla que el de debajo y montado con el una fila. Se dibuja como lo que es, un palo derecho: la linea pasa por la mitad de
+     * cada junta.
+     */
     private float[] lean(BlockAndTintGetter level, BlockPos pos) {
         // Tumbado, el servidor ya lo ha puesto derecho: cada bloque es un tramo recto entero, y los de al lado ya no dicen nada de como iba de pie.
-        if (laid(pos)) return new float[]{0, 0, 0, 0, 0, 1};
+        if (laid(pos)) {
+            BlockPos root = root(level, pos);
+            if (RISEN.size() > 20_000) RISEN.clear();
+            RISEN.put(pos.asLong(), Loft.lift(Loft.hull(root), root, 0.5, 0, 0.5));
+            return new float[]{0, 0, 0, 0, 0, 1};
+        }
         int up = run(level, pos, 1), down = run(level, pos, -1);
         BlockPos top = pos.above(up), foot = pos.below(down);
         Direction ahead = joint(level, top, 1), back = joint(level, foot, -1);

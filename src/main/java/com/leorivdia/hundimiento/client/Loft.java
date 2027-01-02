@@ -260,8 +260,8 @@ public final class Loft {
         if (r.pos != key || now - r.born > 200_000_000L) {
             r.pos = key;
             r.born = now;
-            // Un palo tumbado ya no sube con su pie: cada tramo sube lo que la cubierta que tiene debajo.
-            r.l = placed(s) && !(s.getBlock() instanceof TrimBlock && TrimModel.laid(pos)) ? null : HullModel.lift(pos);
+            r.l = s.getBlock() instanceof TrimBlock ? TrimModel.risen(pos) : null;
+            if (r.l == null && !placed(s)) r.l = HullModel.lift(pos);
         }
         return r.l == null ? q : HullModel.lifted(java.util.List.of(q), r.l).getFirst();
     }

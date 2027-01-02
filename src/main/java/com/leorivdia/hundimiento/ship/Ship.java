@@ -2143,7 +2143,10 @@ public final class Ship {
         // Un tubo de chapa abierto por los dos lados se va a pique enseguida.
         if (tower) lift = Math.min(lift, 0.5 * weight);
         boolean scrap = scrap();
-        soaking = (scrap || broken || awash) && anySea;
+        // El que se suelta de un pecio ya en el fondo sale tan empapado como el: madera seca no le queda.
+        boolean drenched = piece && landings > 0;
+        soaking = (scrap || broken || awash || drenched) && anySea;
+        if (drenched && anySea) soaked = 1;
         if (soaking) {
             soaked = Math.min(1, soaked + dt / (tower ? 12 : scrap ? 40 : 150));
             lift = Math.min(lift, weight * (1.3 - 0.45 * soaked));
