@@ -245,7 +245,8 @@ final class Stoop {
             }
             angle = next;
         }
-        if (age > 400) stopped = true;
+        // Con el pecio ya quieto solo lo mueve su propio peso bajo el agua, y arranca muy despacio: hay que dejarle llegar.
+        if (age > (seen != null ? 2400 : 400)) stopped = true;
         if (stopped || (angle - shown) * height > 0.35) show();
         if (stopped) Hundimiento.LOG.info("Un palo de {} queda tumbado {} grados hacia {} {}, sin soltarse, {}", ship.body.getUniqueId(), Math.round(Math.toDegrees(angle)), Math.round(100 * way.x) / 100.0, Math.round(100 * way.z) / 100.0, resting ? "apoyado en " + against : "sin tocar nada");
         return stopped;
