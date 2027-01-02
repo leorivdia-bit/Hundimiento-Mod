@@ -167,6 +167,7 @@ public final class Ship {
         family = data.hasUUID("familia") ? data.getUUID("familia") : mother != null ? mother : body.getUniqueId();
         piece = data.getBoolean("trozo") || mother != null;
         built = data.getDouble("eslora");
+        crushed = data.getDouble("reventado");
         coal = data.getBoolean("carbon");
         broken = data.contains("roto") ? data.getBoolean("roto") : data.getLongArray("roturas").length > 0;
         for (long b : data.getLongArray("roturas")) loadedBreaks.add(b);
@@ -330,7 +331,7 @@ public final class Ship {
     public String wreckState() {
         double cap = sim == null ? 1 : Math.max(1, sim.layout.totalRoomCells());
         return "en " + Math.round(body.logicalPose().position().x()) + " " + Math.round(body.logicalPose().position().z()) + ", altura " + Math.round(body.logicalPose().position().y() * 10) / 10.0 + ", v " + Math.round(motion().y * 100) / 100.0 + ", lleno " + Math.round(100 * (sim == null ? 0 : sim.totalWater()) / cap)
-                + "%, aire " + (sim == null ? 0 : Math.round(1000 * trapped()) / 10.0) + "%, reventadas " + bursts() + ", arrancados " + ruin.lost() + ", caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", girado " + Math.round(swayed()) + ", hundido " + sunk + ", trozo " + piece + ", enganche " + hung + "+" + partings.size() + ", esfuerzo " + Math.round(100 * backbone.ratio()) + "%, ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", lastre " + (wanted == null ? "sin calcular" : Math.round(ballast[0] * 100) / 100.0 + " " + Math.round(ballast[1] * 100) / 100.0 + " " + Math.round(ballast[2] * 100) / 100.0)
+                + "%, aire " + (sim == null ? 0 : Math.round(1000 * trapped()) / 10.0) + "%, reventadas " + bursts() + ", castigo " + Math.round(100 * crushed) + ", arrancados " + ruin.lost() + ", caida " + Math.round(fall * 100) / 100.0 + ", posado " + landings + ", girado " + Math.round(swayed()) + ", hundido " + sunk + ", trozo " + piece + ", enganche " + hung + "+" + partings.size() + ", esfuerzo " + Math.round(100 * backbone.ratio()) + "%, ejes " + Math.round(up.x * 100) + " " + Math.round(up.y * 100) + " " + Math.round(up.z * 100) + ", caja " + Math.round(body.boundingBox().minY()) + " a " + Math.round(body.boundingBox().maxY()) + ", lastre " + (wanted == null ? "sin calcular" : Math.round(ballast[0] * 100) / 100.0 + " " + Math.round(ballast[1] * 100) / 100.0 + " " + Math.round(ballast[2] * 100) / 100.0)
                 + (sim == null || sim.lift == 0 ? "" : ", brazo " + Math.round(100 * (sim.momentX / sim.lift - body.getMassTracker().getCenterOfMass().x() + sim.layout.ox)) / 100.0 + " " + Math.round(100 * (sim.momentY / sim.lift - body.getMassTracker().getCenterOfMass().y() + sim.layout.oy)) / 100.0)
                 + ", masa " + Math.round(body.getMassTracker().getMass()) + ", empuje/peso " + (sim == null ? "" : Math.round(100 * sim.lift / (DimensionPhysicsData.getGravity(level).length() * body.getMassTracker().getMass()))) + "%";
     }
@@ -414,6 +415,31 @@ public final class Ship {
         double air = 0;
         for (int r = 1; r <= sim.layout.roomCount; r++) if (!sim.vented[r]) air += sim.airIn(r);
         return air / Math.max(1, sim.layout.totalRoomCells());
+    }
+
+    /** Lo castigada que llega al fondo la mitad de un barco por las salas que le han reventado al bajar, de 0 a 1. */
+    private double crushed;
+
+    /**
+     * Cuanto aire se lleva abajo, contado por lo que empuja: el que habia, por la presion que lo aprieta. La proa del Titanic se fue llena de agua y llego entera; la popa se
+     * llevo el aire de sus salas, que fueron reventando, y toco el fondo con las cuadernas dobladas y los remaches saltados.
+     */
+    private void wear() {
+        double deep = level.getSeaLevel() - body.logicalPose().position().y();
+        if (breaks.isEmpty() || deep < 20 || exposed() > 0.03) return;
+        double held = trapped() * (1 + deep / 10);
+        if (held > 0.2) crushed = Math.max(crushed, Math.min(1, (held - 0.2) / 0.45));
+    }
+
+    /** Lo que ha perdido de fuerza cada tramo, de punta a punta, contado desde la celda from: lo peor, junto a la rotura, donde el casco ya no cierra. Null si llega sano. */
+    float @Nullable [] spent(boolean alongX, int from, int count) {
+        if (crushed < 0.02 || breaks.isEmpty() || sim == null || sim.layout.solids.count == 0) return null;
+        int[] b = breaks.getLast();
+        if (b[0] == 1 != alongX) return null;
+        double span = Math.max(8, span());
+        float[] out = new float[count];
+        for (int k = 0; k < count; k++) out[k] = (float) (crushed * Math.max(0.35, Math.min(1, 1.35 - Math.abs(from + k - b[1]) / span)));
+        return out;
     }
 
     /** Lo que va perdiendo mientras se hunde. */
@@ -1809,7 +1835,10 @@ public final class Ship {
         if (!locked && anySea && splitting == null) {
             if (now % 5 == 0) backbone.check(null, null, 0.25);
             Meter.lap("viga");
-            if (now % 10 == 5) pressure.tick(level, this);
+            if (now % 10 == 5) {
+                wear();
+                pressure.tick(level, this);
+            }
             Meter.lap("presion");
         }
         if (now % 100 == 0 && !isMoulding()) save();
@@ -3757,6 +3786,7 @@ public final class Ship {
         data.putUUID("familia", family);
         data.putBoolean("trozo", true);
         data.putDouble("eslora", built);
+        if (crushed > 0) data.putDouble("reventado", crushed);
         if (coal) data.putBoolean("carbon", true);
         if (plating.size() > 0) data.putByteArray("chapa", plating.save(anchor));
         plating.saveAge(data);
@@ -4215,6 +4245,7 @@ public final class Ship {
         data.putUUID("familia", family);
         data.putBoolean("trozo", piece);
         data.putDouble("eslora", built);
+        if (crushed > 0) data.putDouble("reventado", crushed);
         if (coal) data.putBoolean("carbon", true);
         data.putBoolean("roto", broken);
         data.putLongArray("roturas", packBreaks(center));

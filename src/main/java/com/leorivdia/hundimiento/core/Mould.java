@@ -18,7 +18,11 @@ public final class Mould {
      * El barco, tal como esta en su parcela. ox, oy y oz son la celda del indice cero; built, la eslora con la que se construyo, o cero si es la que tiene. rides, o null, dice que
      * celdas van unidas a otra como una sola pieza, un palo ya tumbado: el indice de esa otra mas uno. En what tienen que estar como cosas sueltas.
      */
-    public record Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built, int[] rides, int[][] feet) {
+    public record Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built, int[] rides, int[][] feet, float[] spent) {
+        public Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built, int[] rides, int[][] feet) {
+            this(ox, oy, oz, nx, ny, nz, what, built, rides, feet, null);
+        }
+
         public Hull(int ox, int oy, int oz, int nx, int ny, int nz, byte[] what, double built, int[] rides) {
             this(ox, oy, oz, nx, ny, nz, what, built, rides, null);
         }
@@ -172,7 +176,7 @@ public final class Mould {
 
             @Override
             public Frame.Plate plate(int x, int y, int z) {
-                return grain == 1 ? plates.of(Mould.this, sea, deck, x + ax, y + ay, z + az) : plates.side;
+                return grain == 1 ? worn(plates.of(Mould.this, sea, deck, x + ax, y + ay, z + az), x + ax, z + az) : plates.side;
             }
 
             @Override
@@ -201,7 +205,7 @@ public final class Mould {
                     double sp = spread(a, b, p), sq = spread(a, b, q);
                     if (sq == 0 && sp > 0) sp = 1;
                     if (sp == 0 && sq > 0) sq = 1;
-                    Frame.Plate one = plates.of(Mould.this, sea, deck, a[0], a[1], a[2]), two = plates.of(Mould.this, sea, deck, b[0], b[1], b[2]);
+                    Frame.Plate one = worn(plates.of(Mould.this, sea, deck, a[0], a[1], a[2]), a[0], a[2]), two = worn(plates.of(Mould.this, sea, deck, b[0], b[1], b[2]), b[0], b[2]);
                     out.add(one.thick() * one.steel().yield <= two.thick() * two.steel().yield ? one : two, 1, sp, sq, u - (grain - 1) / 2.0, v - (grain - 1) / 2.0, riveted(sea, deck, a[0], a[1], a[2], axis));
                 }
                 return true;
@@ -251,6 +255,22 @@ public final class Mould {
                 return g.grip();
             }
         };
+    }
+
+    /** Las chapas ya castigadas, una por cada clase y cada grado de dano. */
+    private final java.util.Map<Frame.Plate, Frame.Plate[]> tired = new java.util.IdentityHashMap<>();
+
+    /** La misma chapa con lo que le ha quedado despues de reventar las salas de ese tramo: remaches saltados y cuadernas dobladas. */
+    private Frame.Plate worn(Frame.Plate p, int x, int z) {
+        if (hull.spent == null) return p;
+        int at = hull.nx >= hull.nz ? x : z, k = at < 0 || at >= hull.spent.length ? 0 : Math.round(16 * Math.max(0, Math.min(1, hull.spent[at])));
+        if (k == 0) return p;
+        Frame.Plate[] all = tired.computeIfAbsent(p, q -> new Frame.Plate[17]);
+        if (all[k] == null) {
+            double f = 1 - 0.9 * k / 16;
+            all[k] = new Frame.Plate(p.steel(), p.thick() * f, p.gap(), p.ribs() * f * f, p.hinge() * f * f);
+        }
+        return all[k];
     }
 
     private boolean within(int i, int layer, int from, int to) {

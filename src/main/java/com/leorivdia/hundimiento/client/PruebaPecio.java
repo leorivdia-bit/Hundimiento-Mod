@@ -167,7 +167,7 @@ final class PruebaPecio {
             server(level -> {
                 Config.VIDA.set(20.0);
                 level.getServer().tickRateManager().setTickRate(150);
-                ShipManager.get(level, hull.body()).grow(0.55);
+                for (com.leorivdia.hundimiento.ship.Ship s : ShipManager.ships(level)) s.grow(0.55);
                 Vector3d p = hull.world(6, 5, 56);
                 eye = new Vector3d(p.x - 26, p.y + 9, p.z - 24);
                 look = p;

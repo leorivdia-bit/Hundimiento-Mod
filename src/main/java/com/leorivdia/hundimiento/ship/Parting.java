@@ -14,7 +14,7 @@ import org.joml.Vector3dc;
  */
 final class Parting {
     /** Bloques que tienen que alejarse para que los dientes no se alcancen, y ticks que se insiste. */
-    private static final double CLEAR = 5, APART = 18;
+    private static final double CLEAR = 5, APART = 18, SPREAD = 0.13;
     private static final int GIVE_UP = 1800, DRIFT = 6000;
 
     private final Ship one, two;
@@ -83,7 +83,7 @@ final class Parting {
             double far = way.length();
             if (far < 1 || self.landings() > 0) return false;
             way.div(far);
-            if (far > girth(self, way) + girth(other, way) + APART) return false;
+            if (far > girth(self, way) + girth(other, way) + APART + SPREAD * depth(self)) return false;
             // Planea la que baja; la que sigue a flote apenas se mueve del sitio.
             pull = (self.sunk() ? 0.6 : 0.12) * mass;
             fastest = self.sunk() ? 4 : 0.4;
@@ -100,6 +100,12 @@ final class Parting {
         pose.orientation().transformInverse(way);
         impulse.fma(pull * dt, way);
         return false;
+    }
+
+    /** Lo hondo que es el mar ahi: cuanto mas tardan en caer, mas lejos acaba una mitad de la otra. Las del Titanic, a seiscientos metros con casi cuatro mil de fondo. */
+    private static double depth(Ship ship) {
+        Vector3dc p = ship.body.logicalPose().position();
+        return Math.max(0, ship.level().getSeaLevel() - ship.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, net.minecraft.util.Mth.floor(p.x()), net.minecraft.util.Mth.floor(p.z())));
     }
 
     /** Lo que ocupa un barco hacia un lado, en horizontal. */

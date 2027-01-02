@@ -307,7 +307,7 @@ final class Moulding {
                 rides[i] = -feet.size();
             }
         }
-        return new Mould.Hull(g.ox, g.oy, g.oz, g.nx, g.ny, g.nz, what, ship.built(), rides, feet.isEmpty() ? null : feet.toArray(new int[0][]));
+        return new Mould.Hull(g.ox, g.oy, g.oz, g.nx, g.ny, g.nz, what, ship.built(), rides, feet.isEmpty() ? null : feet.toArray(new int[0][]), ship.spent(g.nx >= g.nz, g.nx >= g.nz ? g.ox : g.oz, Math.max(g.nx, g.nz)));
     }
 
     /** El bloque firme mas cercano al pie de un palo tumbado, sin contar los suyos: justo debajo puede haber una losa, una reja o un hueco. */
